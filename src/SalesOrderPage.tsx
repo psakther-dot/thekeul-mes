@@ -150,7 +150,7 @@ export default function SalesOrderPage({db,role}:{db:SupabaseClient|null;role:st
  }
  async function refreshTx(){if(role!=='admin'||!revision||txLock.current)return;const id=orderId;TX({id,status:'checking'});try{const result=await apiCall('/status?order_id='+id);TX({...result,id});}catch(e:any){TX({id,status:'unavailable'});TN('상태 조회 실패: '+e.message);}}
  useEffect(()=>{if(role==='admin'&&revision)void refreshTx();},[orderId,revision,role]);
- async function sendOrder(){if(role!=='admin'||!revision||dirty||locked||txLock.current||saveLock.current||pending.current||customerBusy||target!==null||customerOpen||listOpen)return;
+ async function sendOrder(){if((h.project?.trim()||h.projectRequestId)&&!h.projectCode){TN('프로젝트코드 확인 후 모의 전송할 수 있습니다.');return;}if(role!=='admin'||!revision||dirty||locked||txLock.current||saveLock.current||pending.current||customerBusy||target!==null||customerOpen||listOpen)return;
   txLock.current=true;ST(true);TN('모의 전송 검증 중…');P('');
   try{const result=await apiCall('/simulate',{order_id:orderId,revision});
    if(result.status!=='simulated'||result.environment!=='simulation'||result.external_sent!==false||result.order_id!==orderId)throw Error('모의 응답 확인 실패');
