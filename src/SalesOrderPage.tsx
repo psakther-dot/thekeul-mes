@@ -154,7 +154,8 @@ export default function SalesOrderPage({db,role}:{db:SupabaseClient|null;role:st
   txLock.current=true;ST(true);TN('모의 전송 검증 중…');P('');
   try{const result=await apiCall('/simulate',{order_id:orderId,revision});
    if(result.status!=='simulated'||result.environment!=='simulation'||result.external_sent!==false||result.order_id!==orderId)throw Error('모의 응답 확인 실패');
-   TN(`모의 검증 완료 · ${result.item_count}개 품목 · 공급가액 ${fmt(result.supply_amount)}원 · 부가세 ${fmt(result.vat_amount)}원 · 합계 ${fmt(result.total_amount)}원 · 외부 전송 없음`);
+   if(result.project_validation!==true||result.external_field_mapping_verified!==false||result.project_code!==(h.projectCode||'')||result.employee_code!==(h.ourContactCode||''))throw Error('서버 기준정보 검증 응답 불일치');
+   TN(`모의 검증 완료 · ${result.item_count}개 품목 · 공급가액 ${fmt(result.supply_amount)}원 · 부가세 ${fmt(result.vat_amount)}원 · 합계 ${fmt(result.total_amount)}원 · 외부 전송 없음 · 프로젝트: ${result.project_code?result.project_name+' ('+result.project_code+') 검증 완료':'미지정'} · 담당자: ${result.employee_code?result.employee_name+' ('+result.employee_code+') 검증 완료':'미지정'} · ERP 필드 매핑 미확인`);
    P(JSON.stringify(result.payload,null,2));
   }catch(e:any){TN('모의 검증 실패: '+e.message);}
   finally{txLock.current=false;ST(false);}
