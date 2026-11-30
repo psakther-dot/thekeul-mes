@@ -76,7 +76,7 @@ export default function SalesOrderPage({db,role}:{db:SupabaseClient|null;role:st
    try{
     const term=masterQuery.trim();
     let request=db.from('ecount_order_master').select('code,name').eq('kind',masterKind).eq('is_active',true);
-    if(term)request=request.or('code.ilike.'+JSON.stringify('%'+term.replace(/[%_\\]/g,'\\ const [customerOpen,CO]')+'%')+',name.ilike.'+JSON.stringify('%'+term.replace(/[%_\\]/g,'\\ const [customerOpen,CO]')+'%'));
+    if(term){const pattern='%'+term.replace(/[\\%_]/g,c=>'\\'+c)+'%';request=request.or('code.ilike.'+JSON.stringify(pattern)+',name.ilike.'+JSON.stringify(pattern));}
     const {data,error}=await request.order('code').limit(50).abortSignal(controller.signal);
     if(!active)return;if(error)throw error;MR(data??[]);MN(data?.length?'최대 50개 표시':'검색 결과 없음');
    }catch(e:any){if(active)MN('검색 실패: '+e.message);}
