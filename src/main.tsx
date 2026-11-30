@@ -1,0 +1,906 @@
+/// <reference types="vite/client" />
+import React,{useEffect,useRef,useState} from 'react';
+import{createRoot}from'react-dom/client';
+import{createClient}from'@supabase/supabase-js';
+import './style.css';
+import CalendarPage from './CalendarPage';
+import SalesOrderPage from './SalesOrderPage';
+import AttachmentPanel from './AttachmentPanel';
+import {buildSaleOrderPreview} from './ecountSaleOrder';
+import { LayoutDashboard, ClipboardList, ClipboardCheck, Truck, CalendarDays, Factory, FilePlus2, Printer, Table2, ChevronDown, BarChart3 } from 'lucide-react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorkerUrl;
+const url=import.meta.env.VITE_SUPABASE_URL||'';
+const key=import.meta.env.VITE_SUPABASE_ANON_KEY||'';
+const db=url&&key?createClient(url,key):null;
+const stageNames:Record<string,string>={cut:'절단',bend:'절곡',weld:'용접',plate:'도금',paint:'도장',form:'포밍'};
+type Profile={user_id:string;role:'admin'|'sales'|'worker';stage:string|null;display_name:string};
+type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;shipment_status?:'in_progress'|'shipped'};
+type Line={item_weight?:string;item_note?:string;id:string;order_id:string;line_no:number;item_name:string;spec:string;thickness:string;treatment:string;order_qty:number;order_unit:string;production_unit:string;factor:number};
+type Stage={line_id:string;stage:string;sort_order:number};
+type Entry={line_id:string;stage:string;qty:number};
+type DispatchRequest={id:string;created_at:string;created_by:string;method:'vehicle'|'parcel';parcel_type:string|null;address:string;unload_at:string|null;sender_info:string|null;recipient_info:string|null;status:string;cancelled_at?:string|null;cancelled_by?:string|null;confirmed_at?:string|null;confirmed_by?:string|null;dispatched_at?:string|null;dispatched_by?:string|null;rejected_at?:string|null;rejected_by?:string|null;rejection_reason?:string|null;dispatch_request_items:{line_id:string;qty:number}[]};
+type Correction={id:string;line_id:string;stage:string;qty:number;reason:string;created_at:string;created_by:string};
+
+type ImportedPdfLine={line_no:number;item_name:string;thickness:string;spec:string;order_unit:string;order_qty:number;weight:string;note:string;production_unit:string;factor:number;stages:string[]};
+type ImportedPdfOrder={order_no:string;customer:string;customer_contact:string;our_contact:string;project:string;due_date:string;remark:string;special_note:string;freight:string;site_address:string;items:ImportedPdfLine[]};
+function parseEcountPdfRows(rows:{y:number;cells:{x:number;text:string}[]}[]):ImportedPdfOrder{
+ const normalized=rows.map(r=>({y:r.y,cells:r.cells.sort((a,b)=>a.x-b.x),text:r.cells.sort((a,b)=>a.x-b.x).map(c=>c.text).join(' ').replace(/\s+/g,' ').trim()}));
+ const text=normalized.map(r=>r.text).join('\n');
+ const orderNo=text.match(/(?:발주\s*NO\.?\s*)(\d{6}-\d+)/i)?.[1]||'';
+ const pick=(key:string)=>{const idx=normalized.findIndex(r=>r.text.replace(/\s/g,'').startsWith(key.replace(/\s/g,'')));if(idx<0)return '';const r=normalized[idx];const t=r.text.replace(new RegExp('^'+key+'\\s*'),'').trim();return t||normalized[idx+1]?.text||''};
+ const contactRows=normalized.filter(r=>r.text.includes('담당자'));
+ const dateText=pick('납기일자');
+ let due_date='';
+ const dm=dateText.match(/(\d{1,2})\s*[./-]\s*(\d{1,2})/);
+ if(dm&&orderNo){const yy=Number(orderNo.slice(0,2))+2000;due_date=`${yy}-${dm[1].padStart(2,'0')}-${dm[2].padStart(2,'0')}`;}
+ const items:ImportedPdfLine[]=[];
+ for(const r of normalized){
+  const first=r.cells.find(c=>c.x<75&&/^\d{1,3}$/.test(c.text.trim()));
+  if(!first||r.cells.length<3)continue;
+  const col=(min:number,max:number)=>r.cells.filter(c=>c.x>=min&&c.x<max&&c!==first).map(c=>c.text).join(' ').trim();
+  const item_name=col(60,240),thickness=col(240,280),spec=col(280,420),unit=col(420,455),qtyText=col(455,485),weight=col(485,520),note=col(520,1000);
+  const qty=Number(qtyText.replace(/,/g,''));
+  if(!item_name||!unit||!Number.isFinite(qty)||qty<=0)continue;
+  items.push({line_no:Number(first.text),item_name,thickness,spec,order_unit:unit,order_qty:qty,weight,note,production_unit:unit,factor:1,stages:[]});
+ }
+ return {order_no:orderNo,customer:pick('거래처명'),customer_contact:contactRows[1]?.text.replace(/^담당자\s*/,'')||'',our_contact:contactRows[0]?.text.replace(/^담당자\s*/,'')||'',project:pick('프로젝트'),due_date,remark:pick('비고'),special_note:pick('특이사항'),freight:pick('운임부담여부'),site_address:pick('현장주소'),items};
+}
+async function extractEcountPdf(file:File):Promise<ImportedPdfOrder>{
+ const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true}).promise;
+ const rows:{y:number;cells:{x:number;text:string}[]}[]=[];
+ for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+  const page=await pdf.getPage(pageNo);const content=await page.getTextContent();
+  const pageRows:{y:number;cells:{x:number;text:string}[]}[]=[];
+  for(const it of content.items as any[]){
+   if(!('str' in it)||!it.str?.trim())continue;
+   const x=it.transform[4],y=it.transform[5],text=it.str.trim();
+   let row=pageRows.find(r=>Math.abs(r.y-y)<3);
+   if(!row){row={y,cells:[]};pageRows.push(row)}
+   row.cells.push({x,text});
+  }
+  // PDF coordinates are bottom-up. Normalize to the sample 595pt-wide layout.
+  const width=page.view[2]-page.view[0];
+  for(const r of pageRows){r.cells=r.cells.map(c=>({...c,x:c.x*595/width}));}
+  rows.push(...pageRows.sort((a,b)=>b.y-a.y));
+ }
+ const result=parseEcountPdfRows(rows);
+ if(!result.order_no||!result.customer||!result.items.length)throw new Error('주문번호·거래처·품목을 인식하지 못했습니다. 이카운트 주문서 인쇄 PDF인지 확인하세요.');
+ return result;
+}
+function App(){
+ const[ecountPreviewOrderId,setEcountPreviewOrderId]=useState('');
+ const[ecountPreviewCustomerCode,setEcountPreviewCustomerCode]=useState('');
+ const[ecountPreviewWarehouseCode,setEcountPreviewWarehouseCode]=useState('');
+ const[ecountPreviewProductCodes,setEcountPreviewProductCodes]=useState('');
+ const[ecountPreviewResult,setEcountPreviewResult]=useState('');
+ const generateEcountPreview=()=>{
+  const order=orders.find(o=>o.id===ecountPreviewOrderId);
+  if(!order){setEcountPreviewResult('발주서를 선택하세요.');return;}
+  const orderLines=lines.filter(l=>l.order_id===order.id).sort((a,b)=>a.line_no-b.line_no);
+  const productCodes=ecountPreviewProductCodes.split(/\r?\n/).map(x=>x.trim());
+  const result=buildSaleOrderPreview({order,lines:orderLines,customerCode:ecountPreviewCustomerCode,warehouseCode:ecountPreviewWarehouseCode,productCodes});
+  setEcountPreviewResult(result.errors.length?'전송 불가 · '+result.errors.join(' / '):'전송 가능 형식(실제 전송 안 함)\n'+JSON.stringify(result.payload,null,2));
+ };
+ const[ecountZoneBusy,setEcountZoneBusy]=useState(false);
+ const[ecountZoneResult,setEcountZoneResult]=useState('');
+ const checkEcountZone=async()=>{
+  if(!db||profile?.role!=='admin')return;
+  setEcountZoneBusy(true);setEcountZoneResult('');
+  try{
+   const {data,error}=await db.functions.invoke('ecount-zone');
+   if(error)throw error;
+   if(!data?.ok)throw new Error(data?.message||'ZONE 조회에 실패했습니다.');
+   setEcountZoneResult(`확인된 ZONE: ${data.zone} / DOMAIN: ${data.domain}`);
+  }catch(e:any){setEcountZoneResult('조회 실패: '+(e?.message||'알 수 없는 오류')+' (반복 실행하지 말고 관리자에게 문의하세요)')}
+  finally{setEcountZoneBusy(false)}
+ };
+ const[ecountLoginBusy,setEcountLoginBusy]=useState(false);
+ const[ecountLoginStatus,setEcountLoginStatus]=useState<{enabled:boolean;guard:{gate:string;attempts:number;allowed_attempts:number};history:Array<{outcome:string;api_status:string|null;api_error_code:string|null;upstream_http_status:number|null}>}|null>(null);
+ const[ecountLoginMessage,setEcountLoginMessage]=useState('');
+ const[ecountLoginConfirm,setEcountLoginConfirm]=useState(false);
+ const checkEcountLoginStatus=async()=>{
+  if(!db||profile?.role!=='admin'||ecountLoginBusy)return;
+  setEcountLoginBusy(true);setEcountLoginMessage('');setEcountLoginConfirm(false);
+  try{
+   const {data,error}=await db.functions.invoke('ecount-login',{body:{action:'status'}});
+   if(error||!data?.ok)throw new Error(data?.message||error?.message||'상태 조회 실패');
+   setEcountLoginStatus(data);
+   setEcountLoginMessage('로그인 보호장치 상태를 조회했습니다. 이카운트 API 호출 없음.');
+  }catch(e:any){setEcountLoginMessage('상태 조회 실패: '+(e?.message||'알 수 없는 오류'));setEcountLoginStatus(null)}
+  finally{setEcountLoginBusy(false)}
+ };
+ const runEcountLoginOnce=async()=>{
+  if(!db||profile?.role!=='admin'||ecountLoginBusy||!ecountLoginConfirm||!ecountLoginStatus?.enabled||ecountLoginStatus.guard.gate!=='armed'||ecountLoginStatus.guard.attempts>=ecountLoginStatus.guard.allowed_attempts)return;
+  setEcountLoginBusy(true);setEcountLoginConfirm(false);setEcountLoginMessage('로그인 인증을 1회 요청 중입니다. 결과와 관계없이 재시도하지 마세요.');
+  try{
+   const {data,error}=await db.functions.invoke('ecount-login',{body:{action:'login'}});
+   if(error){
+    const response=error?.context;
+    let serverMessage='';
+    if(response&&typeof response.json==='function'){try{const payload=await response.json();serverMessage=payload?.message||''}catch{}}
+    throw new Error(serverMessage||error.message||'로그인 API 호출 실패');
+   }
+   setEcountLoginMessage(data?.ok?'로그인 인증 성공. 세션 ID는 저장하지 않았습니다.':'로그인 진단 실패: '+(data?.message||'오류 기록을 확인하세요.'));
+  }catch(e:any){setEcountLoginMessage('로그인 진단 종료: '+(e?.message||'알 수 없는 오류')+' · 재시도하지 마세요.')}
+  finally{setEcountLoginBusy(false);setEcountLoginStatus(null)}
+ };
+ const[sidebarCollapsed,setSidebarCollapsed]=useState(false);
+ const refreshRequestId=useRef(0);
+ const[session,setSession]=useState<any>(null),[profile,setProfile]=useState<Profile|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[message,setMessage]=useState('');
+ const[orders,setOrders]=useState<Order[]>([]),[lines,setLines]=useState<Line[]>([]),[stages,setStages]=useState<Stage[]>([]),[entries,setEntries]=useState<Entry[]>([]),[corrections,setCorrections]=useState<Correction[]>([]);
+ const[editingCorrection,setEditingCorrection]=useState<string|null>(null),[correctionQty,setCorrectionQty]=useState(''),[correctionReason,setCorrectionReason]=useState(''),[showCorrectionHistory,setShowCorrectionHistory]=useState<string|null>(null);
+ const[openedOrder,setOpenedOrder]=useState<string|null>(null),[orderFilter,setOrderFilter]=useState('all');
+ const[lookupDateFrom,setLookupDateFrom]=useState(''),[lookupDateTo,setLookupDateTo]=useState(''),[lookupPeriodOpen,setLookupPeriodOpen]=useState(false);
+ const[lookupOrderNo,setLookupOrderNo]=useState(''),[lookupCustomer,setLookupCustomer]=useState(''),[lookupProject,setLookupProject]=useState(''),[lookupItem,setLookupItem]=useState(''),[lookupOpen,setLookupOpen]=useState<string|null>(null);
+ const[lookupStageDetails,setLookupStageDetails]=useState<Record<string,boolean>>({});
+
+ const[dispatches,setDispatches]=useState<DispatchRequest[]>([]);
+ const[dispatchListSelected,setDispatchListSelected]=useState<Record<string,boolean>>({});
+ const[dispatchStatusFilter,setDispatchStatusFilter]=useState('all');
+ const[dispatchDateFrom,setDispatchDateFrom]=useState('');
+ const[dispatchDateTo,setDispatchDateTo]=useState('');
+ const[dispatchPeriodOpen,setDispatchPeriodOpen]=useState(false);
+ const numberedDispatches=[...dispatches].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()||a.id.localeCompare(b.id));
+ const dispatchNumberMap=new Map(numberedDispatches.map((d,i)=>[d.id,i+1]));
+ const visibleDispatches=[...dispatches].filter(d=>{
+  const day=new Date(d.created_at);
+  if(Number.isNaN(day.getTime()))return false;
+  const ymd=`${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-${String(day.getDate()).padStart(2,'0')}`;
+  return (dispatchStatusFilter==='all'||d.status===dispatchStatusFilter)&&(!dispatchDateFrom||ymd>=dispatchDateFrom)&&(!dispatchDateTo||ymd<=dispatchDateTo);
+ }).sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()||b.id.localeCompare(a.id));
+
+ const[dispatchSelected,setDispatchSelected]=useState<Record<string,boolean>>({});
+ const[dispatchQty,setDispatchQty]=useState<Record<string,string>>({});
+ const[dispatchModal,setDispatchModal]=useState(false),[dispatchMethod,setDispatchMethod]=useState<'vehicle'|'parcel'>('vehicle');
+ const[dispatchParcel,setDispatchParcel]=useState('현불택배'),[dispatchAddress,setDispatchAddress]=useState(''),[dispatchUnload,setDispatchUnload]=useState(''),[dispatchSender,setDispatchSender]=useState(''),[dispatchRecipient,setDispatchRecipient]=useState('');
+ const[dispatchSaving,setDispatchSaving]=useState(false);
+ const[dispatchActionBusy,setDispatchActionBusy]=useState<string|null>(null);
+ const[dispatchHandler,setDispatchHandler]=useState(false);
+ const[dispatchRejectId,setDispatchRejectId]=useState<string|null>(null);
+ const[dispatchRejectReason,setDispatchRejectReason]=useState('');
+ useEffect(()=>{if(!db||!session?.user?.id){setDispatchHandler(false);return;}db.from('dispatch_handlers').select('user_id').eq('user_id',session.user.id).maybeSingle().then(({data,error})=>{setDispatchHandler(!error&&!!data)});},[session?.user?.id]);
+ const canProcessDispatch=profile?.role==='admin'||dispatchHandler;
+ async function processDispatch(d:DispatchRequest,action:'confirm'|'dispatched'|'reject'|'undo_reject'){
+  if(!db||dispatchActionBusy||!canProcessDispatch)return;
+  if(action==='confirm'&&d.status!=='requested')return;
+  if(action==='dispatched'&&d.status!=='confirmed')return;
+  if(action==='reject'&&!['requested','confirmed'].includes(d.status))return;
+  if(action==='undo_reject'&&d.status!=='rejected')return;
+  const reason=action==='reject'?dispatchRejectReason.trim():'';
+  if(action==='reject'&&reason.length<2){setMessage('반려 사유를 2자 이상 입력하세요.');return;}
+  const label=action==='confirm'?'접수 확인':action==='dispatched'?'출고완료':action==='undo_reject'?'반려 취소':'반려';
+  if(!window.confirm(`${label} 처리할까요?${action==='dispatched'?'\n※ 실제 출고가 완료된 경우에만 처리하세요.':''}`))return;
+  setDispatchActionBusy(d.id);
+  try{
+   const {error}=await db.rpc('process_dispatch_request',{p_request_id:d.id,p_action:action,p_reason:action==='reject'?reason:null});
+   if(error)throw error;
+   setDispatchRejectId(null);setDispatchRejectReason('');
+   setMessage(`출고요청 ${label} 처리되었습니다.`);
+   await refresh();
+  }catch(e){setMessage('출고 처리 실패: '+(e as Error).message)}finally{setDispatchActionBusy(null)}
+ }
+
+ async function manageDispatchRequest(d:DispatchRequest,action:'cancel'|'delete'){
+  if(!db||dispatchActionBusy||!['requested','cancelled','rejected'].includes(d.status))return;
+  if(action==='cancel'&&d.status!=='requested')return;
+  if(action==='delete'&&profile?.role!=='admin')return;
+  const prompt=action==='cancel'?'이 출고요청을 취소할까요?\n취소 표시와 이력은 유지되며 요청수량은 다시 사용할 수 있습니다.':'이 출고요청을 영구 삭제할까요?\n목록에서 사라지며 복구할 수 없습니다. 삭제 이력은 별도 보관됩니다.';
+  if(!window.confirm(prompt))return;
+  setDispatchActionBusy(d.id);
+  try{
+   const {error}=await db.rpc('manage_dispatch_request',{p_request_id:d.id,p_action:action});
+   if(error)throw error;
+   setMessage(action==='cancel'?'출고요청을 취소했습니다. 내역에 취소 표시가 남습니다.':'출고요청을 삭제했습니다.');
+   await refresh();
+  }catch(e){setMessage('출고요청 처리 실패: '+(e as Error).message)}
+  finally{setDispatchActionBusy(null)}
+ }
+
+ const[dispatchRequestMode,setDispatchRequestMode]=useState<'new'|'add'>('new');
+ const[dispatchTargetId,setDispatchTargetId]=useState('');
+ const requestedQty=(id:string)=>dispatches.filter(d=>!['cancelled','rejected'].includes(d.status)).flatMap(d=>d.dispatch_request_items||[]).filter(i=>i.line_id===id).reduce((n,i)=>n+Number(i.qty),0);
+ const availableQty=(l:Line)=>Math.max(0,Number(l.order_qty)-requestedQty(l.id));
+ const chosenLines=lines.filter(l=>dispatchSelected[l.id]&&availableQty(l)>0);
+ const chosenCount=chosenLines.length;
+ function setOrderDispatchSelected(o:Order,checked:boolean){setDispatchSelected(prev=>({...prev,...Object.fromEntries(lines.filter(l=>l.order_id===o.id).map(l=>[l.id,checked&&availableQty(l)>0]))}));}
+ async function sendDispatchRequest(){
+  if(!db||!canChangeShipment||dispatchSaving)return;
+  const items=chosenLines.map(l=>({line_id:l.id,qty:Number(dispatchQty[l.id]??availableQty(l))}));
+  if(!items.length){setMessage('출고요청 품목을 선택하세요.');return;}
+  if(items.some(i=>!Number.isFinite(i.qty)||i.qty<=0||i.qty>availableQty(lines.find(l=>l.id===i.line_id)!))){setMessage('출고수량을 확인하세요. 요청 가능 수량을 초과할 수 없습니다.');return;}
+  if(dispatchRequestMode==='new'&&dispatchMethod==='vehicle'&&dispatchUnload&&!Number.isFinite(new Date(dispatchUnload).getTime())){setMessage('하차일시를 올바르게 입력하세요.');return;}
+  if(dispatchRequestMode==='add'&&!dispatches.some(d=>d.id===dispatchTargetId&&d.status==='requested')){setMessage('추가할 기존 출고요청을 선택하세요.');return;}
+  if(dispatchRequestMode==='new'&&(!dispatchAddress.trim()||(dispatchMethod==='vehicle'&&!dispatchUnload)||(dispatchMethod==='parcel'&&(!dispatchSender.trim()||!dispatchRecipient.trim())))){setMessage('배송방식에 필요한 정보를 모두 입력하세요.');return;}
+  setDispatchSaving(true);
+  try{
+   const {error}=dispatchRequestMode==='add' ? await db.rpc('add_to_dispatch_request',{p_request_id:dispatchTargetId,p_items:items}) : await db.rpc('create_dispatch_request',{p_method:dispatchMethod,p_parcel_type:dispatchMethod==='parcel'?dispatchParcel:null,p_address:dispatchAddress.trim(),p_unload_at:dispatchMethod==='vehicle'?new Date(dispatchUnload).toISOString():null,p_sender_info:dispatchMethod==='parcel'?dispatchSender.trim():null,p_recipient_info:dispatchMethod==='parcel'?dispatchRecipient.trim():null,p_items:items});
+   if(error)throw new Error(error.message);
+   setDispatchModal(false);setDispatchRequestMode('new');setDispatchTargetId('');setDispatchSelected({});setDispatchQty({});setDispatchAddress('');setDispatchUnload('');setDispatchSender('');setDispatchRecipient('');
+   setMessage(dispatchRequestMode==='add'?'기존 출고요청에 품목을 추가했습니다.':'신규 출고요청이 등록되었습니다.');await refresh();setTab('dispatch');
+  }catch(e){setMessage('출고요청 실패: '+(e as Error).message)}finally{setDispatchSaving(false)}
+ }
+ const[shipmentView,setShipmentView]=useState<'all'|'in_progress'|'shipped'>('in_progress');
+ const[shipmentSelected,setShipmentSelected]=useState<Record<string,boolean>>({});
+ const[shipmentBusy,setShipmentBusy]=useState(false);
+ const[lookupStatusMenuOpen,setLookupStatusMenuOpen]=useState(false);
+ const shipmentStatus=(o:Order)=>o.shipment_status==='shipped'?'shipped':'in_progress';
+ const canChangeShipment=profile?.role==='admin'||profile?.role==='sales';
+ async function changeShipmentStatus(target:'in_progress'|'shipped'){
+  if(!db||!canChangeShipment||shipmentBusy)return;
+  const ids=orders.filter(o=>shipmentSelected[o.id]).map(o=>o.id);
+  if(!ids.length){setMessage('상태를 변경할 발주서를 선택하세요.');return;}
+  const label=target==='shipped'?'출고완료':'진행중';
+  if(!window.confirm(`${ids.length}개 발주서를 [${label}] 상태로 변경할까요?\n※ 발주서 전체 상태만 변경되며 생산실적과 재고수량은 바뀌지 않습니다.`))return;
+  setShipmentBusy(true);
+  try{
+   const {error}=await db.rpc('bulk_set_order_shipment_status',{p_order_ids:ids,p_status:target});
+   if(error)throw new Error(error.message);
+   setShipmentSelected({});
+   setMessage(`${ids.length}개 발주서를 ${label}으로 변경했습니다.`);
+   await refresh();
+  }catch(e){setMessage('출고상태 변경 실패: '+(e as Error).message)}
+  finally{setShipmentBusy(false)}
+ }
+ function lookupExportRows(selected:Order[]){
+  const rows:string[][]=[['발주번호','거래처명','프로젝트명','납기일자','진행상태','품목번호','품목명','규격','두께','단위','발주수량']];
+  for(const o of selected){
+   const orderLines=lines.filter(l=>l.order_id===o.id).sort((a,b)=>a.line_no-b.line_no);
+   for(const l of orderLines)rows.push([o.order_no,o.customer||'',o.project||'',o.due_date||'',shipmentStatus(o)==='shipped'?'완료':'진행중',String(l.line_no),l.item_name||'',l.spec||'',l.thickness||'',l.order_unit||'',String(l.order_qty)]);
+   if(!orderLines.length)rows.push([o.order_no,o.customer||'',o.project||'',o.due_date||'',shipmentStatus(o)==='shipped'?'완료':'진행중','','','','','','']);
+  }
+  return rows;
+ }
+ function exportLookupExcel(selected:Order[]){
+  if(!selected.length){setMessage('엑셀로 저장할 발주서를 선택하세요.');return;}
+  const csv=lookupExportRows(selected).map(row=>row.map(v=>{const safe=/^[\s]*[=+@-]/.test(String(v))?"'"+String(v):String(v);return '"'+safe.replace(/"/g,'""')+'"';}).join(',')).join('\r\n');
+  const blob=new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='THEKEUL_발주서조회_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
+ function printLookupOrders(selected:Order[]){
+  if(!selected.length){setMessage('인쇄할 발주서를 선택하세요.');return;}
+  const escapeHtml=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c));
+  const table=lookupExportRows(selected);
+  const html='<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>더클이엔지 발주서 조회 인쇄</title><style>body{font-family:Arial,"Malgun Gothic",sans-serif;padding:22px;color:#183454}h2{margin:0 0 8px}p{font-size:12px;color:#64748b}table{border-collapse:collapse;width:100%;font-size:11px}th,td{border:1px solid #d6e1ee;padding:7px;text-align:left;word-break:break-word}th{background:#edf3fa}@media print{body{padding:0}@page{size:landscape;margin:12mm}}</style></head><body><h2>더클이엔지 발주서 조회</h2><p>선택 발주서 '+selected.length+'건</p><table><thead><tr>'+table[0].map(c=>'<th>'+escapeHtml(c)+'</th>').join('')+'</tr></thead><tbody>'+table.slice(1).map(row=>'<tr>'+row.map(c=>'<td>'+escapeHtml(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></body></html>';
+  const popup=window.open('','_blank');
+  if(!popup){setMessage('인쇄 창이 차단되었습니다. 브라우저 팝업을 허용해 주세요.');return;}
+  popup.document.open();popup.document.write(html);popup.document.close();popup.focus();popup.print();
+ }
+ function shipmentControls(list:Order[],lookupMode=false){
+  const eligible=list.filter(o=>shipmentView!=='all'&&shipmentStatus(o)===shipmentView);
+  const count=eligible.filter(o=>shipmentSelected[o.id]).length;
+  return <div className="shipment-toolbar">
+   <div className="shipment-subtabs">
+    {lookupMode&&<button type="button" className={'shipment-status-pill'+(shipmentView==='all'?' active':'')} onClick={()=>{setShipmentView('all');setShipmentSelected({});setOpenedOrder(null)}}>전체 <span className="shipment-pill-count">{orders.length}</span></button>}
+    <button type="button" className={'shipment-status-pill'+(shipmentView==='in_progress'?' active':'')} onClick={()=>{setShipmentView('in_progress');setShipmentSelected({});setOpenedOrder(null)}}>진행중 <span className="shipment-pill-count">{orders.filter(o=>shipmentStatus(o)==='in_progress').length}</span></button>
+    <button type="button" className={'shipment-status-pill'+(shipmentView==='shipped'?' active':'')} onClick={()=>{setShipmentView('shipped');setShipmentSelected({});setOpenedOrder(null)}}>{lookupMode?'완료':'출고완료'} <span className="shipment-pill-count">{orders.filter(o=>shipmentStatus(o)==='shipped').length}</span></button>
+   </div>
+   {canChangeShipment&&<div className="shipment-bulk">
+    <label><input type="checkbox" checked={eligible.length>0&&count===eligible.length} disabled={shipmentBusy||eligible.length===0} onChange={e=>setShipmentSelected(prev=>({...prev,...Object.fromEntries(eligible.map(o=>[o.id,e.target.checked]))}))}/> 전체 선택 ({count}/{eligible.length})</label>
+    <button type="button" className={lookupMode?'shipment-status-pill shipment-bulk-pill':''} disabled={shipmentBusy||count===0||shipmentView==='all'} onClick={()=>changeShipmentStatus(shipmentView==='in_progress'?'shipped':'in_progress')}>{shipmentBusy?'처리 중…':shipmentView==='in_progress'?`선택 ${count}건 출고완료`:`선택 ${count}건 진행중 복귀`}</button>{lookupMode&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={!chosenCount} onClick={()=>setDispatchModal(true)}>선택 {chosenCount}품목 출고요청</button>}
+   </div>}
+  </div>
+ }
+
+ const[tab,setTab]=useState('dashboard'),[search,setSearch]=useState(''),[selectedStage,setSelectedStage]=useState('cut'),[quantities,setQuantities]=useState<Record<string,string>>({}),[submittingId,setSubmittingId]=useState<string|null>(null),[busy,setBusy]=useState(false);
+ const[collapsedWorkOrders,setCollapsedWorkOrders]=useState<Record<string,boolean>>({}),[hideCompleted,setHideCompleted]=useState(true);
+ const[workModes,setWorkModes]=useState<Record<string,'all'|'partial'>>({}),[batchSelected,setBatchSelected]=useState<Record<string,boolean>>({});
+ const[orderNo,setOrderNo]=useState(''),[customer,setCustomer]=useState(''),[project,setProject]=useState(''),[due,setDue]=useState('');
+ const[pdfDraft,setPdfDraft]=useState<ImportedPdfOrder|null>(null),[pdfReading,setPdfReading]=useState(false),[pdfSaving,setPdfSaving]=useState(false);
+ async function loadPdfFile(file?:File){
+  if(!file)return;setPdfReading(true);setPdfDraft(null);
+  try{const draft=await extractEcountPdf(file);setPdfDraft(draft);setMessage('PDF 추출 완료 · 내용을 검토하고 등록하세요.');}
+  catch(e){setMessage('PDF 읽기 실패: '+(e as Error).message)}
+  finally{setPdfReading(false)}
+ }
+ async function savePdfOrder(){
+  if(!db||!pdfDraft||pdfSaving)return;
+  if(!pdfDraft.order_no.trim()||!pdfDraft.customer.trim()||!pdfDraft.items.length){setMessage('주문번호, 거래처, 품목을 확인하세요.');return;}
+  if(pdfDraft.items.some(l=>!Number.isInteger(l.line_no)||l.line_no<=0||!l.item_name.trim()||!Number.isFinite(l.order_qty)||l.order_qty<=0||!Number.isFinite(l.factor)||l.factor<=0)||new Set(pdfDraft.items.map(l=>l.line_no)).size!==pdfDraft.items.length){setMessage('PDF 품목의 번호 중복, 수량 또는 환산계수를 확인하세요.');return;}
+  if(pdfDraft.due_date&&!/^\d{4}-\d{2}-\d{2}$/.test(pdfDraft.due_date)){setMessage('PDF 납기일 형식이 올바르지 않습니다.');return;}
+  if(orders.some(o=>o.order_no.trim()===pdfDraft.order_no.trim())){setMessage('동일 발주번호가 이미 등록되어 있습니다. 기존 발주서 수정 화면에서 확인하세요.');return;}
+  if(!window.confirm(`${pdfDraft.order_no} · ${pdfDraft.customer} · ${pdfDraft.items.length}품목을 등록할까요?\n공정은 자동 지정되지 않으므로 등록 후 설정해야 합니다.`))return;
+  setPdfSaving(true);
+  try{
+   const {data:existing,error:lookupError}=await db.from('orders').select('id').eq('order_no',pdfDraft.order_no.trim()).limit(1);
+   if(lookupError)throw lookupError;
+   if(existing?.length)throw new Error('같은 발주번호가 이미 존재합니다.');
+   const {data:order,error:orderError}=await db.from('orders').insert({order_no:pdfDraft.order_no.trim(),customer:pdfDraft.customer.trim(),project:pdfDraft.project.trim(),due_date:pdfDraft.due_date||null,customer_contact:pdfDraft.customer_contact,our_contact:pdfDraft.our_contact,order_remark:pdfDraft.remark,special_note:pdfDraft.special_note,freight_terms:pdfDraft.freight,site_address:pdfDraft.site_address}).select('id').single();
+   if(orderError)throw orderError;
+   const {error:lineError}=await db.from('order_lines').insert(pdfDraft.items.map(l=>({order_id:order.id,line_no:l.line_no,item_name:l.item_name,spec:l.spec,thickness:l.thickness,treatment:'',order_qty:l.order_qty,order_unit:l.order_unit,production_unit:l.production_unit,factor:l.factor,item_weight:l.weight,item_note:l.note})));
+   if(lineError)throw new Error('발주서 기본정보는 등록됐으나 품목 등록에 실패했습니다. 중복 등록하지 말고 관리자에게 확인하세요: '+lineError.message);
+   setPdfDraft(null);setMessage('PDF 발주서 등록 완료 · 품목 공정은 별도로 지정하세요.');await refresh();
+  }catch(e){setMessage('PDF 발주서 등록 실패: '+(e as Error).message)}
+  finally{setPdfSaving(false)}
+ }
+
+ const[item,setItem]=useState(''),[spec,setSpec]=useState(''),[thick,setThick]=useState(''),[treatment,setTreatment]=useState(''),[orderQty,setOrderQty]=useState('6'),[orderUnit,setOrderUnit]=useState('M'),[prodUnit,setProdUnit]=useState('EA'),[factor,setFactor]=useState('3'),[selectedSteps,setSelectedSteps]=useState<string[]>(['cut','bend','plate']);
+ useEffect(()=>{if(!db)return;db.auth.getSession().then(({data})=>setSession(data.session));const{data:{subscription}}=db.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
+ useEffect(()=>{if(!db||!session){setProfile(null);return;}db.from('profiles').select('*').eq('user_id',session.user.id).single().then(({data,error})=>{setProfile(data||null);if(error)setMessage('계정 권한이 등록되지 않았습니다. 관리자에게 문의하세요.')})},[session?.user?.id]);
+ async function refresh(){if(!db||!profile)return;const requestId=++refreshRequestId.current;const[a,b,c,d,e,f]=await Promise.all([db.from('orders').select('*').order('created_at',{ascending:false}),db.from('order_lines').select('*'),db.from('line_stages').select('*'),db.from('production_entries').select('line_id,stage,qty'),db.from('production_corrections').select('id,line_id,stage,qty,reason,created_at,created_by').order('created_at',{ascending:false}),db.from('dispatch_requests').select('*,dispatch_request_items(line_id,qty)').order('created_at',{ascending:false})]);if(requestId!==refreshRequestId.current)return;if([a,b,c,d,e,f].some(r=>r.error)){setMessage('데이터 조회 실패: '+[a,b,c,d,e,f].filter(r=>r.error).map(r=>r.error!.message).join('; '));return;}setOrders(a.data||[]);setLines(b.data||[]);setStages(c.data||[]);setEntries(d.data||[]);setCorrections(e.data||[]);setDispatches((f.data||[]) as DispatchRequest[])}
+ useEffect(()=>{if(!profile||!db)return;refresh();const channel=db.channel('production-refresh').on('postgres_changes',{event:'*',schema:'public',table:'production_entries'},()=>refresh()).subscribe();const timer=setInterval(refresh,15000);return()=>{++refreshRequestId.current;clearInterval(timer);db.removeChannel(channel)}},[profile?.user_id]);
+ const sum=(lineId:string,stage:string)=>Math.max(0,entries.filter(e=>e.line_id===lineId&&e.stage===stage).reduce((a,e)=>a+Number(e.qty),0)-corrections.filter(e=>e.line_id===lineId&&e.stage===stage).reduce((a,e)=>a+Number(e.qty),0));
+ const plan=(l:Line)=>Number(l.order_qty)/Number(l.factor);
+ const orderFor=(l:Line)=>orders.find(o=>o.id===l.order_id);
+ const visible=lines.filter(l=>{const o=orderFor(l);return(o?.order_no+' '+o?.customer+' '+o?.project+' '+l.item_name+' '+l.spec+' '+l.thickness).toLowerCase().includes(search.toLowerCase())});
+ const stageVisible=visible.filter(l=>stages.some(s=>s.line_id===l.id&&s.stage===(profile?.role==='worker'?profile.stage:selectedStage)));
+ const localToday=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+ const daysToDue=(date:string)=>{const today=localToday();const a=new Date(today+'T00:00:00').getTime(),b=new Date(date+'T00:00:00').getTime();return Number.isFinite(b)?Math.round((b-a)/86400000):null};
+ const lineReady=(l:Line)=>{const required=stages.filter(s=>s.line_id===l.id);return required.length>0&&Number.isFinite(plan(l))&&plan(l)>0&&required.every(s=>sum(l.id,s.stage)>=plan(l)-1e-8)};
+ const orderRisk=(o:Order)=>{const d=o.due_date?daysToDue(o.due_date):null;const stat=orderStats(o);return d!==null&&d<=2&&stat.tasks>0&&stat.completed<stat.tasks?d<0?'지연':d===0?'오늘 납기':`D-${d}`:null};
+ const readyOrderLines=(o:Order)=>lines.filter(l=>l.order_id===o.id&&lineReady(l)).length;
+ const orderStats=(o:Order)=>{const ls=lines.filter(l=>l.order_id===o.id);const prod=ls.filter(l=>stages.some(s=>s.line_id===l.id));const tasks=stages.filter(s=>prod.some(l=>l.id===s.line_id));const completed=tasks.filter(s=>{const l=prod.find(l=>l.id===s.line_id);return !!l&&sum(l.id,s.stage)>=plan(l)}).length;return {items:ls.length,prod:prod.length,stock:ls.length-prod.length,tasks:tasks.length,completed,percent:tasks.length?Math.round(completed/tasks.length*100):0}};
+ async function signIn(e:React.FormEvent){e.preventDefault();if(!db)return;setBusy(true);const{error}=await db.auth.signInWithPassword({email,password});setBusy(false);setMessage(error?error.message:'')}
+ const activeStage=profile?.role==='worker'?profile.stage:selectedStage;
+ const remainingFor=(l:Line,st:string)=>Math.max(0,plan(l)-sum(l.id,st));
+ const selectedQty=(l:Line,st:string)=>workModes[l.id]==='partial'?Number(quantities[l.id]??'1'):remainingFor(l,st);
+ function adjustQty(l:Line,st:string,delta:number){setWorkModes(prev=>({...prev,[l.id]:'partial'}));setQuantities(prev=>({...prev,[l.id]:String(Math.min(remainingFor(l,st),Math.max(0,Number(prev[l.id]??'1')+delta)))}))}
+ async function saveEntry(l:Line,st:string,n:number){if(!db)throw new Error('데이터베이스 연결 없음');const{error}=await db.rpc('record_production',{p_line_id:l.id,p_stage:st,p_qty:n});if(error)throw new Error(error.message)}
+ async function submitEntry(l:Line,entryMode?:'all'|'partial'){if(!db||!profile||submittingId)return;const st=activeStage;if(!st)return;const remaining=remainingFor(l,st),n=entryMode==='all'?remaining:entryMode==='partial'?Number(quantities[l.id]??'1'):selectedQty(l,st);if(!Number.isFinite(n)||n<=0||n>remaining){setMessage('완료수량은 0보다 크고 잔여수량 이하여야 합니다.');return;}if(!window.confirm(`${l.item_name}\n${stageNames[st]||st} ${n} ${l.production_unit} 완료 등록할까요?`))return;setSubmittingId(l.id);try{await saveEntry(l,st,n);setMessage(`${l.item_name} ${n} ${l.production_unit} 등록 완료`);setWorkModes(prev=>({...prev,[l.id]:'all'}));setQuantities(prev=>({...prev,[l.id]:'1'}));await refresh()}catch(e){setMessage('등록 실패: '+(e as Error).message)}finally{setSubmittingId(null)}}
+ async function submitBatch(orderLines:Line[],st:string){if(submittingId||!db)return;const targets=orderLines.filter(l=>batchSelected[l.id]&&remainingFor(l,st)>0);if(!targets.length){setMessage('일괄 완료할 품목을 선택하세요.');return;}if(!window.confirm(`${targets.length}개 품목의 [${stageNames[st]||st}] 잔여수량을 전부 완료 등록할까요?\n※ 다른 공정은 변경되지 않습니다.`))return;setSubmittingId('batch');let saved=0;try{for(const l of targets){await saveEntry(l,st,remainingFor(l,st));saved++;setBatchSelected(prev=>({...prev,[l.id]:false}))}setMessage(`${saved}개 품목 일괄 완료 등록 성공`)}catch(e){setMessage(`${saved}개 등록 후 중단: ${(e as Error).message} (중복 등록하지 말고 현황을 확인하세요)`)}finally{await refresh();setSubmittingId(null)}}
+ async function submitCorrection(l:Line,st:string){if(!db||submittingId)return;const n=Number(correctionQty),done=sum(l.id,st);if(!Number.isFinite(n)||n<=0||n>done||Math.round(n*1000)!==n*1000){setMessage('취소수량은 현재 완료수량 이내로 입력하세요. (소수 셋째 자리까지)');return;}if(correctionReason.trim().length<2){setMessage('취소 사유를 2자 이상 입력하세요.');return;}if(!window.confirm(`${l.item_name}\n${stageNames[st]||st} 완료 ${done} ${l.production_unit} 중 ${n} ${l.production_unit}를 취소할까요?\n사유: ${correctionReason.trim()}`))return;setSubmittingId(l.id);try{const{error}=await db.rpc('correct_production',{p_line_id:l.id,p_stage:st,p_qty:n,p_reason:correctionReason.trim()});if(error)throw new Error(error.message);setEditingCorrection(null);setCorrectionQty('');setCorrectionReason('');setMessage(`${l.item_name} ${n} ${l.production_unit} 취소 기록 완료`);await refresh()}catch(e){setMessage('실적 취소 실패: '+(e as Error).message)}finally{setSubmittingId(null)}}
+ async function addOrder(e:React.FormEvent){e.preventDefault();if(!db||busy)return;setBusy(true);const{error}=await db.from('orders').insert({order_no:orderNo.trim(),customer:customer.trim(),project:project.trim(),due_date:due||null});setBusy(false);setMessage(error?'수주 등록 실패: '+error.message:'수주 등록 완료');if(!error){setOrderNo('');setCustomer('');setProject('');setDue('');await refresh()}}
+ const[editOrderId,setEditOrderId]=useState(''),[editLineId,setEditLineId]=useState(''),[editQty,setEditQty]=useState(''),[editReason,setEditReason]=useState('');
+ const[editCustomer,setEditCustomer]=useState(''),[editProject,setEditProject]=useState(''),[editDue,setEditDue]=useState('');
+ async function updateOrder(e:React.FormEvent){e.preventDefault();if(!db||!editOrderId||busy)return;const old=orders.find(o=>o.id===editOrderId);if(!old)return;const c=editCustomer.trim(),pr=editProject.trim();if(!c){setMessage('거래처를 입력하세요.');return;}if(!window.confirm(`${old.order_no} 발주서 정보를 수정할까요?`))return;setBusy(true);try{const{data,error}=await db.from('orders').update({customer:c,project:pr,due_date:editDue||null}).eq('id',editOrderId).select('id');if(error)throw error;if(!data?.length)throw new Error('수정 권한이 없거나 대상이 없습니다.');setEditOrderId('');setMessage('발주서 정보 수정 완료 · 전체현황 반영');await refresh()}catch(e){setMessage('발주서 수정 실패: '+(e as Error).message)}finally{setBusy(false)}}
+ async function updateLineQty(e:React.FormEvent){e.preventDefault();if(!db||!editLineId||busy)return;const l=lines.find(x=>x.id===editLineId);if(!l)return;const n=Number(editQty),f=Number(l.factor),reason=editReason.trim();if(!Number.isFinite(n)||n<=0||Math.round(n*1000)!==n*1000){setMessage('변경 수량은 0보다 큰 숫자로 입력하세요. (소수 셋째 자리까지)');return;}if(!Number.isFinite(f)||f<=0){setMessage('생산 환산계수를 확인하세요.');return;}if(reason.length<2){setMessage('발주수량 변경 사유를 2자 이상 입력하세요.');return;}const newPlan=n/f;const used=stages.filter(x=>x.line_id===l.id).map(x=>({stage:x.stage,qty:sum(l.id,x.stage)}));const excess=used.filter(x=>x.qty>newPlan+1e-8);if(excess.length){setMessage(`수정 불가: ${excess.map(x=>`${stageNames[x.stage]||x.stage} 완료 ${x.qty}`).join(', ')} ${l.production_unit}가 새 생산계획 ${newPlan.toLocaleString()} ${l.production_unit}를 초과합니다. 해당 공정 실적을 먼저 수정·취소하세요.`);return;}if(!window.confirm(`${l.item_name} (${l.spec})\n발주수량 ${l.order_qty} → ${n} ${l.order_unit}\n생산계획 ${plan(l)} → ${newPlan} ${l.production_unit}\n사유: ${reason}\n\n기존 생산실적은 유지됩니다. 변경할까요?`))return;setBusy(true);try{const{data,error}=await db.from('order_lines').update({order_qty:n}).eq('id',l.id).eq('order_qty',l.order_qty).select('id');if(error)throw error;if(!data?.length)throw new Error('다른 사용자가 수량을 변경했거나 수정 권한이 없습니다. 새로고침 후 다시 시도하세요.');setEditLineId('');setEditQty('');setEditReason('');setMessage(`${l.item_name} 발주수량 수정 완료 · 생산현황/전체현황 반영 (사유: ${reason})`);await refresh()}catch(e){setMessage('발주수량 수정 실패: '+(e as Error).message)}finally{setBusy(false)}}
+ const[targetOrder,setTargetOrder]=useState('');
+ async function addLine(e:React.FormEvent){e.preventDefault();if(!db||busy)return;const q=Number(orderQty),f=orderUnit===prodUnit?1:Number(factor);if(!targetOrder||!Number.isFinite(q)||q<=0||!Number.isFinite(f)||f<=0){setMessage('수주·수량·환산계수·공정을 확인하세요.');return;}setBusy(true);const next=Math.max(0,...lines.filter(l=>l.order_id===targetOrder).map(l=>l.line_no))+1;const{data,error}=await db.from('order_lines').insert({order_id:targetOrder,line_no:next,item_name:item,spec,thickness:thick,treatment,order_qty:q,order_unit:orderUnit,production_unit:prodUnit,factor:f}).select('id').single();if(error){setMessage(error.message);setBusy(false);return;}const r=selectedSteps.length?await db.from('line_stages').insert(selectedSteps.map((stage,i)=>({line_id:data.id,stage,sort_order:i}))):{error:null};setBusy(false);setMessage(r.error?'품목은 등록됐으나 공정 등록 실패: '+r.error.message:'품목과 공정 등록 완료');await refresh()}
+ if(!db)return <main><h1>더클이엔지 생산관리</h1><p>Supabase 연결정보가 없습니다. README.md를 따라 .env 파일을 설정하세요.</p></main>;
+ if(!session)return <main className="login"><h1>더클이엔지 생산관리</h1><p>직원 전용 로그인</p><form onSubmit={signIn}><label>이메일<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>비밀번호<input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button disabled={busy}>로그인</button></form><p className="alert">{message}</p></main>;
+ if(!profile)return <main><h1>계정 승인 대기</h1><p>{message}</p><button onClick={()=>db.auth.signOut()}>로그아웃</button></main>;
+ const worker=profile.role==='worker';const tabs=['dashboard','insights','lookup','field_lookup','dispatch','calendar','work',...(['admin','sales'].includes(profile.role)?['sales_order']:[]),...(profile.role==='admin'?['admin']:[])];const activeTab=tabs.includes(tab)?tab:tabs[0];
+ return <main className="mes-app-root"><style>{`
+
+
+.shipment-toolbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin:12px 0 18px}
+.shipment-subtabs{display:flex;gap:6px;flex-wrap:wrap}
+.shipment-subtabs button{min-width:112px}
+.shipment-subtabs .shipment-active{background:#1769aa;color:#fff;border-color:#1769aa}
+.shipment-bulk{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.shipment-bulk label{display:flex;align-items:center;gap:6px;font-size:13px}
+.shipment-bulk input,.shipment-order-row>input{width:19px;height:19px;cursor:pointer}
+.shipment-order-row{display:flex;align-items:flex-start;gap:10px;margin:8px 0}
+.shipment-order-row>input{flex:none;margin-top:20px}
+.shipment-order-row>.order-card,.shipment-order-row>.lookup-order{flex:1;min-width:0;margin:0}
+@media(max-width:650px){.shipment-toolbar{align-items:stretch;flex-direction:column}.shipment-bulk{justify-content:space-between}}
+.stage-buttons{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%;margin-bottom:8px}.stage-choice{padding:12px 19px;min-width:76px;border-radius:9px;border:1px solid #aebdcd;background:#f3f6fa;color:#26384d;font-weight:700;cursor:pointer}.stage-choice:hover{background:#e4edf7}.stage-choice.stage-choice-active{background:#1769aa;color:#fff;border-color:#1769aa;box-shadow:0 0 0 2px #c9e1f5}.stage-choice:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}@media(max-width:650px){.stage-choice{flex:1 1 28%;min-width:0;padding:13px 8px}}
+
+.dispatch-actionbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px;border:1px solid #dbe3ed;border-radius:10px;margin:12px 0;background:#f4f8fd}.dispatch-actionbar label,.dispatch-order-check{display:flex;gap:8px;align-items:center}.dispatch-order-check{padding:9px 14px;font-size:13px;background:#fafcff}.dispatch-line-name{display:flex;align-items:flex-start;gap:10px}.dispatch-line-name input{width:19px;height:19px;flex:none}.dispatch-line-qty label{font-size:12px;display:flex;flex-direction:column;gap:4px}.dispatch-line-qty input{max-width:100px;padding:7px}.dispatch-manage-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:9px;margin-top:12px;padding-top:12px;border-top:1px solid #e2e8f0}.dispatch-manage-actions button{min-height:34px;padding:7px 12px}.dispatch-delete-button{background:#fff1f2!important;color:#b42318!important;border:1px solid #fda4af!important}.dispatch-cancelled-note{margin-right:auto;color:#b42318;font-size:13px;font-weight:600}.dispatch-record:has(.dispatch-cancelled-note){background:#fafafa;opacity:.85}.dispatch-record{padding:16px;margin:12px 0;border:1px solid #dbe3ed;border-radius:10px;background:#fff}.dispatch-record p{margin:8px 0}.dispatch-record-items{border-top:1px solid #e5eaf1;margin-top:12px;padding-top:8px}.dispatch-overlay{position:fixed;inset:0;background:#0f172a99;display:flex;justify-content:center;align-items:center;z-index:1000;padding:16px}.dispatch-dialog{background:#fff;color:#172a40;border-radius:14px;padding:22px;max-width:540px;width:100%;max-height:90vh;overflow-y:auto;box-sizing:border-box}.dispatch-dialog>label{display:flex;flex-direction:column;gap:6px;margin:12px 0;font-weight:600}.dispatch-dialog textarea,.dispatch-dialog select,.dispatch-dialog input{box-sizing:border-box;width:100%;padding:10px}.dispatch-dialog textarea{min-height:60px}.dispatch-methods,.dispatch-dialog-actions{display:flex;gap:8px;margin:14px 0}.dispatch-methods button{flex:1}.dispatch-dialog-actions{justify-content:flex-end}
+/* 발주서 조회 체크박스: 모든 단계에서 18px 고정, 기본 폼 스타일 덮어쓰기 */
+.order-lookup input[type="checkbox"],
+.order-lookup .shipment-order-row > input[type="checkbox"],
+.order-lookup .dispatch-order-check input[type="checkbox"],
+.order-lookup .dispatch-actionbar input[type="checkbox"],
+.order-lookup .dispatch-line-name input[type="checkbox"]{
+  appearance:auto!important;
+  -webkit-appearance:checkbox!important;
+  display:inline-block!important;
+  width:18px!important;
+  height:18px!important;
+  min-width:18px!important;
+  min-height:18px!important;
+  max-width:18px!important;
+  max-height:18px!important;
+  padding:0!important;
+  margin:0!important;
+  flex:0 0 18px!important;
+  vertical-align:middle;
+  box-sizing:border-box!important;
+  cursor:pointer;
+  accent-color:#1769aa;
+}
+.order-lookup .dispatch-order-check{padding:7px 12px!important;min-height:32px;gap:8px;justify-content:flex-start}
+.order-lookup .dispatch-actionbar label{display:inline-flex;align-items:center;gap:8px}
+.order-lookup .shipment-order-row > input[type="checkbox"]{margin-top:16px!important}
+.order-lookup .dispatch-line-name{align-items:center}
+.order-lookup>input{width:100%;box-sizing:border-box;margin:10px 0}
+.lookup-order{border:1px solid #dce4ed;border-radius:10px;margin:10px 0;background:#fff;overflow:hidden}
+.lookup-order-heading{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px;text-align:left;background:#f0f5fb;color:#14283f;border:0;border-radius:0}
+.lookup-order-heading>span:first-child{display:flex;flex-direction:column;gap:5px}
+.lookup-order-heading strong{font-size:16px}
+.lookup-order-heading small,.lookup-order-meta{font-size:12px;color:#52647a}
+.lookup-lines{padding:6px 14px 12px}
+.lookup-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid #e8edf2}
+.lookup-line:last-child{border-bottom:0}
+.lookup-line>div{min-width:0}
+.lookup-line>div strong{display:block;overflow-wrap:anywhere}
+.lookup-line>div small{display:block;margin-top:4px;color:#64748b}
+.lookup-line>strong{white-space:nowrap}
+.lookup-line-head{font-size:12px;color:#64748b}
+@media(max-width:650px){.lookup-order-heading{align-items:flex-start;flex-direction:column}.lookup-order-meta{align-self:flex-end}}
+.order-edit-list{display:flex;flex-direction:column;gap:10px;margin:12px 0 28px}.order-edit-item{border:1px solid #dbe3ed;border-radius:10px;padding:14px;background:#fff}.order-edit-item p{margin:4px 0}.order-edit-item .row{align-items:center;gap:12px}.order-edit-item .form{margin-top:12px;padding:12px;background:#f4f7fb;border-radius:8px}
+/* 작업지시서: PC 한 줄 한 품목, 수량은 품명 옆에 배치 */
+.work-section .touch-list{display:flex!important;flex-direction:column!important;grid-template-columns:1fr!important;gap:8px!important}
+.work-section .touch-item{width:100%;min-width:0;box-sizing:border-box;padding:12px 14px!important}
+.work-line-main{display:grid;grid-template-columns:minmax(260px,1fr) minmax(230px,330px) 64px;gap:12px;align-items:center}
+.work-line-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.work-line-identity .touch-name{flex:1;min-width:0}
+.work-line-identity .touch-name strong{display:block;overflow-wrap:anywhere}
+.work-line-identity .touch-name small{display:block;overflow-wrap:anywhere}
+.work-line-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center}
+.work-line-numbers>div{display:flex;flex-direction:column;gap:2px;min-width:0;padding:5px 3px;background:#f2f5f9;border-radius:6px}
+.work-line-numbers small{font-size:11px;color:#64748b}
+.work-line-numbers strong{font-size:16px;font-weight:700;white-space:nowrap}
+.work-line-main>.touch-status{justify-self:end}
+.work-section .touch-actions{margin-top:8px!important;display:flex;justify-content:flex-end;gap:8px}
+.work-section .touch-actions button{width:auto!important;min-width:110px;min-height:38px;padding:8px 14px!important;flex:none!important}
+.correction-panel{margin-top:10px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc}.correction-panel input{max-width:140px}.correction-panel textarea{width:100%;min-height:55px;box-sizing:border-box;margin:8px 0}.correction-panel .correction-buttons{display:flex;gap:8px;flex-wrap:wrap}.correction-history{margin-top:8px;padding:8px;background:#f8fafc;border-radius:6px;font-size:13px}.correction-history p{margin:5px 0}.correction-open{margin-left:8px} @media(max-width:650px){.work-line-main{grid-template-columns:minmax(0,1fr) 64px;gap:8px}.work-line-identity{grid-column:1;grid-row:1}.work-line-main>.touch-status{grid-column:2;grid-row:1}.work-line-numbers{grid-column:1/-1;grid-row:2}.work-section .touch-actions{flex-wrap:wrap}.work-section .touch-actions button{flex:1!important}}
+.pdf-preview{border:1px solid #cbd5e1;padding:16px;border-radius:12px;margin:14px 0;background:#f8fafc}.pdf-lines{display:grid;gap:10px;margin:12px 0}.pdf-line{border:1px solid #e2e8f0;border-radius:8px;padding:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.pdf-line label{min-width:100px;flex:1}.pdf-line input{width:100%;box-sizing:border-box}
+
+/* Ecount-inspired compact order register */
+.mes-lookup-section{max-width:none!important}
+.mes-lookup-tools{display:flex;align-items:center;gap:16px;margin:14px 0 12px}
+.mes-lookup-tools input{flex:1;min-width:150px}.mes-lookup-tools span{font-size:12px;color:#708197;white-space:nowrap}
+.mes-lookup-result{font-size:12px;color:#6b7c90;margin:14px 0 8px}.mes-lookup-result strong{color:#1d68c7}.mes-lookup-result span{color:#9aa7b7}
+.mes-lookup-scroll{overflow:auto;border:1px solid #dce4ee;border-radius:10px;background:#fff}
+.mes-lookup-table{width:100%;min-width:850px;border-collapse:collapse;table-layout:fixed;font-size:12px}
+.mes-lookup-table th{background:#f2f6fb;color:#4e5d70;font-weight:700;text-align:left;padding:12px 10px;border-bottom:1px solid #dbe5ef;border-right:1px solid #e4eaf2;white-space:nowrap}
+.mes-lookup-table th:nth-child(1){width:48px;text-align:center}.mes-lookup-table th:nth-child(2){width:105px}.mes-lookup-table th:nth-child(3){width:135px}.mes-lookup-table th:nth-child(4){width:145px}.mes-lookup-table th:nth-child(5){width:150px}.mes-lookup-table th:nth-child(6){width:105px}.mes-lookup-table th:nth-child(7){width:240px}
+.mes-lookup-row{border-bottom:1px solid #e6ebf2}.mes-lookup-row:nth-child(even){background:#fbfcfe}.mes-lookup-row.is-open{background:#edf5ff}
+.mes-lookup-row td{padding:12px 10px;vertical-align:middle;line-height:1.5;overflow-wrap:anywhere;border-right:1px solid #f0f2f7}
+.mes-lookup-row td:first-child{text-align:center}.mes-lookup-customer{font-weight:600;color:#233d59}.mes-lookup-nowrap{white-space:nowrap}.mes-lookup-summary{color:#334c68}.mes-lookup-num{font-variant-numeric:tabular-nums;text-align:right}
+.mes-lookup-link{border:0!important;background:transparent!important;color:#176ac7!important;padding:0!important;font-size:12px!important;font-weight:800!important;text-decoration:underline;text-underline-offset:3px}
+.mes-lookup-expand{border:1px solid #d8e3f0!important;background:white!important;color:#3d6d9f!important;font-size:11px!important;padding:6px 8px!important;border-radius:6px!important;white-space:nowrap}
+.mes-lookup-status{display:inline-block;border-radius:5px;padding:4px 7px;font-weight:700;white-space:nowrap}.mes-lookup-status.progress{background:#e7f0ff;color:#1c65bc}.mes-lookup-status.shipped{background:#e8f7ef;color:#16804d}
+.mes-lookup-detail-row td{padding:0;background:#f7faff;border-bottom:2px solid #c9dcf2}.mes-lookup-detail{padding:16px 22px 18px}.mes-lookup-detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;color:#244669}.mes-lookup-select-all{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600}
+.mes-lookup-detail-table{border:1px solid #e0e8f1;border-radius:8px;overflow:auto;background:white}.mes-lookup-line{display:grid;grid-template-columns:50px 48px minmax(220px,1fr) 105px;gap:10px;align-items:center;min-width:480px;padding:10px 12px;border-bottom:1px solid #edf1f5;font-size:12px}.mes-lookup-line:last-child{border-bottom:0}.mes-lookup-line-heading{background:#edf3fa;font-weight:700;color:#526a84}.mes-lookup-line-name small{display:block;color:#77869a;margin-top:4px}.mes-lookup-line input[type=number]{width:90px;box-sizing:border-box;min-width:0}.mes-inline-qty{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#2767b2;font-weight:600}.mes-inline-qty input{padding:5px 7px!important}
+.mes-lookup-section input[type=checkbox]{width:17px!important;height:17px!important;min-width:17px!important;min-height:17px!important;vertical-align:middle;accent-color:#2677da;cursor:pointer}.mes-lookup-actionbar{margin:12px 0}
+.mes-lookup-progress-cell{min-width:0}.mes-lookup-progress{display:flex;align-items:center;gap:5px}.mes-lookup-progress-track{height:6px;flex:1;min-width:18px;overflow:hidden;border-radius:999px;background:#e5ecf5}.mes-lookup-progress-track>div{height:100%;border-radius:inherit;background:#2677c9;transition:width .2s ease}.mes-lookup-progress strong{min-width:26px;text-align:right;font-size:11px;color:#235d9b;font-variant-numeric:tabular-nums}.mes-lookup-progress-cell small{display:block;margin-top:4px;font-size:10px;color:#7a8ca3;white-space:nowrap}
+.mes-lookup-empty{padding:24px;text-align:center;color:#8291a4}
+@media(max-width:850px){.mes-lookup-detail{padding:12px}.mes-lookup-section{padding:12px!important}}
+
+/* Full desktop width: remove original 1100px main constraint */
+main.mes-app-root{max-width:none!important;width:100%!important;margin:0!important;padding:0!important;min-width:0!important}
+.mes-app-root .mes-shell{width:100%;max-width:none;min-width:0}
+.mes-app-root .mes-main,.mes-app-root .mes-content,.mes-app-root .mes-lookup-section{min-width:0;width:100%;max-width:none}
+.mes-app-root .mes-lookup-scroll{width:100%;overflow-x:hidden}
+.mes-app-root .mes-lookup-table{min-width:0!important;width:100%;table-layout:fixed}
+/* v24: compact progress indicator and tighter order number / due-date columns */
+.mes-app-root .mes-lookup-progress{gap:3px;justify-content:flex-start}
+.mes-app-root .mes-lookup-progress-track{flex:0 1 26px;min-width:12px;max-width:26px;height:5px}
+.mes-app-root .mes-lookup-progress strong{min-width:0;font-size:10px;white-space:nowrap}
+.mes-app-root .mes-lookup-table th:nth-child(2),.mes-app-root .mes-lookup-table td:nth-child(2),.mes-app-root .mes-lookup-table th:nth-child(6),.mes-app-root .mes-lookup-table td:nth-child(6){padding-left:7px;padding-right:5px}
+.mes-app-root .mes-lookup-table td{overflow-wrap:anywhere;word-break:break-word}
+.mes-app-root .mes-lookup-detail-table{overflow-x:hidden}
+.mes-app-root .mes-lookup-line{min-width:0;grid-template-columns:40px 42px minmax(0,1fr) 95px;gap:8px}
+@media(max-width:780px){.mes-app-root .mes-lookup-table{font-size:11px}.mes-app-root .mes-lookup-table th,.mes-app-root .mes-lookup-table td{padding:8px 5px}.mes-app-root .mes-lookup-detail{padding:8px}.mes-app-root .mes-lookup-line{grid-template-columns:30px 28px minmax(0,1fr) 70px;gap:5px;padding:8px 4px;font-size:11px}}
+/* v26: force narrow fixed columns; avoid table redistributing their unused width */
+.mes-app-root .mes-lookup-table{table-layout:fixed!important;width:100%!important}
+.mes-app-root .mes-lookup-table th{width:auto!important;box-sizing:border-box}
+.mes-app-root .mes-lookup-table th,.mes-app-root .mes-lookup-table td{box-sizing:border-box}
+/* Hwashin MES-inspired layout — original data and business logic retained */
+.mes-shell{display:flex;min-height:100vh;background:#f6f8fc;color:#1d2a40}
+.mes-sidebar{width:220px;flex:0 0 220px;background:#fff;border-right:1px solid #e4eaf3;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;box-sizing:border-box;padding:22px 12px 16px}
+.mes-brand{display:flex;align-items:center;gap:10px;padding:0 10px;font-size:16px;font-weight:800;letter-spacing:-.4px;color:#2167c5}
+.mes-brand-mark{display:grid;place-items:center;width:37px;height:37px;border-radius:11px;background:#2478e7;color:white;font-size:15px;letter-spacing:-1px}
+.mes-side-caption{font-size:11px;color:#8a99ad;margin:12px 12px 28px}
+.mes-nav-label{color:#9aa6b6;font-size:11px;font-weight:700;margin:0 12px 10px}
+.mes-sidebar nav.mes-side-nav{display:flex;flex-direction:column;gap:5px;padding:0;margin:0;background:transparent;box-shadow:none;border:0}
+.mes-sidebar nav.mes-side-nav button{display:flex;align-items:center;gap:12px;text-align:left;border:0;background:transparent;color:#4c5c72;border-radius:10px;min-height:44px;width:100%;padding:10px 13px;font-size:14px;font-weight:600}
+.mes-sidebar nav.mes-side-nav button.mes-nav-active{background:#e9f2ff;color:#176ad4}
+.mes-nav-icon{display:inline-flex;justify-content:center;align-items:center;width:25px;height:25px;flex-shrink:0;color:#6a7d97}.mes-nav-active .mes-nav-icon{color:#176ad4}.mes-side-nav button:hover:not(.mes-nav-active) .mes-nav-icon{color:#256ed2}
+.mes-sidebar-bottom{margin-top:auto;border-top:1px solid #edf0f5;padding:18px 8px 0}
+.mes-user-badge{display:flex;align-items:center;gap:9px;margin-bottom:12px;font-size:13px}
+.mes-user-badge small{display:block;color:#94a0b2;font-size:11px;margin-top:3px}
+.mes-avatar{width:34px;height:34px;border-radius:50%;background:#dcecff;color:#2167c5;display:grid;place-items:center;font-weight:700}
+.mes-sidebar .mes-signout{width:100%;background:#f2f5f9;color:#5e6e81;border:0;padding:10px;border-radius:9px}
+.mes-main{flex:1;min-width:0}
+.mes-topbar{background:#fff;min-height:92px;border-bottom:1px solid #e9eef5;display:flex;align-items:center;justify-content:space-between;padding:16px 34px;box-sizing:border-box}
+.mes-topbar small{font-size:11px;color:#9aa7b8;letter-spacing:.5px}
+.mes-topbar h1{margin:5px 0 0;font-size:24px;line-height:1.3;color:#172b47}
+.mes-topbar-right{display:flex;align-items:center;gap:8px;color:#74859a;font-size:12px}
+.mes-live-dot{width:8px;height:8px;border-radius:50%;background:#22bd81}
+.mes-today{margin-left:14px;background:#f2f6fc;padding:9px 12px;border-radius:8px}
+.mes-content{max-width:1480px;margin:auto;padding:28px 34px 60px}
+.mes-content>section{background:#fff;border:1px solid #e6ecf4;border-radius:14px;padding:24px;box-shadow:0 3px 18px rgba(27,56,97,.035);margin:0 0 18px}
+.mes-content>section h2{font-size:18px;color:#1b304e}
+.mes-content button:not(.stage-choice):not(.touch-complete-all):not(.mes-nav-active){transition:filter .15s ease}
+.mes-content button:hover{filter:brightness(.97)}
+.mes-content .summary-grid>div{border:1px solid #e7edf6;border-radius:12px;background:#f8fbff}
+.mes-content .order-card,.mes-content .lookup-order,.mes-content .dispatch-record,.mes-content .work-order{border-radius:12px}
+.mes-content input,.mes-content select,.mes-content textarea{border-color:#d8e2ee}
+@media(max-width:850px){.mes-sidebar{width:70px;flex-basis:70px;padding:16px 7px}.mes-brand{padding:0 8px}.mes-brand>span:last-child,.mes-side-caption,.mes-nav-label,.mes-side-nav button>span:last-child,.mes-user-badge>span:last-child,.mes-signout{display:none!important}.mes-sidebar nav.mes-side-nav button{justify-content:center;padding:9px}.mes-nav-icon{width:auto}.mes-sidebar-bottom{padding:12px 0}.mes-user-badge{justify-content:center}.mes-topbar{padding:16px 18px}.mes-content{padding:18px 12px}.mes-today{display:none}}
+@media(max-width:540px){.mes-sidebar{width:55px;flex-basis:55px}.mes-brand-mark{width:31px;height:31px;font-size:12px}.mes-topbar h1{font-size:19px}.mes-content>section{padding:14px}.mes-topbar-right{font-size:10px}}
+
+/* Ecount-style full-width item detail grid */
+.mes-app-root .mes-ecount-details{width:100%;overflow-x:auto}
+.mes-app-root .mes-ecount-details .mes-lookup-line{display:grid;grid-template-columns:35px 36px minmax(150px,2fr) minmax(115px,1.45fr) 62px 56px 42px 60px 55px 75px 58px 91px minmax(90px,1fr);gap:0;min-width:0;padding:0;align-items:stretch}
+.mes-app-root .mes-ecount-details .mes-lookup-line>span{padding:12px 6px;border-right:1px solid #e6edf5;min-width:0;overflow-wrap:anywhere;display:flex;align-items:center}
+.mes-app-root .mes-ecount-details .mes-lookup-line>span:last-child{border-right:0}
+.mes-app-root .mes-ecount-details .mes-lookup-line-heading>span{padding:10px 5px;justify-content:center;text-align:center;white-space:nowrap}
+.mes-app-root .mes-ecount-details .mes-lookup-line .mes-lookup-line-name{display:block}
+.mes-app-root .mes-ecount-details .mes-lookup-line-name strong{font-size:12px}
+.mes-app-root .mes-ecount-details .mes-number{justify-content:flex-end;font-variant-numeric:tabular-nums}
+.mes-app-root .mes-ecount-details .mes-inline-qty{flex-wrap:wrap}
+@media(max-width:1250px){.mes-app-root .mes-ecount-details .mes-lookup-line{grid-template-columns:30px 28px minmax(120px,2fr) minmax(95px,1.4fr) 48px 44px 34px 46px 42px 55px 46px 78px minmax(65px,1fr) 56px}.mes-app-root .mes-ecount-details .mes-lookup-line>span{padding:9px 3px;font-size:10px}}
+@media(max-width:900px){.mes-app-root .mes-ecount-details .mes-lookup-line{min-width:1050px}}
+
+/* Field order lookup: omit three price columns and use the available width. */
+.mes-app-root .mes-ecount-details.mes-field-details .mes-lookup-line{grid-template-columns:35px 36px minmax(150px,2fr) minmax(115px,1.45fr) 62px 56px 42px 60px 91px minmax(90px,1fr) 62px}
+@media(max-width:1250px){.mes-app-root .mes-ecount-details.mes-field-details .mes-lookup-line{grid-template-columns:30px 28px minmax(120px,2fr) minmax(95px,1.4fr) 48px 44px 34px 46px 78px minmax(65px,1fr) 56px}}
+@media(max-width:900px){.mes-app-root .mes-ecount-details.mes-field-details .mes-lookup-line{min-width:760px}}
+
+/* Collapsible dispatch requests: compact list, expanded details retain actions */
+.dispatch-tab .dispatch-collapsible{padding:0;overflow:hidden;margin:10px 0}
+.dispatch-tab .dispatch-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;list-style:none;padding:15px 18px;background:#fff}
+.dispatch-tab .dispatch-summary::-webkit-details-marker{display:none}
+.dispatch-tab .dispatch-summary:hover{background:#f7faff}
+.dispatch-tab .dispatch-summary-main{display:flex;align-items:flex-start;flex-direction:column;gap:4px;min-width:0;flex:1}
+.dispatch-tab .dispatch-summary-main strong{font-size:14px}
+.dispatch-tab .dispatch-summary-main small{font-size:11px;color:#72839b}
+.dispatch-tab .dispatch-summary-customer{font-size:12px;color:#415a79;overflow-wrap:anywhere}
+.dispatch-tab .dispatch-summary-right{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.dispatch-tab .dispatch-summary-count{font-size:12px;color:#63758d;white-space:nowrap}
+.dispatch-tab .dispatch-chevron{font-size:22px;line-height:1;color:#64748b;transition:transform .15s}
+.dispatch-tab details[open] .dispatch-chevron{transform:rotate(180deg)}
+.dispatch-tab .dispatch-expanded{border-top:1px solid #e5eaf1;padding:14px 18px 18px}
+.dispatch-tab .dispatch-expanded>p{margin:7px 0}
+@media(max-width:600px){.dispatch-tab .dispatch-summary{padding:12px;gap:8px}.dispatch-tab .dispatch-summary-right{gap:5px}.dispatch-tab .dispatch-summary-count{display:none}.dispatch-tab .dispatch-expanded{padding:12px}}
+
+.dispatch-tab .dispatch-filters{display:flex;flex-wrap:wrap;align-items:end;gap:10px 14px;margin:14px 0 18px;padding:14px;background:#f6f9fd;border:1px solid #e2eaf5;border-radius:12px}
+.dispatch-tab .dispatch-filters label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:#52647d}
+.dispatch-tab .dispatch-filters select,.dispatch-tab .dispatch-filters input{min-width:148px;max-width:220px;height:38px;box-sizing:border-box;background:white;border:1px solid #cfdcec;border-radius:8px;padding:7px 10px}
+.dispatch-tab .dispatch-filters button{height:38px}
+.dispatch-tab .dispatch-filter-count{margin-left:auto;color:#5b708d;font-size:12px;padding-bottom:10px;white-space:nowrap}
+.dispatch-tab .dispatch-seq{color:#2167c5;background:#e9f2ff;border-radius:6px;padding:4px 7px;margin-right:8px;font-size:12px;font-weight:700}
+@media(max-width:650px){.dispatch-tab .dispatch-filters label{flex:1 1 140px}.dispatch-tab .dispatch-filters select,.dispatch-tab .dispatch-filters input{width:100%;min-width:0}.dispatch-tab .dispatch-filter-count{width:100%;text-align:right;padding-bottom:0}}
+
+.dispatch-tab{font-family:inherit;color:#23344e}
+.dispatch-tab .dispatch-filters{background:#f7faff;border-color:#e5edf8;border-radius:14px}
+.dispatch-tab .dispatch-filters select,.dispatch-tab .dispatch-filters input{border-radius:10px;font-family:inherit}
+.dispatch-tab .dispatch-selection-bar{display:flex;align-items:center;gap:14px;margin:12px 0 14px;padding:11px 15px;border:1px solid #e5edf8;background:#f8fbff;border-radius:12px;color:#546b8a;font-size:13px}
+.dispatch-tab .dispatch-selection-bar label{display:flex;align-items:center;gap:8px;font-weight:600}
+.dispatch-tab .dispatch-selection-bar input,.dispatch-tab .dispatch-row-select input{width:16px;height:16px;accent-color:#2876dc;cursor:pointer}
+.dispatch-tab .dispatch-selection-bar button{margin-left:auto;font-size:12px}
+.dispatch-tab .dispatch-selectable-row{display:flex;align-items:stretch;gap:9px;margin-bottom:12px}
+.dispatch-tab .dispatch-selectable-row>.dispatch-record{flex:1;min-width:0;margin:0;border-radius:13px}
+.dispatch-tab .dispatch-row-select{display:flex;align-items:flex-start;padding-top:23px;cursor:pointer}
+.dispatch-tab .dispatch-seq{display:inline-flex;align-items:center;justify-content:center;min-width:25px;padding:4px 8px;border-radius:8px;background:#eaf3ff;color:#226bd0;font-weight:700;font-size:13px}
+@media(max-width:600px){.dispatch-tab .dispatch-selection-bar{flex-wrap:wrap}.dispatch-tab .dispatch-selection-bar button{margin-left:0}.dispatch-tab .dispatch-row-select{padding-top:18px}}
+
+/* Number badges are the selection controls (Ecount-style). */
+.dispatch-tab .dispatch-selectable-row{gap:8px;align-items:stretch}
+.dispatch-tab .dispatch-number-select{align-self:flex-start;display:inline-flex;align-items:center;justify-content:center;flex:0 0 22px;width:22px;height:22px;min-width:22px;min-height:22px;margin-top:17px;padding:0!important;background:#fff!important;border:1px solid #cdd9e8!important;border-radius:5px!important;color:#8fa0b7!important;font-size:12px!important;line-height:1!important;font-weight:600!important;box-shadow:none!important;cursor:pointer}
+.dispatch-tab .dispatch-number-select.is-selected{background:#1f4da5!important;border-color:#1f4da5!important;color:#fff!important}
+.dispatch-tab .dispatch-number-select:focus-visible{outline:3px solid #9ac7ff;outline-offset:2px}
+.dispatch-tab .dispatch-row-checked>.dispatch-record{background:#eaf5ff;border-color:#c3dcf7}
+.dispatch-tab .dispatch-row-checked>.dispatch-record>.dispatch-summary{background:#eaf5ff}
+@media(max-width:600px){.dispatch-tab .dispatch-number-select{margin-top:15px}}
+
+/* Ecount-style number selection for both office and field order lookup. */
+.mes-lookup-table .mes-order-number-select{display:inline-flex;align-items:center;justify-content:center;width:26px;min-width:26px;max-width:26px;height:26px;min-height:26px;box-sizing:border-box;aspect-ratio:1/1;padding:0!important;border:1px solid #cad7e7!important;border-radius:5px!important;background:#fff!important;color:#91a0b3!important;font-size:11px!important;line-height:1!important;font-weight:600!important;box-shadow:none!important;cursor:pointer}
+.mes-lookup-table .mes-order-number-select.is-selected{background:#193e93!important;border-color:#193e93!important;color:#fff!important}
+.mes-lookup-table .mes-order-number-select:disabled{opacity:.5;cursor:not-allowed}
+.mes-lookup-table .mes-order-number-select:focus-visible{outline:3px solid #9bcaff;outline-offset:2px}
+.mes-lookup-table .mes-lookup-row.is-selected{background:#e6f4ff!important}
+.mes-lookup-table .mes-lookup-row.is-selected td{border-bottom-color:#c9e1fa}
+
+
+/* Match order-lookup status buttons to dispatch-request rounded status pills. */
+.shipment-subtabs{gap:7px}
+.shipment-subtabs .shipment-status-pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:34px;padding:7px 13px;border:1px solid transparent!important;border-radius:999px!important;background:#edf3fc!important;color:#627797!important;font-family:inherit;font-size:12px!important;font-weight:650!important;white-space:nowrap;box-shadow:none!important;cursor:pointer}
+.shipment-subtabs .shipment-status-pill.active{background:#173f94!important;color:#fff!important;border-color:#173f94!important}
+.shipment-subtabs .shipment-status-pill:hover:not(.active){background:#dfeafb!important;color:#2457a8!important}
+.shipment-subtabs .shipment-status-pill:focus-visible{outline:3px solid #99c9ff;outline-offset:2px}
+.shipment-subtabs .shipment-pill-count{font-size:11px;opacity:.78}
+.shipment-subtabs .shipment-status-pill.active .shipment-pill-count{opacity:1}
+
+/* Calendar-inspired one-tap status filters */
+.dispatch-tab .dispatch-status-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:7px;width:100%;padding:2px 0 7px}
+.dispatch-tab .dispatch-status-pill{display:inline-flex;align-items:center;gap:6px;justify-content:center;min-height:34px;border:1px solid transparent!important;border-radius:999px!important;padding:7px 13px!important;background:#edf3fc!important;color:#627797!important;font-family:inherit;font-size:12px!important;font-weight:650!important;white-space:nowrap;box-shadow:none!important;cursor:pointer}
+.dispatch-tab .dispatch-status-pill.active{background:#173f94!important;color:#fff!important;border-color:#173f94!important}
+.dispatch-tab .dispatch-status-pill:hover:not(.active){background:#dfeafb!important;color:#2457a8!important}
+.dispatch-tab .dispatch-status-pill:focus-visible{outline:3px solid #99c9ff;outline-offset:2px}
+.dispatch-tab .dispatch-pill-count{font-size:11px;opacity:.78}
+.dispatch-tab .dispatch-status-pill.active .dispatch-pill-count{opacity:1}
+
+/* Group dispatch line items by order number; show order/customer/project once. */
+.dispatch-tab .dispatch-grouped-items{display:flex;flex-direction:column;gap:13px;margin:15px 0}
+.dispatch-tab .dispatch-order-group{border:1px solid #dfe8f5;border-radius:12px;overflow:hidden;background:#fff}
+.dispatch-tab .dispatch-order-group-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 15px;background:#eff6ff;color:#28496e;font-size:13px}
+.dispatch-tab .dispatch-order-group-heading>strong{color:#1959b1;font-size:13px;white-space:nowrap}
+.dispatch-tab .dispatch-order-group-heading>span{flex:1;min-width:180px}
+.dispatch-tab .dispatch-order-group-heading>small{color:#7188a3;white-space:nowrap}
+.dispatch-tab .dispatch-group-table-head,.dispatch-tab .dispatch-group-table-row{display:grid;grid-template-columns:44px minmax(0,1fr) 135px;align-items:center;gap:12px;padding:9px 15px}
+.dispatch-tab .dispatch-group-table-head{background:#f8fbff;color:#8292a7;font-size:11px;font-weight:700;border-bottom:1px solid #e5edf6}
+.dispatch-tab .dispatch-group-table-row{border-bottom:1px solid #edf1f6;font-size:13px;color:#263f5e}
+.dispatch-tab .dispatch-group-table-row:last-child{border-bottom:0}
+.dispatch-tab .dispatch-group-table-row>strong{text-align:right;white-space:nowrap;color:#1d375a;font-variant-numeric:tabular-nums}
+.dispatch-tab .dispatch-group-table-head>span:last-child{text-align:right}
+@media(max-width:600px){.dispatch-tab .dispatch-group-table-head,.dispatch-tab .dispatch-group-table-row{grid-template-columns:minmax(0,1fr) 95px;padding:9px 10px}.dispatch-tab .dispatch-order-group-heading{padding:10px}}
+.dispatch-tab .dispatch-item-number{font-size:12px;color:#7188a3;font-weight:700;text-align:center}.dispatch-tab .dispatch-group-table-head>span:first-child{text-align:center}\n
+/* Desktop sidebar collapse: icon-only, with a persistent visible toggle. */
+.mes-sidebar .mes-brand{position:relative;min-height:38px;padding-right:35px}
+.mes-sidebar .mes-sidebar-toggle{position:absolute;right:0;top:4px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;background:#edf4fd;border:1px solid #d9e6f6;border-radius:8px;color:#3472c8;font-size:12px;cursor:pointer;padding:0;box-shadow:none}
+.mes-sidebar .mes-sidebar-toggle:hover{background:#dcecff}
+.mes-sidebar-collapsed .mes-sidebar{width:68px;flex-basis:68px;padding:16px 7px}
+.mes-sidebar-collapsed .mes-brand{padding:0;display:flex;flex-direction:column;gap:9px;align-items:center;min-height:76px}
+.mes-sidebar-collapsed .mes-brand>span:last-of-type,.mes-sidebar-collapsed .mes-side-caption,.mes-sidebar-collapsed .mes-nav-label,.mes-sidebar-collapsed .mes-side-nav button>span:last-child,.mes-sidebar-collapsed .mes-user-badge>span:last-child,.mes-sidebar-collapsed .mes-signout{display:none!important}
+.mes-sidebar-collapsed .mes-sidebar-toggle{position:static;width:27px;height:25px}
+.mes-sidebar-collapsed .mes-sidebar nav.mes-side-nav button{justify-content:center;padding:9px 0;min-height:43px}
+.mes-sidebar-collapsed .mes-nav-icon{width:auto}
+.mes-sidebar-collapsed .mes-sidebar-bottom{padding:12px 0}
+.mes-sidebar-collapsed .mes-user-badge{justify-content:center}
+@media(max-width:850px){.mes-sidebar .mes-brand{padding-right:0;flex-direction:column;min-height:76px;gap:9px}.mes-sidebar .mes-sidebar-toggle{position:static;width:27px;height:25px;align-self:center}.mes-sidebar .mes-brand>span:last-of-type{display:none}}
+
+/* v27: lookup filters and both action buttons in one compact pill toolbar */
+.mes-lookup-section .shipment-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:12px 0}
+.mes-lookup-section .shipment-bulk{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.mes-lookup-section .shipment-bulk .shipment-bulk-pill{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:7px 13px;border-radius:999px!important;border:1px solid transparent!important;background:#edf3fc!important;color:#627797!important;font-size:12px!important;font-weight:650!important;box-shadow:none!important;white-space:nowrap}
+.mes-lookup-section .shipment-bulk .shipment-bulk-pill:not(:disabled){background:#173f94!important;color:white!important}
+.mes-lookup-section .shipment-bulk .shipment-bulk-pill:disabled{opacity:.5;cursor:not-allowed}
+
+/* v28: calendar-icon date filtering */
+/* Unified dispatch period picker */
+.dispatch-tab .dispatch-period-filter{display:flex;flex-direction:column;gap:5px;position:relative}
+.dispatch-tab .dispatch-period-label{font-size:12px;font-weight:700;color:#52647d}
+.dispatch-tab .dispatch-period-anchor{display:flex;align-items:center;gap:9px;position:relative;min-height:38px}
+.dispatch-tab .dispatch-filters .dispatch-period-trigger{width:40px;height:38px;display:flex;align-items:center;justify-content:center;flex:0 0 40px;padding:0;background:#fff;border:1px solid #cad9ed;border-radius:11px;color:#2464ae;box-shadow:0 2px 6px rgba(25,69,120,.06);cursor:pointer}
+.dispatch-tab .dispatch-filters .dispatch-period-trigger:hover,.dispatch-tab .dispatch-filters .dispatch-period-trigger.is-open{background:#eaf3ff;border-color:#79a8df}
+.dispatch-tab .dispatch-period-value{font-size:12px;font-weight:600;color:#456281;white-space:nowrap}
+.dispatch-tab .dispatch-period-popover{position:absolute;top:calc(100% + 8px);left:0;z-index:50;width:270px;max-width:calc(100vw - 45px);padding:15px;background:#fff;border:1px solid #d7e3f2;border-radius:14px;box-shadow:0 14px 35px rgba(28,61,100,.17);display:flex;flex-direction:column;gap:11px}
+.dispatch-tab .dispatch-period-popover-title{display:flex;align-items:center;gap:7px;color:#1c467e;font-weight:700;font-size:13px}
+.dispatch-tab .dispatch-filters .dispatch-period-popover label{display:flex;flex-direction:column;gap:5px;flex:none;font-size:12px;font-weight:600;color:#536984}
+.dispatch-tab .dispatch-filters .dispatch-period-popover input[type="date"]{width:100%;min-width:0;max-width:none;height:38px;color:#29466a;background:#fff}
+.dispatch-tab .dispatch-period-popover-actions{display:flex;justify-content:flex-end;gap:7px}
+.dispatch-tab .dispatch-filters .dispatch-period-popover-actions button{height:34px;padding:0 12px;border-radius:9px;font-size:12px}
+.dispatch-tab .dispatch-filters label.dispatch-calendar-filter{flex:0 0 auto;min-width:0}
+.dispatch-tab .dispatch-filters .dispatch-calendar-control{display:flex;align-items:center;gap:8px;min-height:38px}
+.dispatch-tab .dispatch-filters .dispatch-calendar-control input[type="date"]{display:block;min-width:0!important;max-width:none!important;width:40px!important;height:38px!important;padding:0!important;box-sizing:border-box;cursor:pointer;position:relative;color:transparent}
+.dispatch-tab .dispatch-filters .dispatch-calendar-control input[type="date"]::-webkit-datetime-edit{display:none}
+.dispatch-tab .dispatch-filters .dispatch-calendar-control input[type="date"]::-webkit-calendar-picker-indicator{display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;padding:10px;box-sizing:border-box;cursor:pointer;opacity:1}
+.dispatch-tab .dispatch-filters .dispatch-calendar-value{font-size:12px;color:#52647d;font-weight:500;white-space:nowrap}
+@media(max-width:650px){.dispatch-tab .dispatch-filters label.dispatch-calendar-filter{flex:0 0 auto}.dispatch-tab .dispatch-filters .dispatch-calendar-control input[type="date"]{width:40px!important}}
+/* v31 dispatch table: separate item summary and rightmost status */
+.dispatch-tab .dispatch-table-heading,.dispatch-tab .dispatch-selectable-row{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:stretch}
+.dispatch-tab .dispatch-table-heading{margin:12px 0 8px;background:#f0f5fb;border:1px solid #d9e4f2;border-radius:9px;color:#385477;font-size:12px;font-weight:700}
+.dispatch-tab .dispatch-heading-select{display:flex;justify-content:center;align-items:center;padding:12px 0}
+.dispatch-tab .dispatch-heading-columns,.dispatch-tab .dispatch-summary-main{display:grid;grid-template-columns:140px minmax(115px,1fr) minmax(150px,1.35fr) minmax(170px,1.4fr) 115px 85px;gap:10px;align-items:center;min-width:0}
+.dispatch-tab .dispatch-heading-columns{padding:12px 15px 12px 18px}
+.dispatch-tab .dispatch-heading-columns>span:last-child{text-align:right}
+.dispatch-tab .dispatch-selectable-row{margin-bottom:9px}
+.dispatch-tab .dispatch-selectable-row>.dispatch-record{width:100%;min-width:0;margin:0;box-sizing:border-box}
+.dispatch-tab .dispatch-number-select{justify-self:center;align-self:start;margin-top:18px}
+.dispatch-tab .dispatch-summary{display:block;padding:14px 15px 14px 18px;cursor:pointer}
+.dispatch-tab .dispatch-summary-main{width:100%;font-size:12px}
+.dispatch-tab .dispatch-summary-main>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dispatch-tab .dispatch-summary-date{color:#536b88;font-size:11px}
+.dispatch-tab .dispatch-summary-customer{font-weight:600;color:#254568;font-size:12px}
+.dispatch-tab .dispatch-summary-project{color:#405c7d;font-size:12px}
+.dispatch-tab .dispatch-summary-item{font-size:12px;color:#365777}
+.dispatch-tab .dispatch-summary-method{font-size:12px;font-weight:600;color:#27568a}
+.dispatch-tab .dispatch-summary-status{justify-self:end;text-align:right;font-size:12px;font-weight:600;letter-spacing:0;color:#244c81;font-family:inherit}
+@media(max-width:1050px){.dispatch-tab .dispatch-heading-columns,.dispatch-tab .dispatch-summary-main{grid-template-columns:120px minmax(95px,1fr) minmax(115px,1.2fr) minmax(130px,1.3fr) 95px 75px;gap:6px}}
+@media(max-width:740px){.dispatch-tab .dispatch-table-heading,.dispatch-tab .dispatch-selectable-row{min-width:760px}.dispatch-tab .dispatch-heading-columns,.dispatch-tab .dispatch-summary-main{grid-template-columns:110px 105px 130px 160px 95px 75px}}
+
+/* Independent, combinable order lookup filters */
+.mes-lookup-tools.mes-lookup-multifilter{display:grid;grid-template-columns:minmax(140px,1fr) minmax(140px,1fr) minmax(170px,1.3fr) minmax(160px,1.2fr) auto;gap:9px;align-items:center}
+.mes-lookup-tools.mes-lookup-multifilter input{width:100%;min-width:0;box-sizing:border-box}
+.mes-lookup-tools.mes-lookup-multifilter>span{white-space:nowrap}
+@media(max-width:850px){.mes-lookup-tools.mes-lookup-multifilter{grid-template-columns:repeat(2,minmax(0,1fr))}.mes-lookup-tools.mes-lookup-multifilter>span{grid-column:1/-1}}
+
+/* Order lookup: matching typography and one due-date calendar range picker */
+.mes-lookup-tools.mes-lookup-multifilter{grid-template-columns:minmax(90px,auto) minmax(120px,1fr) minmax(120px,1fr) minmax(150px,1.3fr) minmax(140px,1.2fr) auto;align-items:end}
+.mes-lookup-tools.mes-lookup-multifilter>input{height:42px;font-family:inherit;font-size:13px;font-weight:400;letter-spacing:normal;color:#29466a}
+.mes-lookup-tools.mes-lookup-multifilter>input::placeholder{font-family:inherit;font-size:13px;font-weight:400;letter-spacing:normal;color:#8090a6;opacity:1}
+.mes-lookup-period-filter{display:flex;flex-direction:column;gap:5px;position:relative}
+.mes-lookup-period-label{font-size:12px;font-weight:700;color:#52647d}
+.mes-lookup-period-anchor{display:flex;align-items:center;gap:7px;position:relative;min-height:42px}
+.mes-lookup-tools .mes-lookup-period-trigger{display:flex;align-items:center;justify-content:center;width:42px;height:42px;flex:0 0 42px;padding:0;background:#fff;border:1px solid #cad9ed;border-radius:11px;color:#2464ae;box-shadow:0 2px 6px rgba(25,69,120,.06);cursor:pointer}
+.mes-lookup-tools .mes-lookup-period-trigger:hover,.mes-lookup-tools .mes-lookup-period-trigger.is-open{background:#eaf3ff;border-color:#79a8df}
+.mes-lookup-period-value{font-size:11px;color:#456281;white-space:nowrap}
+.mes-lookup-period-popover{position:absolute;top:calc(100% + 8px);right:0;z-index:60;width:270px;max-width:calc(100vw - 40px);padding:15px;background:#fff;border:1px solid #d7e3f2;border-radius:14px;box-shadow:0 14px 35px rgba(28,61,100,.17);display:flex;flex-direction:column;gap:11px}
+.mes-lookup-period-popover-title{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:#1c467e}
+.mes-lookup-period-popover label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:#536984}
+.mes-lookup-period-popover input[type=date]{width:100%;height:38px;box-sizing:border-box;min-width:0;font:inherit;color:#29466a}
+.mes-lookup-period-actions{display:flex;justify-content:flex-end;gap:7px}
+.mes-lookup-period-actions button{height:34px;padding:0 12px;border-radius:9px;font-size:12px}
+@media(max-width:1050px){.mes-lookup-tools.mes-lookup-multifilter{grid-template-columns:repeat(2,minmax(0,1fr))}.mes-lookup-tools.mes-lookup-multifilter>span{grid-column:1/-1}}
+
+/* Order lookup bottom actions */
+.mes-lookup-bottom-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:12px;padding:11px 12px;background:#f7f9fc;border:1px solid #dce6f1;border-radius:10px}
+.mes-lookup-bottom-menu{position:relative}
+.mes-lookup-bottom-actions .mes-lookup-action-btn{height:33px;padding:0 13px;background:#fff;border:1px solid #cbd8e7;border-radius:6px;color:#25486f;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.mes-lookup-bottom-actions .mes-lookup-action-btn:hover:not(:disabled){background:#edf4fc;border-color:#87afd9}
+.mes-lookup-bottom-actions .mes-lookup-action-btn:disabled{opacity:.45;cursor:not-allowed}
+.mes-lookup-bottom-actions .mes-lookup-action-btn span{margin-left:5px}
+.mes-lookup-action-menu{position:absolute;bottom:calc(100% + 5px);left:0;z-index:30;min-width:155px;padding:5px;background:#fff;border:1px solid #d6e2ef;border-radius:8px;box-shadow:0 8px 24px rgba(25,57,95,.15)}
+.mes-lookup-action-menu button{display:block;width:100%;padding:9px 10px;border:0;border-radius:5px;background:#fff;text-align:left;color:#25486f;font:inherit;font-size:12px;cursor:pointer}
+.mes-lookup-action-menu button:hover{background:#edf4fc}
+.mes-lookup-action-count{margin-left:auto;font-size:12px;color:#6b819b}
+
+/* v35: polished pill buttons matching the supplied visual reference */
+.mes-lookup-bottom-actions{background:#fafafa;border:1px solid #e3e3e3;border-radius:14px;padding:12px 16px;gap:8px}
+.mes-lookup-bottom-actions .mes-lookup-action-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:35px;height:35px;padding:0 15px;border:1px solid #d5d5d5;border-radius:999px;background:#fff;color:#626262;font-family:inherit;font-size:13px;font-weight:400;letter-spacing:normal;line-height:1;box-shadow:0 1px 1px rgba(0,0,0,.025);transition:background .15s,border-color .15s,color .15s}
+.mes-lookup-bottom-actions .mes-lookup-action-btn:hover:not(:disabled){background:#f4f6f8;border-color:#b8c4d0;color:#374b61}
+.mes-lookup-bottom-actions .mes-lookup-action-btn:focus-visible{outline:2px solid #83a8db;outline-offset:2px}
+.mes-lookup-bottom-actions .mes-lookup-action-btn:disabled{opacity:.5;cursor:not-allowed}
+.mes-lookup-bottom-actions .mes-lookup-action-btn svg{flex-shrink:0;color:inherit}
+.mes-lookup-action-count{font-size:12px;color:#89939f}
+
+/* Compact per-item production progress in expanded order lookup */
+.mes-app-root .mes-ecount-details .mes-lookup-line{grid-template-columns:35px 36px 75px minmax(150px,2fr) minmax(115px,1.45fr) 62px 56px 42px 60px 55px 75px 58px 91px minmax(90px,1fr) 62px}
+.mes-app-root .mes-ecount-details.mes-field-details .mes-lookup-line{grid-template-columns:35px 36px 75px minmax(150px,2fr) minmax(115px,1.45fr) 62px 56px 42px 60px 91px minmax(90px,1fr) 62px}
+.mes-app-root .mes-ecount-details .mes-line-progress-cell{justify-content:center;padding-left:4px;padding-right:4px}
+.mes-line-progress{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;white-space:nowrap}
+.mes-line-progress-track{display:block;width:25px;height:4px;border-radius:99px;background:#e4ebf4;overflow:hidden;flex:none}
+.mes-line-progress-track>span{display:block;height:100%;background:#2676c9;border-radius:99px}
+.mes-line-progress-percent{font-size:10px;font-weight:600;color:#315b8d;font-variant-numeric:tabular-nums}
+@media(max-width:1250px){.mes-app-root .mes-ecount-details .mes-lookup-line{grid-template-columns:30px 28px 65px minmax(120px,2fr) minmax(95px,1.4fr) 48px 44px 34px 46px 42px 55px 46px 78px minmax(65px,1fr) 56px}.mes-app-root .mes-ecount-details.mes-field-details .mes-lookup-line{grid-template-columns:30px 28px 65px minmax(120px,2fr) minmax(95px,1.4fr) 48px 44px 34px 46px 78px minmax(65px,1fr) 56px}}
+@media(max-width:900px){.mes-app-root .mes-ecount-details .mes-lookup-line{min-width:1120px}.mes-app-root .mes-ecount-details.mes-field-details .mes-lookup-line{min-width:825px}}
+
+/* On-demand per-line production stages in expanded order lookup */
+.mes-lookup-detail-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mes-content .mes-lookup-stage-toggle{background:#fff;border:1px solid #bcd1e9;border-radius:7px;padding:6px 11px;color:#2266a9;font-size:12px;font-weight:600;cursor:pointer}
+.mes-content .mes-lookup-stage-toggle:hover{background:#eaf3fd}
+.mes-lookup-stage-detail-row{background:#f7faff;border-bottom:1px solid #dce8f6;padding:12px 16px 14px 92px}
+.mes-lookup-stage-detail-inner{border-left:0;padding-left:0}
+.mes-lookup-stage-item-title{font-size:12px;font-weight:700;color:#294b70;margin-bottom:9px}
+.mes-lookup-stage-item-title small{font-size:11px;font-weight:400;color:#7b8ea4;margin-left:7px}
+.mes-lookup-stage-steps{display:flex;gap:9px;flex-wrap:wrap}
+.mes-lookup-stage-step{display:grid;grid-template-columns:minmax(55px,auto) 70px 32px;gap:6px;align-items:center;padding:9px 11px;border:1px solid #dce6f2;border-radius:8px;background:#fff;min-width:210px}
+.mes-lookup-stage-name{font-size:12px;font-weight:600;color:#385875}
+.mes-lookup-stage-bar{height:5px;border-radius:9px;background:#e5edf6;overflow:hidden}
+.mes-lookup-stage-bar>span{display:block;height:100%;background:#2877c8;border-radius:9px}
+.mes-lookup-stage-step strong{font-size:11px;color:#2865a7;text-align:right}
+.mes-lookup-stage-step small{grid-column:1/-1;color:#758ba4;font-size:11px}
+.mes-lookup-stage-empty{font-size:12px;color:#71869f}
+@media(max-width:700px){.mes-lookup-stage-detail-row{padding-left:16px}.mes-lookup-detail-title{gap:7px}}
+
+/* v42 운영 대시보드 */
+.mes-insights-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 24px}.mes-insights-cards>div{border:1px solid #e1e8f1;border-radius:12px;background:#f8fbff;padding:16px;display:flex;flex-direction:column;gap:8px}.mes-insights-cards small{color:#64748b}.mes-insights-cards strong{font-size:23px;color:#193c6b}.mes-insights h3{margin:24px 0 12px}.mes-insights-table{overflow-x:auto}.mes-insights-table table{width:100%;border-collapse:collapse;min-width:680px}.mes-insights-table th,.mes-insights-table td{padding:11px 12px;text-align:left;border-bottom:1px solid #e7edf4;font-size:13px}.mes-insights-table th{background:#f5f8fc;color:#4c607a}.mes-insights-table button{font-size:12px;padding:7px 10px}.mes-risk-tag{display:inline-block;background:#fff1ed;color:#bb3b25;border-radius:20px;padding:4px 9px;font-weight:700;white-space:nowrap}.mes-ready-tag,.mes-wait-tag{display:inline-block;margin-left:7px;font-size:10px;font-weight:600;white-space:nowrap}.mes-ready-tag{color:#16805a}.mes-wait-tag{color:#8b6b30}@media(max-width:850px){.mes-insights-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+`}</style><div className={"mes-shell"+(sidebarCollapsed?" mes-sidebar-collapsed":"")}><aside className="mes-sidebar">
+<div className="mes-brand"><span className="mes-brand-mark">TK</span><span>THEKEUL <b>MES</b></span><button type="button" className="mes-sidebar-toggle" onClick={()=>setSidebarCollapsed(v=>!v)} aria-label={sidebarCollapsed?"왼쪽 메뉴 펼치기":"왼쪽 메뉴 접기"} title={sidebarCollapsed?"메뉴 펼치기":"메뉴 접기"}>{sidebarCollapsed?"❯":"❮"}</button></div>
+<div className="mes-side-caption">생산 · 수주 · 출하 통합관리</div>
+<div className="mes-nav-label">업무 메뉴</div>
+<nav className="mes-side-nav">{tabs.map(t=><button type="button" key={t} className={activeTab===t?'mes-nav-active':''} title={sidebarCollapsed?(({dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'생산현황',sales_order:'주문서 입력',admin:'발주서 등록'} as any)[t]):undefined} onClick={()=>{setTab(t);setMessage('')}}><span className="mes-nav-icon">{({dashboard:<LayoutDashboard size={19} strokeWidth={1.9}/>,insights:<BarChart3 size={19} strokeWidth={1.9}/>,lookup:<ClipboardList size={19} strokeWidth={1.9}/>,field_lookup:<ClipboardCheck size={19} strokeWidth={1.9}/>,dispatch:<Truck size={19} strokeWidth={1.9}/>,calendar:<CalendarDays size={19} strokeWidth={1.9}/>,work:<Factory size={19} strokeWidth={1.9}/>,sales_order:<FilePlus2 size={19} strokeWidth={1.9}/>,admin:<FilePlus2 size={19} strokeWidth={1.9}/>} as any)[t]}</span><span>{({dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'생산현황',sales_order:'주문서 입력',admin:'발주서 등록'} as any)[t]}</span></button>)}</nav>
+<div className="mes-sidebar-bottom"><div className="mes-user-badge"><span className="mes-avatar">{(profile.display_name||profile.role||'U').slice(0,1)}</span><span><b>{profile.display_name||profile.role}</b><small>{worker?stageNames[profile.stage||'']:'생산관리 시스템'}</small></span></div><button className="mes-signout" onClick={()=>db.auth.signOut()}>로그아웃</button></div>
+</aside><div className="mes-main"><div className="mes-topbar"><div><small>THEKEUL ENG / 업무관리</small><h1>{({dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'생산현황',sales_order:'주문서 입력',admin:'발주서 등록'} as any)[activeTab]}</h1></div><div className="mes-topbar-right"><span className="mes-live-dot"/> 실시간 데이터 <span className="mes-today">{new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'short'})}</span></div></div><div className="mes-content">{message&&<p className="alert" role="status">{message}</p>}
+ {activeTab==='insights'&&<section className="mes-insights"><div className="row"><h2>운영 대시보드</h2><button type="button" className="secondary" onClick={refresh}>새로고침</button></div><p className="hint">등록된 납기일과 공정 실적을 바탕으로 계산한 참고 지표입니다. 출고 가능 여부는 최종 검수·재고 확인 전 확정값이 아닙니다.</p><div className="mes-insights-cards"><div><small>전체 발주서</small><strong>{orders.length}건</strong></div><div><small>납기 위험 발주서</small><strong>{orders.filter(o=>orderRisk(o)).length}건</strong></div><div><small>생산 미완료 공정</small><strong>{stages.filter(s=>{const l=lines.find(x=>x.id===s.line_id);return !!l&&sum(l.id,s.stage)<plan(l)}).length}건</strong></div><div><small>공정 완료 품목</small><strong>{lines.filter(lineReady).length}개</strong></div></div><h3>납기 위험 발주서</h3><div className="mes-insights-table"><table><thead><tr><th>발주번호</th><th>거래처 / 프로젝트</th><th>납기</th><th>공정 진행도</th><th>상태</th><th>확인</th></tr></thead><tbody>{orders.filter(o=>orderRisk(o)).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||'')).map(o=><tr key={o.id}><td>{o.order_no}</td><td>{o.customer} / {o.project||'—'}</td><td>{o.due_date}</td><td>{orderStats(o).percent}%</td><td><span className="mes-risk-tag">{orderRisk(o)}</span></td><td><button type="button" className="secondary" onClick={()=>{setLookupOpen(o.id);setTab('lookup')}}>상세보기</button></td></tr>)}</tbody></table>{!orders.some(o=>orderRisk(o))&&<p className="hint">현재 납기 위험으로 분류된 발주서가 없습니다.</p>}</div><h3>생산 우선 확인 목록</h3><div className="mes-insights-table"><table><thead><tr><th>납기</th><th>발주번호</th><th>품목</th><th>남은 공정</th><th>확인</th></tr></thead><tbody>{lines.filter(l=>stages.some(s=>s.line_id===l.id&&sum(l.id,s.stage)<plan(l))).sort((a,b)=>(orderFor(a)?.due_date||'9999').localeCompare(orderFor(b)?.due_date||'9999')).slice(0,30).map(l=><tr key={l.id}><td>{orderFor(l)?.due_date||'미정'}</td><td>{orderFor(l)?.order_no||'—'}</td><td>{l.item_name} {l.spec}</td><td>{stages.filter(s=>s.line_id===l.id&&sum(l.id,s.stage)<plan(l)).map(s=>stageNames[s.stage]||s.stage).join(' · ')}</td><td><button type="button" className="secondary" onClick={()=>{setSearch(orderFor(l)?.order_no||'');setTab('work')}}>생산현황</button></td></tr>)}</tbody></table>{!lines.some(l=>stages.some(s=>s.line_id===l.id&&sum(l.id,s.stage)<plan(l)))&&<p className="hint">현재 미완료 공정이 없습니다.</p>}</div><p className="hint">납기 위험 기준: 납기까지 2일 이하이며 등록된 공정 중 미완료 공정이 있는 발주서. 작업 우선순위는 납기일순 참고 목록이며 실제 현장 지시를 대체하지 않습니다.</p></section>}
+ {activeTab==='dashboard'&&<section><div className="row"><h2>{openedOrder?'수주 상세':'수주 목록'}</h2><button className="secondary" onClick={refresh}>새로고침</button></div>
+ {shipmentControls(orders.filter(o=>(o.order_no+' '+o.customer+' '+o.project).toLowerCase().includes(search.toLowerCase())))}
+ {!openedOrder?<><div className="summary-grid"><div><small>전체 수주</small><strong>{orders.length}<em>건</em></strong></div><div><small>전체 품목</small><strong>{lines.length}<em>개</em></strong></div><div><small>진행 중 공정</small><strong>{stages.filter(s=>{const l=lines.find(l=>l.id===s.line_id);return !!l&&sum(l.id,s.stage)<plan(l)}).length}<em>건</em></strong></div></div><input placeholder="수주번호, 거래처, 현장명 검색" value={search} onChange={e=>setSearch(e.target.value)}/>{orders.filter(o=>(shipmentView==='all'||shipmentStatus(o)===shipmentView)&&(o.order_no+' '+o.customer+' '+o.project).toLowerCase().includes(search.toLowerCase())).map(o=>{const stats=orderStats(o);return <div className="shipment-order-row" key={o.id}>{canChangeShipment&&<input type="checkbox" aria-label={`${o.order_no} 발주서 선택`} checked={!!shipmentSelected[o.id]} onChange={e=>setShipmentSelected(prev=>({...prev,[o.id]:e.target.checked}))}/>}<button type="button" className="order-card" onClick={()=>{setOpenedOrder(o.id);setOrderFilter('all')}}><div className="row"><strong>{o.order_no}</strong><span>품목 {stats.items}개 <span className="order-arrow">›</span></span></div><p>{o.customer} · {o.project||'현장명 미등록'}</p><small>납기 {o.due_date||'미정'} · 생산 {stats.prod} / 재고 {stats.stock}</small><div className="order-progress"><div style={{width:stats.percent+'%'}}/></div><small>공정 완료 {stats.completed}/{stats.tasks} · {stats.percent}%</small></button></div>})}{orders.length===0&&<p>등록된 수주가 없습니다.</p>}</>:
+ (()=>{const o=orders.find(o=>o.id===openedOrder);if(!o)return <button onClick={()=>setOpenedOrder(null)}>목록으로</button>;const ls=lines.filter(l=>l.order_id===o.id).sort((x,y)=>x.line_no-y.line_no),prod=ls.filter(l=>stages.some(s=>s.line_id===l.id));const shown=ls.filter(l=>orderFilter==='all'||(orderFilter==='production'?prod.some(p=>p.id===l.id):!prod.some(p=>p.id===l.id)));return <><button className="secondary" onClick={()=>setOpenedOrder(null)}>← 수주 목록</button><h2>{o.order_no}</h2><p>{o.customer} · {o.project||'현장명 미등록'}</p><p className="hint">납기 {o.due_date||'미정'} · 총 {ls.length}개 품목</p><AttachmentPanel orderId={o.id} canUpload={profile?.role==='admin'||profile?.role==='sales'} title="발주서 공통 도면·사진" /><div className="detail-summary"><strong>수주 품목 {ls.length}개</strong><span>생산 {prod.length}개 · 재고 {ls.length-prod.length}개</span></div><div className="filter-buttons"><button className={orderFilter==='all'?'':'secondary'} onClick={()=>setOrderFilter('all')}>전체 {ls.length}</button><button className={orderFilter==='production'?'':'secondary'} onClick={()=>setOrderFilter('production')}>생산 {prod.length}</button><button className={orderFilter==='stock'?'':'secondary'} onClick={()=>setOrderFilter('stock')}>재고 {ls.length-prod.length}</button></div>{shown.map(l=>{const required=stages.filter(s=>s.line_id===l.id).sort((a,b)=>a.sort_order-b.sort_order);return <article className="detail-line" key={l.id}><div className="row"><strong><span className="detail-line-no">{l.line_no}</span> {l.item_name}</strong><span className="type-tag">{required.length?'생산':'재고'}</span></div><p>{l.spec} {l.thickness} {l.treatment}</p><AttachmentPanel orderId={o.id} lineId={l.id} canUpload={profile?.role==='admin'||profile?.role==='sales'} title="품목별 도면·사진" compact /><small>수주 {Number(l.order_qty).toLocaleString()} {l.order_unit}{required.length?` / 생산계획 ${plan(l).toLocaleString()} ${l.production_unit}`:''}</small>{required.length?<div className="stages">{required.map(s=>{const done=sum(l.id,s.stage),total=plan(l);return <div className="stage" key={s.stage}><small>{stageNames[s.stage]||s.stage}</small><strong>{done.toLocaleString()} / {total.toLocaleString()}</strong><progress max={total} value={Math.min(done,total)}/><small>{done>=total?'완료':done>0?'진행 중':'미착수'}</small></div>})}</div>:<p className="hint">재고 품목 · 생산공정 없음 (재고 입출고 화면은 다음 단계에서 연결)</p>}</article>})}{!shown.length&&<p>해당하는 품목이 없습니다.</p>}</>})()}
+ <p className="hint">생산실적은 공정별로 독립 집계합니다. 출하 가능수량은 이 화면에서 확정하지 않습니다.</p></section>}
+ {(activeTab==='lookup'||activeTab==='field_lookup')&&<section className="order-lookup mes-lookup-section">
+ <div className="row"><h2>{activeTab==='field_lookup'?'발주서 조회(현장용)':'발주서 조회'}</h2><button type="button" className="secondary" onClick={refresh}>새로고침</button></div>
+ <p className="hint">이카운트 주문서조회처럼 발주서를 한눈에 비교할 수 있습니다. 행을 누르면 품목별 상세와 부분출고 선택이 펼쳐집니다.</p>
+ <div className="mes-lookup-tools mes-lookup-multifilter">
+ <div className="mes-lookup-period-filter">
+ <span className="mes-lookup-period-label">기간검색</span>
+ <div className="mes-lookup-period-anchor">
+ <button type="button" className={'mes-lookup-period-trigger'+(lookupPeriodOpen?' is-open':'')} aria-label="납기일 기간검색 달력 열기" aria-expanded={lookupPeriodOpen} onClick={()=>setLookupPeriodOpen(v=>!v)}><CalendarDays size={19} strokeWidth={1.9}/></button>
+ {(lookupDateFrom||lookupDateTo)&&<span className="mes-lookup-period-value">{lookupDateFrom||'전체'} ~ {lookupDateTo||'전체'}</span>}
+ {lookupPeriodOpen&&<div className="mes-lookup-period-popover">
+ <div className="mes-lookup-period-popover-title"><CalendarDays size={16}/> 납기일 기간 선택</div>
+ <label>시작일<input type="date" value={lookupDateFrom} max={lookupDateTo||undefined} onChange={e=>setLookupDateFrom(e.target.value)}/></label>
+ <label>종료일<input type="date" value={lookupDateTo} min={lookupDateFrom||undefined} onChange={e=>setLookupDateTo(e.target.value)}/></label>
+ <div className="mes-lookup-period-actions"><button type="button" className="secondary" onClick={()=>{setLookupDateFrom('');setLookupDateTo('')}}>기간 지우기</button><button type="button" onClick={()=>setLookupPeriodOpen(false)}>확인</button></div>
+ </div>}
+ </div>
+ </div>
+ <input aria-label="발주번호 검색" placeholder="발주번호 검색" value={lookupOrderNo} onChange={e=>setLookupOrderNo(e.target.value)}/>
+ <input aria-label="거래처 검색" placeholder="거래처 검색" value={lookupCustomer} onChange={e=>setLookupCustomer(e.target.value)}/>
+ <input aria-label="프로젝트 검색" placeholder="프로젝트 검색" value={lookupProject} onChange={e=>setLookupProject(e.target.value)}/>
+ <input aria-label="품목 검색" placeholder="품목 검색" value={lookupItem} onChange={e=>setLookupItem(e.target.value)}/>
+
+ <span>전체 {orders.length.toLocaleString()}건</span>
+ </div>
+ {shipmentControls(orders.filter(o=>(String(o.order_no||'').toLowerCase().includes(lookupOrderNo.trim().toLowerCase()) && String(o.customer||'').toLowerCase().includes(lookupCustomer.trim().toLowerCase()) && String(o.project||'').toLowerCase().includes(lookupProject.trim().toLowerCase()) && (!lookupDateFrom || !!o.due_date && o.due_date>=lookupDateFrom) && (!lookupDateTo || !!o.due_date && o.due_date<=lookupDateTo) && (!lookupItem.trim() || lines.some(l=>l.order_id===o.id && (String(l.item_name||'')+' '+String(l.spec||'')).toLowerCase().includes(lookupItem.trim().toLowerCase()))))),true)}
+ {(()=>{const visible=orders.filter(o=>(shipmentView==='all'||shipmentStatus(o)===shipmentView)&&(String(o.order_no||'').toLowerCase().includes(lookupOrderNo.trim().toLowerCase()) && String(o.customer||'').toLowerCase().includes(lookupCustomer.trim().toLowerCase()) && String(o.project||'').toLowerCase().includes(lookupProject.trim().toLowerCase()) && (!lookupDateFrom || !!o.due_date && o.due_date>=lookupDateFrom) && (!lookupDateTo || !!o.due_date && o.due_date<=lookupDateTo) && (!lookupItem.trim() || lines.some(l=>l.order_id===o.id && (String(l.item_name||'')+' '+String(l.spec||'')).toLowerCase().includes(lookupItem.trim().toLowerCase()))))).sort((a,b)=>b.order_no.localeCompare(a.order_no));return <>
+ <div className="mes-lookup-result">조회 결과 <strong>{visible.length.toLocaleString()}</strong>건 <span>· 발주번호 최신순</span></div>
+ <div className="mes-lookup-scroll"><table className="mes-lookup-table"><colgroup><col style={{width: "62px"}}/><col style={{width: "108px"}}/><col style={{width: "78px"}}/><col style={{width: "180px"}}/><col style={{width: "35%"}}/><col style={{width: "110px"}}/><col/></colgroup><thead><tr><th className="mes-lookup-col-check">선택</th><th>발주번호</th><th>진행도</th><th>거래처명</th><th>프로젝트명</th><th>납기일자</th><th>품목명(요약)</th></tr></thead><tbody>{visible.map((o,index)=>{const ls=lines.filter(l=>l.order_id===o.id).sort((a,b)=>a.line_no-b.line_no);const expanded=lookupOpen===o.id;const eligible=ls.filter(l=>availableQty(l)>0);const progress=orderStats(o);return <React.Fragment key={o.id}><tr className={'mes-lookup-row '+(expanded?'is-open ':'')+(shipmentSelected[o.id]?'is-selected':'')}>
+ <td><button type="button" className={'mes-order-number-select'+(shipmentSelected[o.id]?' is-selected':'')} aria-label={`${index+1}번 ${o.order_no} 발주서 ${shipmentSelected[o.id]?'선택 해제':'선택'}`} aria-pressed={!!shipmentSelected[o.id]} title={`${index+1}번 발주서 선택`} disabled={!canChangeShipment} onClick={()=>setShipmentSelected(prev=>({...prev,[o.id]:!prev[o.id]}))}>{index+1}</button></td>
+ <td><button type="button" className="mes-lookup-link" aria-expanded={expanded} title="품목 상세 펼치기/접기" onClick={()=>setLookupOpen(expanded?null:o.id)}>{o.order_no}</button></td>
+ <td className="mes-lookup-progress-cell"><div className="mes-lookup-progress"><div className="mes-lookup-progress-track" role="progressbar" aria-label={`${o.order_no} 공정 완료율`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}><div style={{width:progress.percent+'%'}}/></div><strong>{progress.tasks?`${progress.percent}%`:'0%'}</strong></div></td>
+ <td className="mes-lookup-customer">{o.customer||'거래처 미등록'}</td><td>{o.project||'—'}</td><td className="mes-lookup-nowrap">{o.due_date||'미정'}</td>
+ <td className="mes-lookup-summary" title={ls.map(l=>l.item_name+' '+l.spec).join(' / ')}>{ls.length?`${ls[0].item_name}${ls[0].spec?' ['+ls[0].spec+']':''}${ls.length>1?' 외 '+(ls.length-1)+'건':''}`:'등록 품목 없음'}</td>
+</tr>
+ {expanded&&<tr className="mes-lookup-detail-row"><td colSpan={7}><div className="mes-lookup-detail"><div className="mes-lookup-detail-head"><div className="mes-lookup-detail-title"><strong>{o.order_no} · {o.customer} - {o.project||'프로젝트 미등록'}</strong><button type="button" className="mes-lookup-stage-toggle" aria-expanded={!!lookupStageDetails[o.id]} onClick={()=>setLookupStageDetails(prev=>({...prev,[o.id]:!prev[o.id]}))}>{lookupStageDetails[o.id]?'진행도 상세닫기':'진행도 상세보기'}</button></div>{canChangeShipment&&<label className="mes-lookup-select-all"><input type="checkbox" checked={eligible.length>0&&eligible.every(l=>dispatchSelected[l.id])} onChange={e=>setOrderDispatchSelected(o,e.target.checked)}/> 이 발주서 전체 품목 선택</label>}</div><AttachmentPanel orderId={o.id} canUpload={false} title="발주서 공통 도면·사진" compact viewOnly /><div className={"mes-lookup-detail-table mes-ecount-details "+(activeTab==='field_lookup'?'mes-field-details':'')}><div className="mes-lookup-line mes-lookup-line-heading"><span>선택</span><span>번호</span><span>진행도</span><span>품목명</span><span>규격</span><span>두께</span><span>중량</span><span>단위</span><span>수량</span>{activeTab!=='field_lookup'&&<><span>단가</span><span>공급가액</span><span>부가세</span></>}<span>납기일자</span><span>적요</span><span>도면</span></div>
+ {ls.map(l=><React.Fragment key={l.id}><div className="mes-lookup-line"><span><input type="checkbox" aria-label={`${l.item_name} 출고요청 선택`} disabled={!canChangeShipment||availableQty(l)<=0} checked={!!dispatchSelected[l.id]&&availableQty(l)>0} onChange={e=>setDispatchSelected(prev=>({...prev,[l.id]:e.target.checked}))}/></span><span>{l.line_no}</span><span className="mes-line-progress-cell">{(()=>{const tasks=stages.filter(st=>st.line_id===l.id);const completed=tasks.filter(st=>sum(l.id,st.stage)>=plan(l)).length;const percent=tasks.length?Math.round(completed/tasks.length*100):0;return <span className="mes-line-progress" title={`완료 공정 ${completed}/${tasks.length}`}><span className="mes-line-progress-track"><span style={{width:percent+'%'}}/></span><span className="mes-line-progress-percent">{percent}%</span></span>})()}</span><span className="mes-lookup-line-name"><strong>{l.item_name}</strong><small className={lineReady(l)?"mes-ready-tag":"mes-wait-tag"}>{stages.some(s=>s.line_id===l.id)?(lineReady(l)?"공정 완료 · 출고 검토":"생산 진행/대기"):"재고 확인 필요"}</small>{canChangeShipment&&dispatchSelected[l.id]&&availableQty(l)>0&&<label className="mes-inline-qty">출고요청 수량 <input type="number" aria-label={`${l.item_name} 출고요청 수량`} step="any" min="0.001" max={availableQty(l)} value={dispatchQty[l.id]??String(availableQty(l))} onChange={e=>setDispatchQty(prev=>({...prev,[l.id]:e.target.value}))}/><span>{l.order_unit}</span></label>}</span><span>{l.spec||'—'}</span><span>{l.thickness||'—'}</span><span>{l.item_weight||'—'}</span><span>{l.order_unit||'—'}</span><span className="mes-number">{Number(l.order_qty).toLocaleString()}</span>{activeTab!=='field_lookup'&&<><span>—</span><span>—</span><span>—</span></>}<span>{o.due_date||'—'}</span><span>{l.item_note||'—'}</span><span className="mes-lookup-drawing-cell"><AttachmentPanel orderId={o.id} lineId={l.id} canUpload={false} title="품목별 도면" compact viewOnly /></span></div>
+ {lookupStageDetails[o.id]&&<div className="mes-lookup-stage-detail-row"><div className="mes-lookup-stage-detail-inner"><div className="mes-lookup-stage-item-title">{l.line_no}번 · {l.item_name} <small>{l.spec||''}</small></div>{(()=>{const tasks=stages.filter(st=>st.line_id===l.id).sort((a,b)=>a.sort_order-b.sort_order);const total=plan(l);return tasks.length?<div className="mes-lookup-stage-steps">{tasks.map(st=>{const done=sum(l.id,st.stage);const pct=total>0?Math.min(100,Math.round(done/total*100)):0;return <div className="mes-lookup-stage-step" key={st.stage}><span className="mes-lookup-stage-name">{stageNames[st.stage]||st.stage}</span><span className="mes-lookup-stage-bar"><span style={{width:pct+'%'}}/></span><strong>{pct}%</strong><small>{done.toLocaleString()} / {total.toLocaleString()} {l.production_unit}</small></div>})}</div>:<span className="mes-lookup-stage-empty">등록된 생산공정이 없습니다.</span>})()}</div></div>}</React.Fragment>)}
+ {!ls.length&&<p className="hint">등록된 품목이 없습니다.</p>}</div></div></td></tr>}</React.Fragment>})}</tbody></table></div>
+ {!visible.length&&<p className="mes-lookup-empty">해당하는 발주서가 없습니다.</p>}
+ {activeTab==='lookup'&&<div className="mes-lookup-bottom-actions">
+ <div className="mes-lookup-bottom-menu">
+ <button type="button" className="mes-lookup-action-btn" disabled={!canChangeShipment||shipmentBusy||!visible.some(o=>shipmentSelected[o.id])} aria-expanded={lookupStatusMenuOpen} onClick={()=>setLookupStatusMenuOpen(v=>!v)}>진행상태 변경 <ChevronDown size={15} strokeWidth={1.8} aria-hidden="true"/></button>
+ {lookupStatusMenuOpen&&<div className="mes-lookup-action-menu">
+ <button type="button" disabled={shipmentBusy} onClick={()=>{setLookupStatusMenuOpen(false);changeShipmentStatus('in_progress')}}>진행중으로 변경</button>
+ <button type="button" disabled={shipmentBusy} onClick={()=>{setLookupStatusMenuOpen(false);changeShipmentStatus('shipped')}}>완료로 변경</button>
+ </div>}
+ </div>
+ <button type="button" className="mes-lookup-action-btn" disabled={!visible.some(o=>shipmentSelected[o.id])} onClick={()=>printLookupOrders(visible.filter(o=>shipmentSelected[o.id]))}><Printer size={16} strokeWidth={1.7} aria-hidden="true"/> 인쇄</button>
+ <button type="button" className="mes-lookup-action-btn" disabled={!visible.some(o=>shipmentSelected[o.id])} onClick={()=>exportLookupExcel(visible.filter(o=>shipmentSelected[o.id]))}><Table2 size={16} strokeWidth={1.7} aria-hidden="true"/> Excel</button>
+ <span className="mes-lookup-action-count">선택 {visible.filter(o=>shipmentSelected[o.id]).length}건</span>
+ </div>}
+
+ </>})()}
+ </section>}
+ {activeTab==='calendar'&&<CalendarPage orders={orders} lines={lines} onRefresh={refresh} onOpenOrder={(o)=>{setLookupOrderNo(o.order_no);setLookupOpen(o.id);setTab('lookup')}}/>}
+ {activeTab==='dispatch'&&<section className="dispatch-tab"><div className="row"><h2>출고요청 내역</h2><button className="secondary" onClick={refresh}>새로고침</button></div><p className="hint">발주서 조회에서 접수한 배차 및 택배·화물 출고요청을 확인합니다. 요청 등록은 실제 출고완료 처리나 재고 차감을 의미하지 않습니다.</p>
+ <div className="dispatch-filters">
+ <div className="dispatch-status-tabs" role="group" aria-label="출고요청 상태별 조회">{([{value:'all',label:'전체'},{value:'requested',label:'요청접수'},{value:'confirmed',label:'접수확인'},{value:'dispatched',label:'출고완료'},{value:'rejected',label:'반려'},{value:'cancelled',label:'취소'}] as const).map(item=><button key={item.value} type="button" className={'dispatch-status-pill'+(dispatchStatusFilter===item.value?' active':'')} aria-pressed={dispatchStatusFilter===item.value} onClick={()=>setDispatchStatusFilter(item.value)}>{item.label}<span className="dispatch-pill-count">{item.value==='all'?dispatches.length:dispatches.filter(d=>d.status===item.value).length}</span></button>)}</div>
+ <div className="dispatch-period-filter">
+ <span className="dispatch-period-label">기간검색</span>
+ <div className="dispatch-period-anchor">
+ <button type="button" className={'dispatch-period-trigger'+(dispatchPeriodOpen?' is-open':'')} aria-label="기간검색 달력 열기" aria-expanded={dispatchPeriodOpen} onClick={()=>setDispatchPeriodOpen(v=>!v)}><CalendarDays size={19} strokeWidth={1.9}/></button>
+ {(dispatchDateFrom||dispatchDateTo)&&<span className="dispatch-period-value">{dispatchDateFrom||'전체'} ~ {dispatchDateTo||'전체'}</span>}
+ {dispatchPeriodOpen&&<div className="dispatch-period-popover">
+ <div className="dispatch-period-popover-title"><CalendarDays size={16}/> 조회 기간 선택</div>
+ <label>시작일<input type="date" aria-label="요청일 시작 날짜 선택" value={dispatchDateFrom} max={dispatchDateTo||undefined} onChange={e=>setDispatchDateFrom(e.target.value)}/></label>
+ <label>종료일<input type="date" aria-label="요청일 종료 날짜 선택" value={dispatchDateTo} min={dispatchDateFrom||undefined} onChange={e=>setDispatchDateTo(e.target.value)}/></label>
+ <div className="dispatch-period-popover-actions"><button type="button" className="secondary" onClick={()=>{setDispatchDateFrom('');setDispatchDateTo('')}}>기간 지우기</button><button type="button" onClick={()=>setDispatchPeriodOpen(false)}>확인</button></div>
+ </div>}
+ </div>
+ </div>
+ <button type="button" className="secondary" onClick={()=>{setDispatchStatusFilter('all');setDispatchDateFrom('');setDispatchDateTo('')}}>초기화</button>
+ <span className="dispatch-filter-count">조회 {visibleDispatches.length}건 / 전체 {dispatches.length}건</span>
+ </div>
+ <div className="dispatch-selection-bar"><label><input type="checkbox" checked={visibleDispatches.length>0&&visibleDispatches.every(d=>!!dispatchListSelected[d.id])} onChange={e=>setDispatchListSelected(prev=>({...prev,...Object.fromEntries(visibleDispatches.map(d=>[d.id,e.target.checked]))}))}/> 조회 결과 전체 선택</label><span>선택 {visibleDispatches.filter(d=>dispatchListSelected[d.id]).length}건</span><button type="button" className="secondary" disabled={!visibleDispatches.some(d=>dispatchListSelected[d.id])} onClick={()=>setDispatchListSelected({})}>선택 해제</button></div>
+ {dispatches.length===0&&<p>등록된 출고요청이 없습니다.</p>}
+ {dispatches.length>0&&visibleDispatches.length===0&&<p className="hint">선택한 조건에 해당하는 출고요청이 없습니다.</p>}
+ <div className="dispatch-table-heading">
+ <span className="dispatch-heading-select">선택</span>
+ <div className="dispatch-heading-columns"><span>요청일시</span><span>거래처명</span><span>프로젝트명</span><span>품목명(요약)</span><span>출고방식</span><span>상태</span></div>
+ </div>
+ {visibleDispatches.map((d,index)=><div className={`dispatch-selectable-row${dispatchListSelected[d.id]?' dispatch-row-checked':''}`} key={d.id}><button type="button" className={`dispatch-number-select${dispatchListSelected[d.id]?' is-selected':''}`} aria-label={`출고요청 ${index+1}번 ${dispatchListSelected[d.id]?'선택 해제':'선택'}`} aria-pressed={!!dispatchListSelected[d.id]} title={`${index+1}번 출고요청 선택`} onClick={()=>setDispatchListSelected(prev=>({...prev,[d.id]:!prev[d.id]}))}>{index+1}</button><details className="dispatch-record dispatch-collapsible"><summary className="dispatch-summary">
+ <span className="dispatch-summary-main">
+ <span className="dispatch-summary-date">{new Date(d.created_at).toLocaleString('ko-KR')}</span>
+ <span className="dispatch-summary-customer">{Array.from(new Set((d.dispatch_request_items||[]).map(i=>{const l=lines.find(x=>x.id===i.line_id);const o=l&&orders.find(x=>x.id===l.order_id);return o?.customer||''}).filter(Boolean))).join(' / ')||'거래처 미등록'}</span>
+ <span className="dispatch-summary-project">{Array.from(new Set((d.dispatch_request_items||[]).map(i=>{const l=lines.find(x=>x.id===i.line_id);const o=l&&orders.find(x=>x.id===l.order_id);return o?.project||''}).filter(Boolean))).join(' / ')||'프로젝트 미등록'}</span>
+ <span className="dispatch-summary-item" title={(d.dispatch_request_items||[]).map(i=>lines.find(l=>l.id===i.line_id)?.item_name||'품목 정보 없음').join(' / ')}>{(()=>{const items=d.dispatch_request_items||[];const first=items.length?lines.find(l=>l.id===items[0].line_id)?.item_name||'품목 정보 없음':'품목 없음';return first+(items.length>1?` 외 ${items.length-1}건`:'')})()}</span>
+ <span className="dispatch-summary-method">{d.method==='vehicle'?'🚚 배차출고':`📦 ${d.parcel_type||'택배·화물'}`}</span>
+ <span className="dispatch-summary-status">{({requested:'요청접수',confirmed:'접수확인',dispatched:'출고완료',rejected:'반려',cancelled:'취소'} as Record<string,string>)[d.status]||d.status}</span>
+ </span>
+ </summary><div className="dispatch-expanded"><p><strong>주소지:</strong> {d.address}</p>{d.method==='vehicle'?<p><strong>하차시간:</strong> {d.unload_at?new Date(d.unload_at).toLocaleString('ko-KR'):'미정'}</p>:<><p><strong>발화주:</strong> {d.sender_info}</p><p><strong>수화주:</strong> {d.recipient_info}</p></>}<div className="dispatch-record-items dispatch-grouped-items">{Array.from((d.dispatch_request_items||[]).reduce((groups,item)=>{const line=lines.find(x=>x.id===item.line_id);const order=line&&orders.find(x=>x.id===line.order_id);const groupKey=order?.id||`missing-${item.line_id}`;const group=groups.get(groupKey)||{order,items:[] as {item:typeof item;line:typeof line}[]};group.items.push({item,line});groups.set(groupKey,group);return groups},new Map<string,{order:(typeof orders)[number]|undefined;items:{item:(typeof d.dispatch_request_items)[number];line:(typeof lines)[number]|undefined}[]}>()).values()).map((group,groupIndex)=><div className="dispatch-order-group" key={group.order?.id||`unknown-${groupIndex}`}><div className="dispatch-order-group-heading"><strong>{group.order?.order_no||'발주서 정보 없음'}</strong><span>{[group.order?.customer,group.order?.project].filter(Boolean).join(' · ')||'거래처·프로젝트 미등록'}</span><small>{group.items.length}품목</small></div><div className="dispatch-group-table"><div className="dispatch-group-table-head"><span>번호</span><span>품목명</span><span>출고수량</span></div>{group.items.map(({item,line},itemIndex)=><div className="dispatch-group-table-row" key={`${item.line_id}-${itemIndex}`}><span className="dispatch-item-number">{itemIndex+1}</span><span>{line?.item_name||'품목 정보 없음'}</span><strong>{Number(item.qty).toLocaleString()} {line?.order_unit||''}</strong></div>)}</div></div>)}</div><div className="dispatch-manage-actions">{d.status==='rejected'&&<span className="dispatch-rejected-note">반려 사유: {d.rejection_reason||'미등록'} · {d.rejected_at?new Date(d.rejected_at).toLocaleString('ko-KR'):''}</span>}{d.status==='confirmed'&&<span className="dispatch-confirmed-note">출하팀 접수 확인 · {d.confirmed_at?new Date(d.confirmed_at).toLocaleString('ko-KR'):''}</span>}{d.status==='dispatched'&&<span className="dispatch-confirmed-note">출고완료 · {d.dispatched_at?new Date(d.dispatched_at).toLocaleString('ko-KR'):''}</span>}{d.status==='cancelled'&&<span className="dispatch-cancelled-note">취소된 출고요청{d.cancelled_at?' · '+new Date(d.cancelled_at).toLocaleString('ko-KR'):''}</span>}{canProcessDispatch&&d.status==='rejected'&&<button type="button" className="secondary" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'undo_reject')}>반려 취소</button>}{canProcessDispatch&&d.status==='requested'&&<button type="button" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'confirm')}>접수 확인</button>}{canProcessDispatch&&d.status==='confirmed'&&<button type="button" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'dispatched')}>출고완료</button>}{canProcessDispatch&&['requested','confirmed'].includes(d.status)&&<button type="button" className="secondary" disabled={!!dispatchActionBusy} onClick={()=>{setDispatchRejectId(dispatchRejectId===d.id?null:d.id);setDispatchRejectReason('')}}>반려</button>}{canChangeShipment&&d.status==='requested'&&<button type="button" className="secondary" disabled={!!dispatchActionBusy} onClick={()=>manageDispatchRequest(d,'cancel')}>요청 취소</button>}{profile.role==='admin'&&['requested','cancelled','rejected'].includes(d.status)&&<button type="button" className="dispatch-delete-button" disabled={!!dispatchActionBusy} onClick={()=>manageDispatchRequest(d,'delete')}>삭제</button>}</div>{dispatchRejectId===d.id&&<div className="dispatch-reject-panel"><label htmlFor={'reject-'+d.id}>반려 사유 (필수)</label><textarea id={'reject-'+d.id} placeholder="예: 배차 불가, 납품지 정보 확인 필요" value={dispatchRejectReason} onChange={e=>setDispatchRejectReason(e.target.value)}/><div className="dispatch-reject-actions"><button type="button" className="secondary" onClick={()=>{setDispatchRejectId(null);setDispatchRejectReason('')}}>닫기</button><button type="button" disabled={!!dispatchActionBusy||dispatchRejectReason.trim().length<2} onClick={()=>processDispatch(d,'reject')}>반려 확정</button></div></div>}</div></details></div>)}</section>}
+ {dispatchModal&&<div className="dispatch-overlay" role="presentation"><div className="dispatch-dialog" role="dialog" aria-modal="true" aria-label="출고요청 세부사항"><h2>출고요청 세부사항</h2><p className="hint">선택 {chosenCount}품목 · 요청수량은 발주서 조회에서 변경할 수 있습니다.</p><div className="dispatch-mode-choice" role="group" aria-label="출고요청 등록 방식"><button type="button" className={dispatchRequestMode==='new'?'':'secondary'} onClick={()=>setDispatchRequestMode('new')}>신규요청</button><button type="button" className={dispatchRequestMode==='add'?'':'secondary'} onClick={()=>setDispatchRequestMode('add')}>기존 요청에 추가</button></div>
+{dispatchRequestMode==='add'?<><label className="dispatch-target-label">연결할 출고요청<select value={dispatchTargetId} onChange={e=>setDispatchTargetId(e.target.value)}><option value="">기존 요청을 선택하세요</option>{dispatches.filter(d=>d.status==='requested').map(d=><option key={d.id} value={d.id}>{new Date(d.created_at).toLocaleString('ko-KR')} · {Array.from(new Set((d.dispatch_request_items||[]).map(i=>{const l=lines.find(x=>x.id===i.line_id);const o=l&&orders.find(x=>x.id===l.order_id);return o?`${o.order_no} · ${o.customer||'거래처 미등록'} - ${o.project||'프로젝트 미등록'}`:null}).filter((v):v is string=>!!v))).join(' / ')||'연결된 발주서 정보 없음'}</option>)}</select></label>{dispatchTargetId&&(()=>{const d=dispatches.find(x=>x.id===dispatchTargetId);return d?<div className="dispatch-target-preview"><strong>기존 요청 배송정보 (유지)</strong><p>출고방식: {d.method==='vehicle'?'배차출고':d.parcel_type}</p><p>배송지: {d.address}</p>{d.method==='vehicle'?<p>하차시간: {d.unload_at?new Date(d.unload_at).toLocaleString('ko-KR'):'미정'}</p>:<><p>발화주: {d.sender_info}</p><p>수화주: {d.recipient_info}</p></>}</div>:null})()}</>:<><div className="dispatch-methods"><button type="button" className={dispatchMethod==='vehicle'?'':'secondary'} onClick={()=>setDispatchMethod('vehicle')}>🚚 배차출고</button><button type="button" className={dispatchMethod==='parcel'?'':'secondary'} onClick={()=>setDispatchMethod('parcel')}>📦 택배·화물출고</button></div>{dispatchMethod==='parcel'&&<><label>출고유형<select value={dispatchParcel} onChange={e=>setDispatchParcel(e.target.value)}>{['현불택배','착불택배','현불화물','착불화물'].map(v=><option key={v}>{v}</option>)}</select></label><label>발화주 정보<textarea value={dispatchSender} onChange={e=>setDispatchSender(e.target.value)} placeholder="업체명 / 담당자 / 연락처"/></label><label>수화주 정보<textarea value={dispatchRecipient} onChange={e=>setDispatchRecipient(e.target.value)} placeholder="업체명 / 담당자 / 연락처"/></label></>}<label>배송 주소지<textarea value={dispatchAddress} onChange={e=>setDispatchAddress(e.target.value)} placeholder="배송받을 주소를 입력하세요"/></label>{dispatchMethod==='vehicle'&&<label>하차시간<input type="datetime-local" value={dispatchUnload} onChange={e=>setDispatchUnload(e.target.value)}/></label>}</>}<div className="dispatch-dialog-actions"><button className="secondary" disabled={dispatchSaving} onClick={()=>setDispatchModal(false)}>취소</button><button disabled={dispatchSaving||(dispatchRequestMode==='add'&&!dispatchTargetId)} onClick={sendDispatchRequest}>{dispatchSaving?'등록 중…':dispatchRequestMode==='add'?'기존 요청에 추가':'신규 출고요청 등록'}</button></div></div></div>}
+ {activeTab==='work'&&<section className="work-section"><div className="row"><h2>{worker?stageNames[profile.stage||'']:'공정별'} 작업실적</h2><button className="secondary" onClick={refresh}>새로고침</button></div><div className="work-filters">{!worker&&<div className="stage-buttons" role="group" aria-label="작업 공정 선택">{Object.entries(stageNames).map(([v,n])=><button key={v} type="button" aria-pressed={selectedStage===v} className={'stage-choice '+(selectedStage===v?'stage-choice-active':'')} onClick={()=>{setSelectedStage(v);setBatchSelected({});setEditingCorrection(null);setShowCorrectionHistory(null)}}>{n}</button>)}</div>}<input placeholder="수주번호 / 거래처 / 품목 검색" value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="work-guide"><span>✓ 전체 완료는 한 번 터치</span><span>부분 완료 시에만 수량 입력</span></div><label className="hide-completed"><input type="checkbox" checked={hideCompleted} onChange={e=>setHideCompleted(e.target.checked)}/> 완료 품목 접기</label>{stageVisible.length===0&&<p>이 공정에 등록된 작업이 없습니다.</p>}{orders.filter(o=>stageVisible.some(l=>l.order_id===o.id)).map(o=>{const st=activeStage||'cut';const orderLines=stageVisible.filter(l=>l.order_id===o.id).sort((a,b)=>Number(remainingFor(a,st)===0)-Number(remainingFor(b,st)===0)||a.line_no-b.line_no);const pending=orderLines.filter(l=>remainingFor(l,st)>0);const checked=pending.filter(l=>batchSelected[l.id]).length;const collapsed=!!collapsedWorkOrders[o.id];return <div className="work-order" key={o.id}><button type="button" className="work-order-heading work-order-toggle" aria-expanded={!collapsed} onClick={()=>setCollapsedWorkOrders(prev=>({...prev,[o.id]:!prev[o.id]}))}><div><strong>{o.order_no}</strong><span>{o.customer}</span></div><small>미완료 {pending.length} / 전체 {orderLines.length} · 납기 {o.due_date||'미정'}　{collapsed?'▼':'▲'}</small></button>{!collapsed&&<><div className="batch-bar"><label className="batch-select-all"><input type="checkbox" disabled={!!submittingId||!pending.length} checked={!!pending.length&&checked===pending.length} onChange={e=>setBatchSelected(prev=>({...prev,...Object.fromEntries(pending.map(l=>[l.id,e.target.checked]))}))}/> 미완료 품목 전체 선택 ({checked}/{pending.length})</label><button disabled={!!submittingId||checked===0} onClick={()=>submitBatch(orderLines,st)}>{submittingId==='batch'?'등록 중…':`선택 ${checked}개 잔여 전체 완료`}</button></div><div className="touch-list">{orderLines.filter(l=>!hideCompleted||remainingFor(l,st)>0).map((l,i)=>{const done=sum(l.id,st),total=plan(l),remaining=remainingFor(l,st),mode=workModes[l.id]||'all',q=selectedQty(l,st),invalid=!Number.isFinite(q)||q<=0||q>remaining;return <article className={'touch-item '+(remaining===0?'is-done':'')} key={l.id}><div className="work-line-main"><div className="work-line-identity"><label className="touch-check"><input type="checkbox" aria-label={`${l.line_no}번 일괄 완료 선택`} checked={!!batchSelected[l.id]&&remaining>0} disabled={!!submittingId||remaining===0} onChange={e=>setBatchSelected(prev=>({...prev,[l.id]:e.target.checked}))}/></label><span className="touch-number">{l.line_no||i+1}</span><div className="touch-name"><strong>{l.item_name}</strong><small>{[l.spec,l.thickness,l.treatment].filter(Boolean).join(' / ')}</small></div></div><div className="work-line-numbers"><div><small>계획</small><strong>{total.toLocaleString()}</strong></div><div><small>완료</small><strong>{done.toLocaleString()}</strong></div><div><small>잔여</small><strong>{remaining.toLocaleString()} <small>{l.production_unit}</small></strong></div></div><span className={'touch-status '+(remaining===0?'finished':'')}>{remaining===0?'완료':'작업 중'}</span></div>{remaining>0&&<><div className="touch-actions"><button type="button" className="touch-complete-all" disabled={!!submittingId} onClick={()=>submitEntry(l,'all')}>{submittingId===l.id?'등록 중…':`✓ ${remaining.toLocaleString()} ${l.production_unit} 전체 완료`}</button><button type="button" className="touch-partial-toggle secondary" aria-expanded={mode==='partial'} disabled={!!submittingId} onClick={()=>{setWorkModes(prev=>({...prev,[l.id]:mode==='partial'?'all':'partial'}));if(mode!=='partial')setQuantities(prev=>({...prev,[l.id]:String(Math.min(remaining,Math.max(1,Number(prev[l.id]??'1'))))}))}}>부분 완료</button></div>{mode==='partial'&&<div className="touch-quantity"><div className="touch-adjust"><button className="secondary" disabled={!!submittingId} onClick={()=>adjustQty(l,st,-1)}>−</button><input aria-label={`${l.line_no}번 부분 완료수량`} type="number" min="0.001" max={remaining} step="any" value={quantities[l.id]??'1'} disabled={!!submittingId} onChange={e=>setQuantities(prev=>({...prev,[l.id]:e.target.value}))}/><button disabled={!!submittingId} onClick={()=>adjustQty(l,st,1)}>+</button></div><div className="touch-shortcuts">{[1,5,10].map(n=><button key={n} className="secondary" disabled={!!submittingId} onClick={()=>adjustQty(l,st,n)}>+{n}</button>)}</div><button className="touch-submit touch-partial-submit" disabled={!!submittingId||!Number.isFinite(Number(quantities[l.id]??'1'))||Number(quantities[l.id]??'1')<=0||Number(quantities[l.id]??'1')>remaining} onClick={()=>submitEntry(l,'partial')}>{submittingId===l.id?'등록 중…':`${Number(quantities[l.id]??'1').toLocaleString()} ${l.production_unit} 부분 완료 등록`}</button></div>}</>}{remaining===0&&<p className="touch-finished">✓ 이 공정 작업이 완료되었습니다.</p>}{done>0&&<div className="correction-controls"><button type="button" className="secondary correction-open" disabled={!!submittingId} onClick={()=>{setEditingCorrection(editingCorrection===l.id?null:l.id);setCorrectionQty('');setCorrectionReason('')}}>↩ 실적 수정·취소</button>{corrections.some(c=>c.line_id===l.id&&c.stage===st)&&<button type="button" className="secondary correction-open" onClick={()=>setShowCorrectionHistory(showCorrectionHistory===l.id?null:l.id)}>취소 이력</button>}</div>}{editingCorrection===l.id&&<div className="correction-panel"><strong>완료수량 취소 · 현재 {done.toLocaleString()} {l.production_unit}</strong><p className="hint">기존 실적은 보존하고 취소 이력을 추가합니다. 다른 공정에는 영향을 주지 않습니다.</p><label>취소할 수량 <input type="number" min="0.001" step="0.001" max={done} value={correctionQty} onChange={e=>setCorrectionQty(e.target.value)}/></label><textarea aria-label="취소 사유" placeholder="취소 사유 (필수, 2자 이상)" value={correctionReason} onChange={e=>setCorrectionReason(e.target.value)}/><div className="correction-buttons"><button type="button" disabled={!!submittingId} onClick={()=>submitCorrection(l,st)}>{submittingId===l.id?'처리 중…':'취소수량 적용'}</button><button type="button" className="secondary" onClick={()=>setEditingCorrection(null)}>닫기</button></div></div>}{showCorrectionHistory===l.id&&<div className="correction-history">{corrections.filter(c=>c.line_id===l.id&&c.stage===st).map(c=><p key={c.id}>↩ {Number(c.qty).toLocaleString()} {l.production_unit} 취소 · {new Date(c.created_at).toLocaleString('ko-KR')} · {c.reason} · 처리자 {c.created_by===session?.user?.id?'본인':c.created_by.slice(0,8)}</p>)}</div>}</article>})}{hideCompleted&&pending.length===0&&<p className="all-finished">✓ 이 수주의 {stageNames[st]} 공정은 모두 완료됐습니다.</p>}</div></>}</div>})}</section>}
+ {activeTab==='sales_order'&&<SalesOrderPage db={db} role={profile.role}/>}
+ {activeTab==='admin'&&<section>
+ <div className="ecount-integration"><h2>이카운트 연동관리</h2>
+ <h3>주문서 API 전송 전 검증 (미리보기 전용)</h3>
+ <p className="hint">현재 MES에는 이카운트 거래처코드·품목코드·창고코드와 판매단가가 저장되지 않습니다. 이 화면은 코드를 임시 입력해 주문서 형식만 검증하며, 이카운트로 전송하거나 데이터를 저장하지 않습니다. 단가/공급가액/부가세는 전송하지 않습니다.</p>
+ <div className="form"><label>MES 발주서<select value={ecountPreviewOrderId} onChange={e=>{setEcountPreviewOrderId(e.target.value);setEcountPreviewResult('')}}><option value="">발주서를 선택하세요</option>{orders.map(o=><option key={o.id} value={o.id}>{o.order_no} · {o.customer}</option>)}</select></label>
+ <label>이카운트 거래처코드<input value={ecountPreviewCustomerCode} onChange={e=>setEcountPreviewCustomerCode(e.target.value)} placeholder="ERP 거래처코드"/></label>
+ <label>이카운트 출하창고코드<input value={ecountPreviewWarehouseCode} onChange={e=>setEcountPreviewWarehouseCode(e.target.value)} placeholder="ERP 창고코드"/></label>
+ <label>이카운트 품목코드 (품목 순서대로 한 줄에 하나씩)<textarea rows={4} value={ecountPreviewProductCodes} onChange={e=>setEcountPreviewProductCodes(e.target.value)} placeholder="첫 번째 품목코드&#10;두 번째 품목코드"/></label>
+ <button type="button" className="secondary" onClick={generateEcountPreview}>주문서 전송 형식 검증 (API 호출 없음)</button>
+ {ecountPreviewResult&&<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:360,overflow:'auto'}}>{ecountPreviewResult}</pre>}</div>
+ <p className="hint">ZONE 확인 완료: AC / .ecount.com · 기존 ZONE 1회 조회는 종료되었습니다. 다시 누르지 마세요.</p>
+ <div className="row"><strong>회사코드 633158</strong><button type="button" className="secondary" disabled title="ZONE 조회는 이미 성공했으며 DB에서 잠겼습니다.">ZONE 조회 완료 (잠금)</button></div>
+ <h3>로그인 API 1회 진단 (관리자 전용)</h3>
+ <p className="hint">먼저 상태 조회를 눌러 보호장치를 확인하세요. 상태 조회는 이카운트 API를 호출하지 않습니다.</p>
+ <div className="row"><button type="button" className="secondary" disabled={ecountLoginBusy} onClick={checkEcountLoginStatus}>{ecountLoginBusy?'처리 중…':'로그인 잠금 상태 조회'}</button></div>
+ {ecountLoginStatus&&<div className="hint" role="status"><strong>환경변수:</strong> {ecountLoginStatus.enabled?'활성':'비활성'} · <strong>DB:</strong> {ecountLoginStatus.guard.gate} · <strong>호출 기록:</strong> {ecountLoginStatus.guard.attempts}/{ecountLoginStatus.guard.allowed_attempts}회</div>}
+ {ecountLoginStatus?.history?.length? <p className="hint">최근 기록: {ecountLoginStatus.history[0].outcome} · HTTP {ecountLoginStatus.history[0].upstream_http_status??'-'} · API 상태 {ecountLoginStatus.history[0].api_status??'-'} · 오류코드 {ecountLoginStatus.history[0].api_error_code??'-'}</p>:null}
+ {ecountLoginStatus?.enabled&&ecountLoginStatus.guard.gate==='armed'&&ecountLoginStatus.guard.attempts<ecountLoginStatus.guard.allowed_attempts&&<div className="ecount-login-confirm"><label><input type="checkbox" checked={ecountLoginConfirm} onChange={e=>setEcountLoginConfirm(e.target.checked)}/> 이카운트 로그인 API를 실제로 딱 1회 호출하며 실패해도 다시 누르지 않겠습니다.</label><button type="button" disabled={!ecountLoginConfirm||ecountLoginBusy} onClick={runEcountLoginOnce}>로그인 인증 1회 실행</button></div>}
+ {ecountLoginMessage&&<p role="status">{ecountLoginMessage}</p>}
+ <p className="hint">인증키 및 SESSION_ID는 화면에 표시하지 않습니다. 로그인 성공 후에도 상품정보 조회는 자동 실행되지 않습니다.</p>
+ </div>
+
+ <h2>이카운트 PDF 주문서 불러오기</h2>
+ <p className="hint">영업관리 → 주문서 → 주문서입력 → 인쇄 미리보기에서 PDF 저장한 파일을 선택하세요. 주문번호·거래처·프로젝트·납기·품목을 미리 확인하고 등록합니다.</p>
+ <div className="form"><label>PDF 파일 선택<input type="file" accept="application/pdf,.pdf" disabled={pdfReading||pdfSaving} onChange={e=>loadPdfFile(e.target.files?.[0])}/></label>{pdfReading&&<p>PDF 분석 중…</p>}</div>
+ {pdfDraft&&<div className="pdf-preview"><h3>추출 결과 확인</h3>
+ <div className="form">
+ <label>발주번호<input value={pdfDraft.order_no} onChange={e=>setPdfDraft({...pdfDraft,order_no:e.target.value})}/></label>
+ <label>거래처<input value={pdfDraft.customer} onChange={e=>setPdfDraft({...pdfDraft,customer:e.target.value})}/></label>
+ <label>거래처 담당자<input value={pdfDraft.customer_contact} onChange={e=>setPdfDraft({...pdfDraft,customer_contact:e.target.value})}/></label>
+ <label>자사 담당자<input value={pdfDraft.our_contact} onChange={e=>setPdfDraft({...pdfDraft,our_contact:e.target.value})}/></label>
+ <label>프로젝트<input value={pdfDraft.project} onChange={e=>setPdfDraft({...pdfDraft,project:e.target.value})}/></label>
+ <label>납기일<input type="date" value={pdfDraft.due_date} onChange={e=>setPdfDraft({...pdfDraft,due_date:e.target.value})}/></label>
+ <label>비고<input value={pdfDraft.remark} onChange={e=>setPdfDraft({...pdfDraft,remark:e.target.value})}/></label>
+ <label>특이사항<input value={pdfDraft.special_note} onChange={e=>setPdfDraft({...pdfDraft,special_note:e.target.value})}/></label>
+ <label>운임부담<input value={pdfDraft.freight} onChange={e=>setPdfDraft({...pdfDraft,freight:e.target.value})}/></label>
+ <label>현장주소<input value={pdfDraft.site_address} onChange={e=>setPdfDraft({...pdfDraft,site_address:e.target.value})}/></label></div>
+ <p className="hint">※ 09번 SQL을 먼저 실행해야 담당자·비고·운임·주소·중량·적요까지 저장됩니다. 생산 공정은 별도로 지정해야 합니다.</p>
+ <div className="pdf-lines">{pdfDraft.items.map((l,i)=><div className="pdf-line" key={i}><strong>{i+1}. {l.item_name}</strong><label>두께<input value={l.thickness} onChange={e=>setPdfDraft({...pdfDraft,items:pdfDraft.items.map((x,j)=>j===i?{...x,thickness:e.target.value}:x)})}/></label><label>규격<input value={l.spec} onChange={e=>setPdfDraft({...pdfDraft,items:pdfDraft.items.map((x,j)=>j===i?{...x,spec:e.target.value}:x)})}/></label><label>수량<input type="number" min="0.001" step="0.001" value={l.order_qty} onChange={e=>setPdfDraft({...pdfDraft,items:pdfDraft.items.map((x,j)=>j===i?{...x,order_qty:Number(e.target.value)}:x)})}/></label><label>단위<input value={l.order_unit} onChange={e=>setPdfDraft({...pdfDraft,items:pdfDraft.items.map((x,j)=>j===i?{...x,order_unit:e.target.value,production_unit:e.target.value}:x)})}/></label><small>중량 {l.weight||'-'} · 적요 {l.note||'-'}</small></div>)}</div>
+ <div className="row"><button type="button" disabled={pdfSaving||orders.some(o=>o.order_no===pdfDraft.order_no)} onClick={savePdfOrder}>{pdfSaving?'등록 중…':'검토한 주문서 등록'}</button><button type="button" className="secondary" onClick={()=>setPdfDraft(null)}>취소</button></div>
+ </div>}
+ <h2>기존 발주서 수정</h2><p className="hint">발주수량 변경 시 전체현황과 생산현황의 계획·잔여수량이 자동으로 다시 계산됩니다. 기존 생산실적은 유지됩니다.</p><div className="form"><select aria-label="수정할 발주서" value={editOrderId} onChange={e=>{const id=e.target.value,o=orders.find(x=>x.id===id);setEditOrderId(id);setEditLineId('');setEditCustomer(o?.customer||'');setEditProject(o?.project||'');setEditDue(o?.due_date||'')}}><option value="">수정할 발주서 선택</option>{orders.map(o=><option key={o.id} value={o.id}>{o.order_no} · {o.customer}</option>)}</select></div>{editOrderId&&<><form className="form" onSubmit={updateOrder}><label>거래처<input required value={editCustomer} onChange={e=>setEditCustomer(e.target.value)}/></label><label>현장·프로젝트<input value={editProject} onChange={e=>setEditProject(e.target.value)}/></label><label>납기일<input type="date" value={editDue} onChange={e=>setEditDue(e.target.value)}/></label><button disabled={busy}>발주서 정보 수정</button></form><h3>품목별 발주수량 수정</h3><div className="order-edit-list">{lines.filter(l=>l.order_id===editOrderId).sort((a,b)=>a.line_no-b.line_no).map(l=>{const oldPlan=plan(l),progress=stages.filter(x=>x.line_id===l.id).map(x=>`${stageNames[x.stage]||x.stage} ${sum(l.id,x.stage)}/${oldPlan}`).join(' · ');return <div key={l.id} className="order-edit-item"><div className="row"><div><strong>{l.line_no}. {l.item_name}</strong><p>{[l.spec,l.thickness,l.treatment].filter(Boolean).join(' / ')}</p><small>발주 {Number(l.order_qty).toLocaleString()} {l.order_unit} · 생산계획 {oldPlan.toLocaleString()} {l.production_unit}</small><p><small>{progress||'생산공정 없음'}</small></p></div><button type="button" className="secondary" onClick={()=>{setEditLineId(editLineId===l.id?'':l.id);setEditQty(String(l.order_qty));setEditReason('')}}>{editLineId===l.id?'닫기':'수량 수정'}</button></div>{editLineId===l.id&&<form onSubmit={updateLineQty} className="form"><label>변경 발주수량 ({l.order_unit})<input type="number" min="0.001" step="0.001" required value={editQty} onChange={e=>setEditQty(e.target.value)}/></label><label>변경 사유<input required minLength={2} placeholder="예: 거래처 변경 발주서 접수" value={editReason} onChange={e=>setEditReason(e.target.value)}/></label><p className="hint">변경 생산계획: {(Number(editQty)/Number(l.factor)||0).toLocaleString()} {l.production_unit} · 기존 실적 유지</p><button disabled={busy}>변경 수량 저장</button></form>}</div>})}</div></>}<h2>수주 등록 (개발용 임시 입력)</h2><p className="hint">이카운트 연동 전 테스트용입니다. 실제 운영 시 엑셀 업로드 기능으로 대체합니다.</p><form onSubmit={addOrder} className="form"><input required placeholder="수주번호" value={orderNo} onChange={e=>setOrderNo(e.target.value)}/><input required placeholder="거래처" value={customer} onChange={e=>setCustomer(e.target.value)}/><input placeholder="프로젝트" value={project} onChange={e=>setProject(e.target.value)}/><label>납기<input type="date" value={due} onChange={e=>setDue(e.target.value)}/></label><button disabled={busy}>수주 추가</button></form><h2>수주 품목·공정 등록</h2><form onSubmit={addLine} className="form"><select required value={targetOrder} onChange={e=>setTargetOrder(e.target.value)}><option value="">수주 선택</option>{orders.map(o=><option key={o.id} value={o.id}>{o.order_no} · {o.customer}</option>)}</select><input required placeholder="품목명" value={item} onChange={e=>setItem(e.target.value)}/><input placeholder="규격" value={spec} onChange={e=>setSpec(e.target.value)}/><input placeholder="두께" value={thick} onChange={e=>setThick(e.target.value)}/><input placeholder="후처리" value={treatment} onChange={e=>setTreatment(e.target.value)}/><label>수주수량<input type="number" min="0.001" step="0.001" value={orderQty} onChange={e=>setOrderQty(e.target.value)}/></label><label>수주단위<select value={orderUnit} onChange={e=>setOrderUnit(e.target.value)}><option>M</option><option>EA</option><option>SET</option></select></label><label>생산단위<select value={prodUnit} onChange={e=>setProdUnit(e.target.value)}><option>EA</option><option>M</option><option>SET</option></select></label>{orderUnit!==prodUnit&&<label>1 생산단위당 수주단위 수량<input type="number" min="0.001" step="0.001" value={factor} onChange={e=>setFactor(e.target.value)}/></label>}<fieldset><legend>필요 공정</legend>{Object.entries(stageNames).map(([s,n])=><label key={s} className="check"><input type="checkbox" checked={selectedSteps.includes(s)} onChange={e=>setSelectedSteps(prev=>e.target.checked?[...prev,s]:prev.filter(x=>x!==s))}/>{n}</label>)}</fieldset><button disabled={busy}>품목·공정 추가</button></form></section>}
+ </div></div></div></main>
+}
+createRoot(document.getElementById('root')!).render(<App/>);

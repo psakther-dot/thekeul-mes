@@ -1,0 +1,18 @@
+.mes-attachment-panel{margin:10px 0;border:1px solid #dce5ef;border-radius:9px;background:#f9fbfe;padding:9px 12px;min-width:0}.mes-attachment-panel.compact{margin:7px 0;padding:6px 9px;background:#fff}.mes-attachment-heading,.mes-attachment-actions,.mes-attachment-file{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.mes-attachment-toggle{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:#244a74;font-size:12px;font-weight:700;padding:4px 0;cursor:pointer}.mes-attachment-toggle span{color:#75869a}.mes-attachment-content{padding-top:8px}.mes-attachment-actions{margin-bottom:8px}.mes-attachment-actions select{max-width:220px;min-width:110px;font-size:12px;padding:6px;border:1px solid #d3deea;border-radius:6px;background:#fff}.mes-attachment-upload{display:inline-flex;align-items:center;gap:5px;background:#245c99;color:white;border-radius:6px;padding:7px 10px;font-size:12px;cursor:pointer}.mes-attachment-upload input{display:none}.mes-attachment-upload:has(input:disabled){opacity:.55;cursor:wait}.mes-attachment-history{display:flex;align-items:center;gap:5px;font-size:11px;color:#60748a;margin-bottom:6px}.mes-attachment-file{flex-wrap:nowrap;padding:7px 0;border-top:1px solid #e8edf4}.mes-attachment-file-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}.mes-attachment-file-name small{display:block;color:#71849a;margin-top:3px;font-size:10px}.mes-attachment-minibtn{display:inline-flex;align-items:center;justify-content:center;border:1px solid #dce5ef;border-radius:5px;background:white;padding:5px;color:#456785;font-size:11px;cursor:pointer}.mes-attachment-note{font-size:11px;color:#8090a2;margin:7px 0 0}.mes-attachment-error{font-size:12px;color:#b42318;margin:8px 0}.mes-attachment-line{padding:0 10px}.mes-attachment-line .mes-attachment-panel{margin:4px 0}.mes-lookup-detail .mes-attachment-panel{margin:8px 0}
+
+.mes-attachment-compact-trigger{padding:4px 8px}.mes-attachment-compact-trigger .mes-attachment-minibtn{gap:5px;font-weight:600}.mes-attachment-delete{color:#b42318;border-color:#f0d4d2}.mes-attachment-delete:hover{background:#fff1f0}.mes-attachment-minibtn:disabled{opacity:.5;cursor:not-allowed}
+
+/* v45: one drawing icon beside the item note; popover only for lookup rows. */
+.mes-lookup-note-attachment{position:relative;display:flex!important;align-items:center;gap:5px;min-width:0;overflow:visible!important}
+.mes-lookup-note-attachment>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mes-lookup-note-attachment .mes-attachment-compact-trigger{padding:0;flex:0 0 auto}
+.mes-lookup-note-attachment .mes-attachment-icon-only .mes-attachment-minibtn{padding:3px 5px;border-radius:5px}
+.mes-lookup-note-attachment .mes-attachment-icon-popover{position:absolute;right:0;top:calc(100% + 5px);width:min(420px,80vw);max-width:none;z-index:40;box-shadow:0 8px 24px rgba(20,40,70,.18);white-space:normal;text-align:left}
+.mes-lookup-note-attachment .mes-attachment-icon-popover .mes-attachment-content{max-height:360px;overflow-y:auto}
+
+/* v46: dedicated drawing column, separate from item note; read/download only. */
+.mes-lookup-drawing-cell{position:relative;justify-content:center;overflow:visible!important}
+.mes-lookup-drawing-cell .mes-attachment-compact-trigger{margin:0;padding:0}
+.mes-lookup-drawing-cell .mes-attachment-minibtn{font-size:11px;padding:4px 9px;border-radius:6px;white-space:nowrap}
+.mes-lookup-drawing-cell .mes-attachment-icon-popover{position:absolute;right:0;top:calc(100% + 5px);width:min(400px,80vw);max-width:none;z-index:50;box-shadow:0 8px 24px rgba(20,40,70,.18);white-space:normal;text-align:left}
+.mes-lookup-drawing-cell .mes-attachment-icon-popover .mes-attachment-content{max-height:350px;overflow-y:auto}
