@@ -38,4 +38,17 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 7
-# AUTO-03 initial CI test
+      - name: Prepare checked server candidate
+        run: |
+          set -euo pipefail
+          mkdir -p server-candidate
+          cp server/mes_orders.py server-candidate/
+          printf '%s\n' "$GITHUB_SHA" > server-candidate/COMMIT_SHA
+          (cd server-candidate && sha256sum mes_orders.py COMMIT_SHA > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - name: Preserve checked server candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: mes-server-candidate-${{ github.sha }}
+          path: server-candidate/
+          if-no-files-found: error
+          retention-days: 7
