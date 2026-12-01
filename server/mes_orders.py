@@ -99,6 +99,9 @@ def build_payload(order):
         if qty <= 0 or price < 0:
             raise ValueError("Invalid quantity or price")
 
+        if qty >= Decimal("1e18") or price >= Decimal("1e12"):
+            raise ValueError("Quantity or price overflow")
+
         amount = Decimal(integer_amount(qty * price))
         vat = amount * Decimal("0.1")
 
@@ -131,6 +134,33 @@ def build_payload(order):
             ),
             "REMARKS": txt(line.get("note"))
         }
+
+        # Validate known API fields without truncating business data.
+        for field, limit in {
+            "CUST": 30, "WH_CD": 5, "DOC_NO": 30,
+            "PROD_CD": 20, "PROD_DES": 100, "SIZE_DES": 100,
+            "U_MEMO2": 200, "U_MEMO3": 200, "U_MEMO4": 200,
+            "ADD_TXT_01_T": 200, "ADD_TXT_02_T": 200,
+            "ADD_TXT_01": 200, "U_TXT1": 2000, "REMARKS": 200
+        }.items():
+            if len(row[field]) > limit:
+                raise ValueError("Field too long: " + field)
+        for field in ("CUST", "WH_CD", "PROD_CD"):
+            if not row[field].strip():
+                raise ValueError("Required field: " + field)
+
+        for field, precision, scale in (
+            ("QTY", 28, 10), ("PRICE", 18, 6),
+            ("SUPPLY_AMT", 28, 4), ("VAT_AMT", 28, 4),
+            ("P_AMT1", 28, 10)
+        ):
+            value = Decimal(row[field])
+            if not value.is_finite():
+                raise ValueError("Invalid numeric field: " + field)
+            if abs(value) >= Decimal(10) ** (precision - scale):
+                raise ValueError("Numeric overflow: " + field)
+            if value != value.quantize(Decimal(1).scaleb(-scale)):
+                raise ValueError("Excess decimal places: " + field)
 
         rows.append({"BulkDatas": row})
 
