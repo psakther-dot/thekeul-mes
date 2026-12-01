@@ -43,3 +43,8 @@ jobs:
           grep -Eq '^Error logs: [0-9]+$' <<< "$logs"
           printf '%s\n' "$logs"
           echo "PASS: log summary"
+          preflight=$(ssh "${opts[@]}" "$target" deploy-check)
+          grep -Fxq 'PASS: deployment integrity and syntax' <<< "$preflight"
+          grep -Eq '^(NO_CHANGES: deployment not required|CHANGES_DETECTED: review required)$' <<< "$preflight"
+          printf '%s\n' "$preflight"
+          echo "PASS: deployment preflight"
