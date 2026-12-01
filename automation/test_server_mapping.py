@@ -1,0 +1,71 @@
+import ast
+import asyncio
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from decimal import Decimal
+from datetime import date
+
+class HTTPException(Exception):
+    def __init__(self, status_code, detail):
+        self.status_code = status_code
+        self.detail = detail
+
+class Response:
+    def __init__(self, rows): self.rows = rows
+    def raise_for_status(self): pass
+    def json(self): return self.rows
+
+class Client:
+    def __init__(self, **kwargs): pass
+    async def __aenter__(self): return self
+    async def __aexit__(self, *args): pass
+    async def get(self, url, **kwargs):
+        if url.endswith("/mes_sales_orders"): return Response([order])
+        if url.endswith("/ecount_order_master"): return Response(employees)
+        raise AssertionError("Unexpected network request")
+
+async def authenticate(*args): return "test"
+async def rpc(*args): return project_valid
+def config(*args): return {"URL":"mock", "SECRET_KEY":"mock"}
+
+source = Path("server/mes_orders.py").read_text(encoding="utf-8")
+tree = ast.parse(source)
+ns = dict(globals(), httpx=SimpleNamespace(AsyncClient=Client, HTTPError=Exception))
+for node in tree.body:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ("txt","date8","integer_amount","build_payload","simulate_order","send_order"):
+        node.decorator_list = []
+        node.returns = None
+        for arg in node.args.args: arg.annotation = None
+        node.args.defaults = []
+        exec(compile(ast.Module(body=[node],type_ignores=[]), "<offline>", "exec"), ns)
+
+class ServerMappingTests(unittest.TestCase):
+    def setUp(self):
+        global order, employees, project_valid
+        order = {"order_no":"TEST","revision":1,"header":{"tax":"10","currency":"내자","date":"2026-11-30","customerCode":"TEST","project":"Project","projectCode":"00665","ourContact":"Employee","ourContactCode":"00083"},"lines":[{"qty":"2","price":"100","code":"TEST","name":"Test"}]}
+        employees = [{"name":"Employee","code":"00083"}]
+        project_valid = True
+    def simulate(self):
+        return asyncio.run(ns["simulate_order"](SimpleNamespace(order_id="test",revision=1),None))
+    def test_valid(self):
+        result = self.simulate()
+        row = result["payload"]["SaleOrderList"][0]["BulkDatas"]
+        self.assertEqual((row["PJT_CD"],row["EMP_CD"]),("00665","00083"))
+        self.assertFalse(result["external_sent"])
+        self.assertFalse(result["external_field_mapping_verified"])
+        self.assertEqual(result["total_amount"],220)
+    def test_invalid_project(self):
+        global project_valid
+        project_valid = False
+        with self.assertRaises(HTTPException) as ctx: self.simulate()
+        self.assertEqual(ctx.exception.status_code,409)
+    def test_invalid_employee(self):
+        employees.clear()
+        with self.assertRaises(HTTPException) as ctx: self.simulate()
+        self.assertEqual(ctx.exception.status_code,409)
+    def test_send_disabled(self):
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(ns["send_order"](None,None))
+        self.assertEqual(ctx.exception.status_code,503)
+        self.assertEqual(ctx.exception.detail,"LIVE_SEND_DISABLED")
