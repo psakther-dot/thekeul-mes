@@ -1,0 +1,40 @@
+name: MES restricted server check
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt-development]
+    paths: ['.github/workflows/mes-server-check.yml']
+permissions:
+  contents: read
+jobs:
+  server-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify restricted SSH
+        shell: bash
+        env:
+          MES_HOST: ${{ secrets.MES_SSH_HOST }}
+          MES_USER: ${{ secrets.MES_SSH_USER }}
+          MES_KEY: ${{ secrets.MES_SSH_KEY }}
+          MES_KNOWN_HOSTS: ${{ secrets.MES_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$MES_KEY" > "$d/key"
+          printf '%s\n' "$MES_KNOWN_HOSTS" > "$d/known_hosts"
+          opts=(-i "$d/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=15 -o ClearAllForwardings=yes)
+          target="$MES_USER@$MES_HOST"
+          health=$(ssh "${opts[@]}" "$target" health)
+          jq -e '.status == "ok"' <<< "$health"
+          echo "PASS: health"
+          status=$(ssh "${opts[@]}" "$target" status)
+          test "$status" = active
+          echo "PASS: service active"
+          rc=0
+          denied=$(ssh "${opts[@]}" "$target" whoami 2>&1) || rc=$?
+          test "$rc" -eq 126
+          test "$denied" = COMMAND_NOT_ALLOWED
+          echo "PASS: arbitrary command blocked"
