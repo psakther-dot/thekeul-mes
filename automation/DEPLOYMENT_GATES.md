@@ -33,3 +33,12 @@ Keep feature development paused until the verification criteria are met. Use a d
 
 - [Run 46772004389](https://github.com/psakther-dot/thekeul-mes/actions/runs/46772004389) applied SHA-256 `0a965ac43912aaf0211949b84ad3f8ebecd767276c390f6f0d6419a9591565cb` and passed release health checks. An independent health check returned HTTP 200 and status ok.
 - The release succeeded after the automatic backup step. The administrator’s read-only audit verified the deployed file SHA-256, the previous-file backup SHA-256 in `mes-orders-Nt496fVK`, and the consumed approval for the exact deployed digest. No production rollback was triggered. No Ecount orders were sent as part of the release.
+
+## Ecount order manual comparison
+
+- Confirmed the documented test and production destinations are distinct: the test host has prefix `sboapi`, while the production host has prefix `oapi`. No order request was made.
+- Confirmed field identifiers for customer, project, employee, item code, description, specification, quantity, unit price, supply amount, VAT, header/item due dates, header reference, and item remarks. Verify actual ERP codes and required fields against company configuration before testing.
+- The supplied order-write contract has no explicit M/EA unit field. Verify that the test product's ERP master unit and MES order unit match, including how quantity is interpreted. Do not infer that unit conversion occurs.
+- Current code maps delivery address to `U_MEMO1` but the supplied contract documents a six-character limit. Confirm the correct company-configured address field before sending a full address. Custom fields and the fallback warehouse code must also be checked. The supplied API document cannot verify the company's configured order form.
+- The manual's examples show that top-level 200 can accompany row failure. Reconcile counts and the ERP order number; an unknown result must never cause a retry. The response table labels the counts as strings but examples show numbers, so actual types remain to be confirmed in the test environment.
+- Test authentication configuration, a designated one-line test order, company form verification, and cleanup procedure remain pending. Production sending stays blocked.
