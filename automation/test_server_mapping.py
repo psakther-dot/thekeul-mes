@@ -69,3 +69,42 @@ class ServerMappingTests(unittest.TestCase):
             asyncio.run(ns["send_order"](None,None))
         self.assertEqual(ctx.exception.status_code,503)
         self.assertEqual(ctx.exception.detail,"LIVE_SEND_DISABLED")
+
+    def test_field_boundaries(self):
+        for field, limit in (("code",20),("name",100),("spec",100),("note",200)):
+            with self.subTest(field=field):
+                order["lines"][0][field] = "A" * limit
+                self.simulate()
+                order["lines"][0][field] = "A" * (limit+1)
+                with self.assertRaises(HTTPException) as ctx: self.simulate()
+                self.assertEqual(ctx.exception.status_code,400)
+                order["lines"][0][field] = "A"
+
+    def test_required_fields(self):
+        for key in ("customerCode","warehouse"):
+            with self.subTest(key=key):
+                order["header"][key] = " "
+                with self.assertRaises(HTTPException) as ctx: self.simulate()
+                self.assertEqual(ctx.exception.status_code,400)
+                order["header"][key] = "TEST"
+        order["lines"][0]["code"] = ""
+        with self.assertRaises(HTTPException) as ctx: self.simulate()
+        self.assertEqual(ctx.exception.status_code,400)
+
+    def test_numeric_boundaries(self):
+        for field, valid, invalid in (
+            ("qty","1.0000000001","1.00000000001"),
+            ("price","1.000001","1.0000001"),
+            ("weight","1.0000000001","NaN"),
+            ("qty","1","1000000000000000000"),
+            ("price","0","1000000000000"),
+            ("qty","1","0"),
+            ("price","0","-1"),
+        ):
+            with self.subTest(field=field, invalid=invalid):
+                order["lines"][0][field] = valid
+                self.simulate()
+                order["lines"][0][field] = invalid
+                with self.assertRaises(HTTPException) as ctx: self.simulate()
+                self.assertEqual(ctx.exception.status_code,400)
+                order["lines"][0][field] = "1"
