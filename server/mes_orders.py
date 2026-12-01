@@ -169,6 +169,24 @@ def build_payload(order):
 
     return {"SaleOrderList": rows}
 
+def classify_ecount_result(body, count):
+    unknown = ("unknown", None, "Ecount result requires review")
+    if type(count) is not int or count <= 0 or not isinstance(body, dict):
+        return unknown
+    data = body.get("Data")
+    if str(body.get("Status")) != "200" or not isinstance(data, dict):
+        return unknown
+    success, failed, slips = (data.get(k) for k in ("SuccessCnt", "FailCnt", "SlipNos"))
+    if type(success) is not int or type(failed) is not int:
+        return unknown
+    if success == count and failed == 0 and isinstance(slips, list) and len(slips) == 1:
+        if isinstance(slips[0], str) and slips[0].strip():
+            return "success", slips, None
+    if success == 0 and failed == count and (slips is None or slips == []):
+        return "failed", None, "Ecount rejected all items"
+    return unknown
+
+
 @router.post("/send")
 async def send_order(
     req: OrderRequest,
@@ -226,37 +244,9 @@ async def send_order(
             )
 
             result.raise_for_status()
-            body = result.json()
-            data = body.get("Data") or {}
-
-            success = data.get("SuccessCnt")
-            failed = data.get("FailCnt")
-            slips = data.get("SlipNos")
-            count = len(payload["SaleOrderList"])
-
-            if (
-                str(body.get("Status")) == "200"
-                and success == count
-                and failed == 0
-                and isinstance(slips, list)
-                and len(slips) == 1
-                and isinstance(slips[0], str)
-                and slips[0].strip()
-            ):
-                status = "success"
-
-            elif (
-                str(body.get("Status")) == "200"
-                and success == 0
-                and failed == count
-                and slips == []
-            ):
-                status = "failed"
-                error = "Ecount rejected all items"
-
-            else:
-                status = "unknown"
-                error = "Ecount result requires review"
+            status, slips, error = classify_ecount_result(
+                result.json(), len(payload["SaleOrderList"])
+            )
 
         except Exception:
             status = "unknown" if submitted else "failed"
