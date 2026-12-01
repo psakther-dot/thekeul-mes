@@ -1,0 +1,23 @@
+name: MES isolated CI
+on:
+  push:
+    branches: [chatgpt-development]
+  pull_request:
+    branches: [chatgpt-development]
+permissions:
+  contents: read
+jobs:
+  build-and-mock-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --test automation/project-mock.test.mjs automation/project-mock-worker.test.mjs
