@@ -32,4 +32,4 @@ Keep feature development paused until the verification criteria are met. Use a d
 ### Approved production deployment
 
 - [Run 46772004389](https://github.com/psakther-dot/thekeul-mes/actions/runs/46772004389) applied SHA-256 `0a965ac43912aaf0211949b84ad3f8ebecd767276c390f6f0d6419a9591565cb` and passed release health checks. An independent health check returned HTTP 200 and status ok.
-- The release succeeded after the automatic backup step. Direct server verification of the backup checksum and approval record is pending. No production rollback was triggered. No Ecount orders were sent as part of the release.
+- The release succeeded after the automatic backup step. The administrator’s read-only audit verified the deployed file SHA-256, the previous-file backup SHA-256 in `mes-orders-Nt496fVK`, and the consumed approval for the exact deployed digest. No production rollback was triggered. No Ecount orders were sent as part of the release.
