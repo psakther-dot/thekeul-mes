@@ -385,47 +385,47 @@ async def simulate_order(
         await authenticate(client, sb, authorization)
 
         try:
+            res = await client.get(
+                sb["URL"] + "/rest/v1/mes_sales_orders",
+                headers={"apikey": sb["SECRET_KEY"]},
+                params={
+                    "select": "id,order_no,header,lines,revision",
+                    "id": "eq." + str(req.order_id)
+                }
+            )
+            res.raise_for_status()
+            rows = res.json()
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(503, "Order lookup unavailable")
+
+        if len(rows) != 1:
+            raise HTTPException(404, "Order not found")
+
+        order = rows[0]
+
+        if order["revision"] != req.revision:
+            raise HTTPException(409, "Order changed; reload first")
+
+        try:
+            valid = await rpc(
+                client, sb, "validate_mes_order_project",
+                {
+                    "p_order_id": str(req.order_id),
+                    "p_revision": req.revision
+                }
+            )
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(503, "Project validation unavailable")
+
+        if valid is not True:
+            raise HTTPException(409, "Invalid project or order revision")
+
+        h = order["header"]
+        employee_name = txt(h.get("ourContact")).strip()
+        employee_code = txt(h.get("ourContactCode")).strip()
+
+        if employee_name or employee_code:
             try:
-                res = await client.get(
-                    sb["URL"] + "/rest/v1/mes_sales_orders",
-                    headers={"apikey": sb["SECRET_KEY"]},
-                    params={
-                        "select": "id,order_no,header,lines,revision",
-                        "id": "eq." + str(req.order_id)
-                    }
-                )
-                res.raise_for_status()
-                rows = res.json()
-            except (httpx.HTTPError, ValueError):
-                raise HTTPException(503, "Order lookup unavailable")
-    
-            if len(rows) != 1:
-                raise HTTPException(404, "Order not found")
-    
-            order = rows[0]
-    
-            if order["revision"] != req.revision:
-                raise HTTPException(409, "Order changed; reload first")
-    
-            try:
-                valid = await rpc(
-                    client, sb, "validate_mes_order_project",
-                    {
-                        "p_order_id": str(req.order_id),
-                        "p_revision": req.revision
-                    }
-                )
-            except httpx.HTTPError:
-                raise HTTPException(503, "Project validation unavailable")
-    
-            if valid is not True:
-                raise HTTPException(409, "Invalid project or order revision")
-    
-            h = order["header"]
-            employee_name = txt(h.get("ourContact")).strip()
-            employee_code = txt(h.get("ourContactCode")).strip()
-    
-            if employee_name or employee_code:
                 res = await client.get(
                     sb["URL"] + "/rest/v1/ecount_order_master",
                     headers={"apikey": sb["SECRET_KEY"]},
