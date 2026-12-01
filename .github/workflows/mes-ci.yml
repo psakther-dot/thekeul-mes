@@ -58,3 +58,20 @@ jobs:
           path: server-candidate/
           if-no-files-found: error
           retention-days: 7
+  verify-published-candidate:
+    needs: build-and-mock-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mes-server-candidate-${{ github.sha }}
+          path: server-candidate/
+      - name: Verify the candidate downloaded from GitHub
+        working-directory: server-candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat COMMIT_SHA)" = "$GITHUB_SHA"
+          sha256sum mes_orders.py COMMIT_SHA | diff - SHA256SUMS
+          python3 -m py_compile mes_orders.py
