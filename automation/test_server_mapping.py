@@ -1,6 +1,7 @@
 import ast
 import asyncio
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 from decimal import Decimal
@@ -65,6 +66,22 @@ class ServerMappingTests(unittest.TestCase):
         employees.clear()
         with self.assertRaises(HTTPException) as ctx: self.simulate()
         self.assertEqual(ctx.exception.status_code,409)
+    def test_unavailable_lookups(self):
+        get = Client.get
+        for endpoint, detail in (
+            ("/mes_sales_orders", "Order lookup unavailable"),
+            ("/ecount_order_master", "Employee lookup unavailable"),
+        ):
+            async def unavailable(client, url, **kwargs):
+                if url.endswith(endpoint):
+                    raise MockHTTPError("mock service unavailable")
+                return await get(client, url, **kwargs)
+
+            with self.subTest(endpoint=endpoint), patch.object(Client, "get", unavailable):
+                with self.assertRaises(HTTPException) as ctx:
+                    self.simulate()
+                self.assertEqual((ctx.exception.status_code, ctx.exception.detail), (503, detail))
+
     def test_send_disabled(self):
         with self.assertRaises(HTTPException) as ctx:
             asyncio.run(ns["send_order"](None,None))
