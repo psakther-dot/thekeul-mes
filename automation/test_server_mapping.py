@@ -31,7 +31,8 @@ def config(*args): return {"URL":"mock", "SECRET_KEY":"mock"}
 
 source = Path("server/mes_orders.py").read_text(encoding="utf-8")
 tree = ast.parse(source)
-ns = dict(globals(), httpx=SimpleNamespace(AsyncClient=Client, HTTPError=Exception))
+class MockHTTPError(Exception): pass
+ns = dict(globals(), httpx=SimpleNamespace(AsyncClient=Client, HTTPError=MockHTTPError))
 for node in tree.body:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ("txt","date8","integer_amount","build_payload","simulate_order","send_order","classify_ecount_result"):
         node.decorator_list = []
