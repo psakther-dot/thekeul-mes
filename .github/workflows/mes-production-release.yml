@@ -12,13 +12,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    if: github.ref == 'refs/heads/chatgpt-development' && inputs.confirmation == 'DEPLOY APPROVED MES'
+    if: github.ref == 'refs/heads/chatgpt-development' && (inputs.confirmation == 'DEPLOY APPROVED MES' || inputs.confirmation == 'VERIFY MES CONNECTION')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Run the server-approved MES release
+      - name: Verify the connection or run the server-approved release
         shell: bash
         env:
+          MES_OPERATION: ${{ inputs.confirmation == 'VERIFY MES CONNECTION' && 'health' || 'deploy-release' }}
           MES_HOST: ${{ secrets.MES_SSH_HOST }}
           MES_USER: ${{ secrets.MES_SSH_USER }}
           MES_KEY: ${{ secrets.MES_SSH_KEY }}
@@ -33,4 +34,4 @@ jobs:
           ssh -i "$d/key" -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
             -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=15 \
-            -o ClearAllForwardings=yes "$MES_USER@$MES_HOST" deploy-release
+            -o ClearAllForwardings=yes "$MES_USER@$MES_HOST" "$MES_OPERATION"
