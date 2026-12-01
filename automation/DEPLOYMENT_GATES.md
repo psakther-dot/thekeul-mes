@@ -28,3 +28,8 @@ For a read-only connection test, select the same branch and enter `VERIFY MES CO
 | Ecount order integration | The MES send route returns `LIVE_SEND_DISABLED`. The current relay allowlist must be inspected before approving a production change. Sandbox API transmission, official form-field comparison, cleanup procedure, independent-session duplicate prevention, one explicitly approved live transmission, reconciliation, and restoring the transmission lock after that test remain open. |
 
 Keep feature development paused until the verification criteria are met. Use a designated one-line order and pin its ID and revision for the live verification. Authorize one API call only. Never retry an ambiguous result. Confirm the vendor record and slip number before reporting success. Obtain separate approval before changing or deleting the verification order.
+
+### Approved production deployment
+
+- [Run 46772004389](https://github.com/psakther-dot/thekeul-mes/actions/runs/46772004389) applied SHA-256 `0a965ac43912aaf0211949b84ad3f8ebecd767276c390f6f0d6419a9591565cb` and passed release health checks. An independent health check returned HTTP 200 and status ok.
+- The release succeeded after the automatic backup step. Direct server verification of the backup checksum and approval record is pending. No production rollback was triggered. No Ecount orders were sent as part of the release.
