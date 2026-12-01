@@ -21,3 +21,4 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node --test automation/project-mock.test.mjs automation/project-mock-worker.test.mjs
+# AUTO-03 initial CI test
