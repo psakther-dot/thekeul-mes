@@ -81,3 +81,29 @@ jobs:
         run: python -m pip install fastapi==0.115.12 httpx==0.28.1 uvicorn==0.34.2
       - name: Rehearse server restarts and verify the Ecount block
         run: python automation/test_deployment_restart.py -v
+      - name: Stage verified server candidate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt-development'
+        shell: bash
+        env:
+          MES_HOST: ${{ secrets.MES_SSH_HOST }}
+          MES_USER: ${{ secrets.MES_SSH_USER }}
+          MES_KEY: ${{ secrets.MES_SSH_KEY }}
+          MES_KNOWN_HOSTS: ${{ secrets.MES_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$MES_KEY" > "$d/key"
+          printf '%s\n' "$MES_KNOWN_HOSTS" > "$d/known_hosts"
+          candidate=server-candidate/mes_orders.py
+          digest=$(sha256sum < "$candidate" | cut -d ' ' -f 1)
+          receipt=$(
+            { printf '%s\n' "$digest"; cat "$candidate"; } |
+              ssh -T -i "$d/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+                -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
+                -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=15 \
+                -o ClearAllForwardings=yes "$MES_USER@$MES_HOST" stage-candidate
+          )
+          test "$receipt" = "STAGED: $digest"
+          printf '%s\n' "$receipt"
