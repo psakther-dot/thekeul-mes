@@ -43,6 +43,9 @@ jobs:
           grep -Eq '^Error logs: [0-9]+$' <<< "$logs"
           printf '%s\n' "$logs"
           echo "PASS: log summary"
+          restored=$(ssh "${opts[@]}" "$target" restore-test)
+          grep -Fxq 'PASS: restore script verified' <<< "$restored"
+          echo "PASS: isolated backup restore"
           preflight_rc=0
           preflight=$(ssh "${opts[@]}" "$target" deploy-check) || preflight_rc=$?
           if [[ "$preflight" == 'NOT_APPROVED: deployment blocked' ]]; then
