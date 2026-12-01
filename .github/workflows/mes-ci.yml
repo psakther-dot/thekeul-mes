@@ -47,6 +47,10 @@ jobs:
           (cd server-candidate && sha256sum mes_orders.py COMMIT_SHA > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Rehearse candidate installation and rollback in isolation
         run: python automation/test_deployment_rehearsal.py -v
+      - name: Install server rehearsal dependencies
+        run: python -m pip install fastapi==0.115.12 httpx==0.28.1 uvicorn==0.34.2
+      - name: Rehearse server restarts and verify the Ecount block
+        run: python automation/test_deployment_restart.py -v
       - name: Preserve checked server candidate
         uses: actions/upload-artifact@v4
         with:
