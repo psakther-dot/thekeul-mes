@@ -48,10 +48,7 @@ jobs:
             echo "PASS: unapproved deployment blocked"
           else
             grep -Fxq 'PASS: deployment integrity and syntax' <<< "$preflight"
-            grep -Eq '^(NO_CHANGES: deployment not required|CHANGES_DETECTED: review required)
-          printf '%s\n' "$preflight"
-          echo "PASS: deployment preflight"
- <<< "$preflight"
+            grep -Eq '^(NO_CHANGES: deployment not required|CHANGES_DETECTED: review required)$' <<< "$preflight"
           fi
           printf '%s\n' "$preflight"
           echo "PASS: deployment preflight"
