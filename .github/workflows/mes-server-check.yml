@@ -38,3 +38,8 @@ jobs:
           test "$rc" -eq 126
           test "$denied" = COMMAND_NOT_ALLOWED
           echo "PASS: arbitrary command blocked"
+          logs=$(ssh "${opts[@]}" "$target" logs)
+          grep -Eq '^Total logs: [0-9]+$' <<< "$logs"
+          grep -Eq '^Error logs: [0-9]+$' <<< "$logs"
+          printf '%s\n' "$logs"
+          echo "PASS: log summary"
