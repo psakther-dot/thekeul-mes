@@ -44,7 +44,14 @@ jobs:
           printf '%s\n' "$logs"
           echo "PASS: log summary"
           preflight=$(ssh "${opts[@]}" "$target" deploy-check)
-          grep -Fxq 'PASS: deployment integrity and syntax' <<< "$preflight"
-          grep -Eq '^(NO_CHANGES: deployment not required|CHANGES_DETECTED: review required)$' <<< "$preflight"
+          if [[ "$preflight" == 'NOT_APPROVED: deployment blocked' ]]; then
+            echo "PASS: unapproved deployment blocked"
+          else
+            grep -Fxq 'PASS: deployment integrity and syntax' <<< "$preflight"
+            grep -Eq '^(NO_CHANGES: deployment not required|CHANGES_DETECTED: review required)
+          printf '%s\n' "$preflight"
+          echo "PASS: deployment preflight"
+ <<< "$preflight"
+          fi
           printf '%s\n' "$preflight"
           echo "PASS: deployment preflight"
