@@ -33,7 +33,7 @@ source = Path("server/mes_orders.py").read_text(encoding="utf-8")
 tree = ast.parse(source)
 ns = dict(globals(), httpx=SimpleNamespace(AsyncClient=Client, HTTPError=Exception))
 for node in tree.body:
-    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ("txt","date8","integer_amount","build_payload","simulate_order","send_order"):
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ("txt","date8","integer_amount","build_payload","simulate_order","send_order","classify_ecount_result"):
         node.decorator_list = []
         node.returns = None
         for arg in node.args.args: arg.annotation = None
@@ -108,3 +108,23 @@ class ServerMappingTests(unittest.TestCase):
                 with self.assertRaises(HTTPException) as ctx: self.simulate()
                 self.assertEqual(ctx.exception.status_code,400)
                 order["lines"][0][field] = "1"
+
+    def test_response_classification(self):
+        classify = ns["classify_ecount_result"]
+        for success, failed, slips, expected in (
+            (2,0,["20261130-1"],"success"),
+            (0,2,None,"failed"),
+            (0,2,[],"failed"),
+            (1,1,["20261130-1"],"unknown"),
+            (2,0,[],"unknown"),
+            (2,0,["A","B"],"unknown"),
+            (2,0,[" "],"unknown"),
+            (True,0,["A"],"unknown"),
+            ("2",0,["A"],"unknown"),
+            (0,2,["A"],"unknown"),
+        ):
+            with self.subTest(success=success,failed=failed,slips=slips):
+                body = {"Status":"200","Data":{"SuccessCnt":success,"FailCnt":failed,"SlipNos":slips}}
+                self.assertEqual(classify(body,2)[0],expected)
+        for body in (None, [], {}, {"Status":500}, {"Status":200,"Data":[]}):
+            self.assertEqual(classify(body,2)[0],"unknown")
