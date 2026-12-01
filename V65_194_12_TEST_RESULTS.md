@@ -9,3 +9,6 @@
 - Live send remains disabled; no server deployment.
 - Pending: independent-session concurrency test, CI test execution evidence, external response/form mapping confirmation, restricted server check failure investigation, deployment and rollback verification.
 - Do not treat sequential tests as concurrent tests or enable live transmission.
+
+- Additional rollback tests: stale revision and unauthorized requester rejected (2/2). Total DB assertions: 27.
+- Unique indexes verified on order_id and order_no. Independent concurrent-session execution remains unverified; indexes alone do not prove concurrency behavior.
