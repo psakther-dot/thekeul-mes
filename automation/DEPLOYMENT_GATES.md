@@ -16,3 +16,15 @@ For a read-only connection test, select the same branch and enter `VERIFY MES CO
 - [Restricted server check](https://github.com/psakther-dot/thekeul-mes/actions/runs/46616868618) verified existing backup restoration in a temporary directory.
 - The first production deployment of `28fcc82` succeeded through the restricted server command invoked from the administrator SSH session. Production health subsequently returned HTTP 200.
 - The first changed-file deployment initiated from the GitHub button remains to be verified on a separately approved release. Actual production rollback has not been triggered. The workflow targets only `mes_orders.py`, with the Ecount live-send guard required. Frontend deployments and database migrations use separate procedures.
+
+## Final verification checkpoint — 2026-12-02 KST
+
+| Gate | Evidence and status |
+|---|---|
+| Repository, build, tests and candidate staging | Passed in [run 46770408218](https://github.com/psakther-dot/thekeul-mes/actions/runs/46770408218). Candidate SHA-256: `0a965ac43912aaf0211949b84ad3f8ebecd767276c390f6f0d6419a9591565cb`. |
+| Supabase access and send records | Read-only query succeeded. Transmission and recovery tables each had zero records. Transmission RLS was enabled. No database changes. This does not establish activity outside MES. |
+| Backup, deployment and rollback | Release scripts passed the combined isolated test, with service commands simulated. A separate isolated test restarted a real temporary process and verified recovery. The earlier production release succeeded from SSH. |
+| New production release and audit | Awaiting separate approval. Verify the GitHub run result, exact installed digest, previous-file backup and checksum, and production health after dispatch. The deployment logs and backup metadata are separate evidence. A production rollback has not been triggered. |
+| Ecount order integration | The MES send route returns `LIVE_SEND_DISABLED`. The current relay allowlist must be inspected before approving a production change. Sandbox API transmission, official form-field comparison, cleanup procedure, independent-session duplicate prevention, one explicitly approved live transmission, reconciliation, and restoring the transmission lock after that test remain open. |
+
+Keep feature development paused until the verification criteria are met. Use a designated one-line order and pin its ID and revision for the live verification. Authorize one API call only. Never retry an ambiguous result. Confirm the vendor record and slip number before reporting success. Obtain separate approval before changing or deleting the verification order.
