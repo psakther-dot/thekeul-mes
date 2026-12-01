@@ -433,6 +433,23 @@ async def simulate_order(
 
         try:
             payload = build_payload(simulation_order)
+            # Only reached after the existing master-data validation above.
+            for name_key, code_key, field, limit in (
+                ("project", "projectCode", "PJT_CD", 14),
+                ("ourContact", "ourContactCode", "EMP_CD", 30),
+            ):
+                name = h.get(name_key)
+                code = h.get(code_key)
+                name = "" if name is None else name
+                code = "" if code is None else code
+                if not isinstance(name, str) or not isinstance(code, str):
+                    raise ValueError("Invalid mapping type")
+                if bool(name.strip()) != bool(code.strip()):
+                    raise ValueError("Incomplete mapping")
+                if code != code.strip() or len(code) > limit:
+                    raise ValueError("Invalid mapping code")
+                for item in payload["SaleOrderList"]:
+                    item["BulkDatas"][field] = code
         except (ValueError, ArithmeticError, KeyError, TypeError):
             raise HTTPException(400, "Order validation failed")
 
