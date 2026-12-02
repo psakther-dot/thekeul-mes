@@ -2,7 +2,9 @@ name: MES database concurrency check
 on:
   push:
     branches: [chatgpt-development]
-    paths: ['.github/workflows/mes-db-concurrency.yml']
+    paths:
+      - '.github/workflows/mes-db-concurrency.yml'
+      - 'automation/sql/ecount_production_verification_draft.sql'
   workflow_dispatch:
 permissions:
   contents: read
