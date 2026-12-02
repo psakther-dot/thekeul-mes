@@ -233,9 +233,10 @@ jobs:
           printf '%s\n' "$receipt"
           printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
           printf '### Staged frontend\n\n- Commit: `%s`\n- CI run: `%s`\n- Candidate SHA256: `%s`\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$digest" >> "$GITHUB_STEP_SUMMARY"
-  publish-frontend:
-    needs: [classify, stage-frontend, verify-published-candidate]
-    if: always() && needs.stage-frontend.result == 'success' && (needs.verify-published-candidate.result == 'success' || (needs.classify.outputs.backend == 'false' && needs.verify-published-candidate.result == 'skipped')) && vars.MES_FRONTEND_AUTOPUBLISH == 'enabled'
-    uses: ./.github/workflows/mes-frontend-release.yml
-    with:
-      candidate_sha256: ${{ needs.stage-frontend.outputs.digest }}
+          jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg digest "$digest" '{commit:$commit,run:$run,digest:$digest}' > frontend-receipt.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mes-frontend-receipt
+          path: frontend-receipt.json
+          if-no-files-found: error
+          retention-days: 7
