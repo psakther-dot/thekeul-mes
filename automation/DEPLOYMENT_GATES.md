@@ -42,3 +42,10 @@ Keep feature development paused until the verification criteria are met. Use a d
 - Current code maps delivery address to `U_MEMO1` but the supplied contract documents a six-character limit. Confirm the correct company-configured address field before sending a full address. Custom fields and the fallback warehouse code must also be checked. The supplied API document cannot verify the company's configured order form.
 - The manual's examples show that top-level 200 can accompany row failure. Reconcile counts and the ERP order number; an unknown result must never cause a retry. The response table labels the counts as strings but examples show numbers, so actual types remain to be confirmed in the test environment.
 - Test authentication configuration, a designated one-line test order, company form verification, and cleanup procedure remain pending. Production sending stays blocked.
+
+### Company order form evidence
+
+- User-designated sandbox item: `ctb3*1*3h1.8`; user-supplied unit: M. Verify the exact product code and unit in the ERP item master before posting. The screenshot shows the order unit column, not the item master value.
+- The configured header shows site address as text field 1, sales-side order contact as text field 2, confidentiality as text field 3, and freight responsibility as text field 4. The user's screen confirms those labels. The supplied API reference still lists `U_MEMO1` at six characters, so omit the address from the initial minimal sandbox payload only if it is optional. A full-address round trip remains unverified.
+- The configured line form displays product, description, dimensions, thickness, weight fields, order unit, quantity, unit price, supply amount, VAT, line delivery date and remarks. Keep the test to one line and reconcile the unit and registered values in the ERP test result where available.
+- The screenshot does not establish which configured fields are required, the active warehouse/customer codes, or whether a separate test API credential is ready. No test or production request was sent.
