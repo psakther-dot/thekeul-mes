@@ -406,7 +406,7 @@ jobs:
           set role mes_ecount_verification_operator;
           do $$
           begin
-              if mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002') then
+              if mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002', '{}', '[{}]') then
                   raise exception 'Incorrect revision accepted';
               end if;
               if has_table_privilege(current_user,'public.mes_sales_orders','UPDATE')
@@ -423,13 +423,17 @@ jobs:
           set role mes_ecount_verification_operator;
           do $$
           begin
-              if not mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002') then
+              if mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002', '{"changed":true}', '[{}]')
+                  or mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002', '{}', '[{"changed":true}]') then
+                  raise exception 'Altered snapshot was accepted at the same revision';
+              end if;
+              if not mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002', '{}', '[{}]') then
                   raise exception 'Exact revision reservation failed';
               end if;
               if not mes_ecount_verification_private.finish('success','CI-PINNED-SLIP') then
                   raise exception 'Pinned result was not saved';
               end if;
-              if mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002') then
+              if mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002', '{}', '[{}]') then
                   raise exception 'Repeat reservation accepted';
               end if;
           end;
