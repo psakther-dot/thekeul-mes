@@ -29,13 +29,16 @@ export default function FieldWorkOrder(props:Props){
   return 'cut';
  });
  const [orderId,setOrderId]=useState('');
- const [hideDone,setHideDone]=useState(false);
+ const [detailFilter,setDetailFilter]=useState('all');
+ const [registration,setRegistration]=useState<Line|null>(null);
+ const registrationDialog=useRef<HTMLDialogElement>(null);
  const [listState,setListState]=useState<keyof typeof states>('all');
  const [from,setFrom]=useState('');
  const [to,setTo]=useState('');
  const listRef=useRef<HTMLDivElement>(null);
  const listPosition=useRef(0);
  const previousOrder=useRef('');
+ const listStage=useRef('');
  const listButton=useRef<HTMLButtonElement>(null);
  const [picked,setPicked]=useState<Set<string>>(new Set());
  const [last,setLast]=useState<Action|null>(null);
@@ -79,11 +82,15 @@ export default function FieldWorkOrder(props:Props){
   a.order.order_no.localeCompare(b.order.order_no));
  const counts={all:rows.length,waiting:0,working:0,complete:0};
  for(const row of rows)counts[row.state]++;
- const shown=items.filter(line=>!hideDone||!isDone(line)).sort((a,b)=>Number(isDone(a))-Number(isDone(b))||a.line_no-b.line_no);
+ const shown=items.filter(line=>detailFilter==='all'||(detailFilter==='done'?isDone(line):!isDone(line))).sort((a,b)=>Number(isDone(a))-Number(isDone(b))||a.line_no-b.line_no);
  const selectionKey=(line:Line)=>stage+':'+line.id;
  const targets=items.filter(line=>picked.has(selectionKey(line))&&validPlan(line)&&left(line)>0);
  const lastHere=last&&last.orderId===order?.id&&last.stage===stage?last:null;
  const first=action?.entries[0]?.line;
+ const detailAction=(kind:Action['kind'],line:Line,quantity:number):Action=>({kind,orderId,stage,entries:[{line,quantity}]});
+ useEffect(()=>{if(registration&&!registrationDialog.current?.open)registrationDialog.current?.showModal();},[registration]);
+ function closeRegistration(){registrationDialog.current?.close();setRegistration(null);}
+
  useEffect(()=>{
   if(!orderId&&listRef.current){
    listButton.current?.focus({preventScroll:true});
@@ -93,8 +100,8 @@ export default function FieldWorkOrder(props:Props){
 
  function openOrder(id:string){
   listPosition.current=listRef.current?.scrollTop??0;
-  previousOrder.current=id;
-  setHideDone(false);setOrderId(id);
+  previousOrder.current=id;listStage.current=stage;
+  setDetailFilter('all');setOrderId(id);
  }
 
  useEffect(()=>{
@@ -186,63 +193,73 @@ export default function FieldWorkOrder(props:Props){
     {!counts[listState]&&<p className="fw-empty">해당하는 작업지시서가 없습니다.</p>}
    </div>
   </>}
-  {order&&<>
-   <div className="fw-tools"><button type="button" className="secondary" disabled={busy} onClick={()=>setOrderId('')}>← 목록으로</button><button type="button" className="secondary" disabled={busy} onClick={()=>void refresh()}>새로고침</button></div>
-   <div className="fw-title"><span><b>TK</b> 더클이엔지</span><strong>작업지시서</strong><strong>{order.order_no}</strong></div>
-   <dl className="fw-meta">
-    <div><dt>거래처</dt><dd>{order.customer}</dd></div><div><dt>납기일자</dt><dd>{order.due_date||'미정'}</dd></div>
-    <div className="fw-wide"><dt>프로젝트</dt><dd>{order.project||'—'}</dd></div><div className="fw-wide"><dt>비고</dt><dd>{order.order_remark||'—'}</dd></div>
-   </dl>
-   <details className="fw-details"><summary>상세정보</summary><dl>
-    <div><dt>거래처 담당자</dt><dd>{order.customer_contact||'—'}</dd></div><div><dt>당사 담당자</dt><dd>{order.our_contact||'—'}</dd></div>
-    <div><dt>현장주소</dt><dd>{order.site_address||'—'}</dd></div><div><dt>운임부담</dt><dd>{order.freight_terms||'—'}</dd></div>
-   </dl></details>
-   {order.special_note?.trim()&&<details className="fw-note" open key={order.id}><summary>현장 공통 작업지시</summary>
-    <div>{order.special_note.split('\n').map((line,i)=><span key={i} className={/^\s*\*{2,}/.test(line)?'fw-warning':''}>{line}{'\n'}</span>)}</div>
-   </details>}
-   <div className="fw-tools"><strong>{names[stage]} · 대상 {items.length} · 완료 {summary.completed} · 잔여 {summary.pending} · {summary.percent}%</strong>
-    {!canWrite&&<span>조회 전용 · 등록 가능 공정 {assignedStage?names[assignedStage]:'미지정'}</span>}
-    <label className="fw-hide"><input type="checkbox" checked={hideDone} onChange={e=>setHideDone(e.target.checked)}/> 완료품목 숨기기</label>
+  {order&&<div className="fw-sheet">
+   <div className="fw-sheet-head"><span><b>TK</b> 더클이엔지</span><strong>작업지시서</strong><small>{order.order_no}</small></div>
+   <table className="fw-sheet-info" aria-label="작업지시서 기본정보">
+    <colgroup><col style={{width:'11%'}}/><col style={{width:'50%'}}/><col style={{width:'11%'}}/><col/></colgroup>
+    <tbody>
+     <tr><th scope="row">거래처명</th><td><strong>{order.customer}</strong></td><th>납기일자</th><td><strong>{order.due_date||'미정'}</strong></td></tr>
+     <tr><th scope="row">프로젝트</th><td colSpan={3}>{order.project||'—'}</td></tr>
+     <tr><th scope="row">비고</th><td colSpan={3}>{order.order_remark||'—'}</td></tr>
+     {order.special_note?.trim()&&<tr><th scope="row">특이사항</th><td colSpan={3} className="fw-note">{order.special_note.split('\n').map((line,i)=><span key={i} className={/^\s*\*{2,}/.test(line)?'fw-warning':''}>{line}{'\n'}</span>)}</td></tr>}
+    </tbody>
+   </table>
+   <div className="fw-sheet-links"><button type="button" className="secondary" disabled={busy} onClick={()=>{setStage(listStage.current||stage);setOrderId('');}}>← 목록으로</button>
+    <details><summary>상세정보 펼치기</summary><dl>
+     <div><dt>거래처 담당자</dt><dd>{order.customer_contact||'—'}</dd></div><div><dt>당사 담당자</dt><dd>{order.our_contact||'—'}</dd></div>
+     <div><dt>현장주소</dt><dd>{order.site_address||'—'}</dd></div><div><dt>운임부담</dt><dd>{order.freight_terms||'—'}</dd></div>
+    </dl></details>
    </div>
-   <div className="fw-scroll" ref={scroll}>
-    <table aria-label="공정별 작업 품목" className="fw-detail-table">
-     <thead><tr>{['선택','No.','품명','규격','두께','표면처리','생산단위','계획수량','완료수량','잔여수량','상태','작업등록'].map((label,i)=><th key={label} className={'fw-detail-col-'+i} scope="col">{label}</th>)}</tr></thead>
+   <div className="fw-sheet-stages" role="group" aria-label="상세 공정 선택">
+    {Object.entries(names).map(([code,label])=><button key={code} type="button" className="secondary" aria-pressed={stage===code} disabled={busy} onClick={()=>setStage(code)}>{label}</button>)}
+   </div>
+   <div className="fw-sheet-summary"><strong>{names[stage]} 작업현황</strong><span>대상 {items.length} / <b>완료 {summary.completed}</b> / 잔여 {summary.pending}</span></div>
+   {!canWrite&&<p className="fw-sheet-readonly">조회 전용 · 등록 가능 공정 {assignedStage?names[assignedStage]:'미지정'}</p>}
+   <div className="fw-sheet-filter">
+    <div role="group" aria-label="품목 상태">{[['all','전체'],['pending','미완료'],['done','완료']].map(([value,label])=><button key={value} type="button" className="secondary" aria-pressed={detailFilter===value} onClick={()=>setDetailFilter(value)}>{label}</button>)}</div>
+    <button type="button" disabled={!targets.length||busy||!canWrite} onClick={()=>open({kind:'batch',orderId:order.id,stage,entries:targets.map(line=>({line,quantity:left(line)}))})}>선택 완료 ({targets.length})</button>
+   </div>
+   <div className="fw-scroll fw-sheet-scroll" ref={scroll}>
+    <table aria-label="공정별 작업 품목" className="fw-sheet-items">
+     <colgroup>{[6,5,18,6,24,6,7,8,5,7,8].map((width,i)=><col key={i} style={{width:width+'%'}}/>)}</colgroup>
+     <thead><tr>{['선택','No.','품목명','두께','규격','단위','수량','적요','완료','잔여','실적'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
      <tbody>{shown.map(line=>{
       const ready=validPlan(line), remainingQty=left(line), doneQty=round(done(line.id,stage)), finished=isDone(line);
       const checked=picked.has(selectionKey(line))&&!finished;
-      const entry={line,quantity:remainingQty};
-      const makeAction=(kind:Action['kind'],quantity:number):Action=>({kind,orderId:order.id,stage,entries:[{line,quantity}]});
+      const converts=ready&&(line.order_unit!==line.production_unit||Number(line.factor)!==1);
       const hasHistory=corrections.some(row=>row.line_id===line.id&&row.stage===stage);
       return <tr key={line.id} className={checked?'fw-selected':finished?'fw-finished':''}>
-       <td className="fw-pick"><button type="button" aria-label={line.line_no+'번 품목 선택'} aria-pressed={checked} disabled={busy||!canWrite||!ready||finished} onClick={()=>toggle(line)}><span>{checked?'✓':line.line_no}</span></button></td>
-       <td className="fw-detail-col-1">{line.line_no}</td>
-       <td><strong>{line.item_name}</strong><small className="fw-compact">{line.spec} · {line.thickness} · {line.treatment}</small><small className="fw-compact">{line.item_note}</small></td>
-       <td className="fw-detail-col-3">{line.spec}{line.item_note&&<small>{line.item_note}</small>}</td>
-       <td className="fw-detail-col-4">{line.thickness||'—'}</td><td className="fw-detail-col-5">{line.treatment||'—'}</td>
-       <td className="fw-detail-col-6">{line.production_unit||'—'}</td>
-       <td>{ready?format(Number(line.order_qty)/Number(line.factor)):'—'}<small className="fw-compact">{line.production_unit}</small><small>수주 {format(Number(line.order_qty))} {line.order_unit}</small></td>
-       <td>{format(doneQty)}</td><td>{ready?format(remainingQty):'—'}</td>
-       <td className="fw-detail-col-10">{!ready?'환산 확인':finished?'완료':doneQty>0?'부분 완료':'대기'}</td>
-       <td><div className="fw-actions">
-        {!ready&&<small>단위·환산 확인</small>}
-        {finished&&<small className="fw-compact">✓ 완료</small>}
-        {canWrite&&ready&&!finished&&<>
-         <button type="button" disabled={busy||!remainingQty} aria-label={line.line_no+'번 전체 완료'} onClick={()=>void submit(makeAction('entry',entry.quantity),entry.quantity)}>전체</button>
-         <button type="button" className="secondary" disabled={busy} aria-label={line.line_no+'번 부분 완료'} onClick={()=>open(makeAction('entry',remainingQty))}>부분</button>
-        </>}
-        {canWrite&&doneQty>0&&<button type="button" className="secondary" disabled={busy} aria-label={line.line_no+'번 실적 수정·취소'} onClick={()=>open(makeAction('correction',doneQty))}>수정·취소</button>}
-        {hasHistory&&<details><summary>이력</summary>{corrections.filter(row=>row.line_id===line.id&&row.stage===stage).map(row=><small key={row.id}>{new Date(row.created_at).toLocaleString('ko-KR')} · {format(Number(row.qty))} {line.production_unit} · {row.reason}</small>)}</details>}
-       </div></td>
+       <td><label className="fw-sheet-check"><input type="checkbox" aria-label={line.line_no+'번 품목 선택'} checked={checked} disabled={busy||!canWrite||!ready||finished} onChange={()=>toggle(line)}/></label></td>
+       <td>{line.line_no}</td>
+       <td><span>{line.item_name}</span>{line.treatment&&<small>({line.treatment})</small>}</td>
+       <td>{line.thickness||'—'}</td><td>{line.spec}</td><td>{line.order_unit}</td>
+       <td>{format(Number(line.order_qty))}</td><td>{line.item_note||'—'}</td>
+       <td>{format(doneQty)}{converts&&<small>{line.production_unit}</small>}</td>
+       <td>{ready?format(remainingQty):'—'}{converts&&<small>{line.production_unit}</small>}</td>
+       <td>{(canWrite&&(ready&&!finished||doneQty>0)||hasHistory)?<button type="button" aria-label={line.line_no+'번 실적 등록'} disabled={busy} onClick={()=>setRegistration(line)}>등록</button>:<small>{!ready?'환산 확인':finished?'완료':'—'}</small>}</td>
       </tr>;
-     })}{!shown.length&&<tr><td colSpan={12}>표시할 품목이 없습니다.</td></tr>}</tbody>
+     })}{!shown.length&&<tr><td colSpan={11}>표시할 품목이 없습니다.</td></tr>}</tbody>
     </table>
    </div>
-   <div className="fw-footer">
-    <button type="button" className="secondary" disabled={!lastHere||busy||!canWrite} onClick={()=>{if(lastHere)open(lastHere);}}>마지막 등록 취소</button>
-    <strong>선택 {targets.length}개</strong>
-    <button type="button" disabled={!targets.length||busy||!canWrite} onClick={()=>open({kind:'batch',orderId:order.id,stage,entries:targets.map(line=>({line,quantity:left(line)}))})}>선택 품목 완료</button>
-   </div>
-  </>}
+   <footer className="fw-sheet-footer">
+    <button type="button" className="secondary" disabled={!lastHere||busy||!canWrite} onClick={()=>{if(lastHere)open(lastHere);}}>↶ 마지막 등록 취소</button>
+    <small>단위·수량은 수주 기준 · 완료·잔여는 생산 기준</small>
+   </footer>
+  </div>}
+  <dialog ref={registrationDialog} className="fw-dialog" aria-labelledby="fw-register-title" onCancel={e=>{e.preventDefault();closeRegistration();}}>
+   {registration&&<>
+    <h3 id="fw-register-title">{registration.line_no}번 · {registration.item_name}</h3>
+    <p>{registration.spec} · {names[stage]}</p>
+    <p>수주 {format(Number(registration.order_qty))} {registration.order_unit}{validPlan(registration)&&<> · 계획 {format(Number(registration.order_qty)/Number(registration.factor))} {registration.production_unit} · 환산계수 {registration.factor}</>}</p>
+    {canWrite&&validPlan(registration)&&left(registration)>0&&<div className="fw-tools">
+     <button type="button" onClick={()=>{const qty=left(registration);closeRegistration();void submit(detailAction('entry',registration,qty),qty);}}>전체 완료</button>
+     <button type="button" className="secondary" onClick={()=>{closeRegistration();open(detailAction('entry',registration,left(registration)));}}>부분 완료</button>
+    </div>}
+    {canWrite&&done(registration.id,stage)>0&&<button type="button" className="secondary" onClick={()=>{closeRegistration();open(detailAction('correction',registration,round(done(registration.id,stage))));}}>수정·취소</button>}
+    {corrections.some(row=>row.line_id===registration.id&&row.stage===stage)&&<details><summary>실적 취소 이력</summary>{corrections.filter(row=>row.line_id===registration.id&&row.stage===stage).map(row=><p key={row.id}>{new Date(row.created_at).toLocaleString('ko-KR')} · {format(Number(row.qty))} {registration.production_unit} · {row.reason}</p>)}</details>}
+    <button type="button" className="secondary" onClick={closeRegistration}>닫기</button>
+   </>}
+  </dialog>
   <p role="status">{status}</p>
   <dialog ref={dialog} className="fw-dialog" aria-labelledby="fw-dialog-title" onCancel={e=>{e.preventDefault();close();}}>
    <form onSubmit={event=>{event.preventDefault();void submit(action,Number(quantity));}} noValidate>
