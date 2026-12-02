@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 export type Deletion = {order_id:string; slip_no:string; confirmed_at:string|null};
