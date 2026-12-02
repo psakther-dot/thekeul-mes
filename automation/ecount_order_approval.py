@@ -13,12 +13,15 @@ from pathlib import Path
 from uuid import UUID
 
 
-def payload_digest(payload):
-    canonical = json.dumps(
+def encode_payload(payload):
+    return json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
         allow_nan=False,
-    )
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    ).encode("utf-8")
+
+
+def payload_digest(payload):
+    return hashlib.sha256(encode_payload(payload)).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -61,3 +64,46 @@ class OrderApproval:
             os.fsync(parent)
         finally:
             os.close(parent)
+
+
+def run_one_order(approval, directory, order_id, revision, payload, submit):
+    """Send the exact approved bytes through a single-attempt transport.
+
+    The caller supplies the transport, which must disable redirects and retries.
+    A missing result record after consumption requires reconciliation.
+    """
+    body = encode_payload(payload)
+    approval.consume(directory, order_id, revision, json.loads(body))
+
+    outcome = {"status": "unknown"}
+    try:
+        response = submit(body)
+        data = response.get("Data") if isinstance(response, dict) else None
+        if str(response.get("Status")) == "200" and isinstance(data, dict):
+            success = data.get("SuccessCnt")
+            failed = data.get("FailCnt")
+            slips = data.get("SlipNos")
+            if type(success) in (int, str) and type(failed) in (int, str):
+                if (str(success), str(failed)) == ("1", "0") and (
+                    isinstance(slips, list) and len(slips) == 1
+                    and isinstance(slips[0], str) and slips[0].strip()
+                ):
+                    outcome = {"status": "success", "slip_no": slips[0]}
+                elif (str(success), str(failed)) == ("0", "1") and slips in (None, []):
+                    outcome = {"status": "failed"}
+    except Exception:
+        # The request may have reached Ecount even when no response arrived.
+        pass
+
+    result_path = directory / f"{approval.approval_id}.result.json"
+    fd = os.open(result_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as result:
+        json.dump(outcome, result)
+        result.flush()
+        os.fsync(result.fileno())
+    parent = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(parent)
+    finally:
+        os.close(parent)
+    return outcome
