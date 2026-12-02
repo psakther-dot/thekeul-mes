@@ -69,3 +69,5 @@ Keep feature development paused until the verification criteria are met. Use a d
 - A test hostname and test credential did not isolate this order from the company ERP. The earlier conclusion that no production order record was created is retracted.
 - Suspend all Ecount order submission tests, including test-host calls. Do not retry, modify, cancel, or delete this order without separate user authorization. Treat the existing order as the single order for reconciliation unless the user explicitly decides otherwise. No further submission is authorized.
 - The list does not show the line unit, quantity, or warehouse. Reviewing the existing record is read-only. MES order submission and the proxy allowlist were not modified by the direct test probe.
+
+- Cleanup reported by the user on 2026-12-02 KST: the user deleted ERP order `20261202-1` (`MES-SANDBOX-CHECK`) directly in Ecount. This is user-confirmed. No deletion API was called. The test request and cleanup remain part of this verification history. All further order submissions remain paused.
