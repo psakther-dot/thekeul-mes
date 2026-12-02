@@ -127,3 +127,8 @@ Keep feature development paused until the verification criteria are met. Use a d
 
 - The server administrator verified the consumed marker and saved response for slip `20261202-12`, archived the one-use approval, confirmed no active `approval.json` remained, and verified the normal MES send guard in the deployed file. Server output: `PASS: one-use approval closed; normal MES sending blocked`.
 - The authorized production verification is complete for MES2612-001 revision 1, with exactly one journaled attempt and matching ERP details. The ERP slip was not deleted or canceled as part of verification. The regular sending feature remains disabled. Production rollback was rehearsed in isolation, not triggered against the live service.
+
+### MES deletion confirmation
+
+- The approved migration `install_mes_ecount_order_deletion_confirmation` was applied to production Supabase. Read-only checks verified RLS enabled, anonymous execution denied, direct client writes denied, no deletion request rows, and the verification order's successful transmission history retained.
+- [Frontend CI](https://github.com/psakther-dot/thekeul-mes/actions/runs/46863151917) and [isolated DB tests](https://github.com/psakther-dot/thekeul-mes/actions/runs/46863151916) passed. Update the locally served MES frontend from `chatgpt-development` before using the workflow. No existing MES order or Ecount slip was deleted by this installation.
