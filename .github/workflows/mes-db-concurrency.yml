@@ -25,6 +25,9 @@ jobs:
       PGPASSWORD: isolated
       PGAPPNAME: mes-concurrency-check
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Verify simultaneous claims of the same order revision
         run: |
           python3 - <<'PY'
@@ -207,3 +210,39 @@ jobs:
               assert persisted == f"1|1|{status}", persisted
               print(f"PASS: {status} claim rejected without creating another attempt")
           PY
+      - name: Verify production journal against synthetic orders
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f automation/sql/ecount_production_verification_draft.sql
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          declare
+              admin constant uuid := '00000000-0000-4000-8000-000000000002';
+              target uuid;
+              outcome text;
+          begin
+              foreach outcome in array array['success','failed','unknown'] loop
+                  target := gen_random_uuid();
+                  insert into public.mes_sales_orders values
+                      (target, 'CI-PROD-' || outcome, 1, '{}', '[{}]');
+                  if public.reserve_ecount_production_verification(target,admin,2)
+                      or not public.reserve_ecount_production_verification(target,admin,1)
+                      or public.reserve_ecount_production_verification(target,admin,1) then
+                      raise exception 'Invalid reservation behavior';
+                  end if;
+                  if not public.finish_ecount_production_verification(
+                          target,1,outcome,case when outcome='success' then 'CI-SLIP-1' end)
+                      or public.reserve_ecount_production_verification(target,admin,1)
+                      or public.finish_ecount_production_verification(target,1,'unknown',null) then
+                      raise exception 'Invalid terminal behavior: %', outcome;
+                  end if;
+                  if not exists (select from public.mes_ecount_transmissions
+                      where order_id=target and environment='production' and attempt_count=1
+                        and status=outcome and slip_nos is not distinct from
+                          case when outcome='success' then '["CI-SLIP-1"]'::jsonb end) then
+                      raise exception 'Invalid audit row: %', outcome;
+                  end if;
+              end loop;
+              raise notice 'PASS: production journal is single use across success, failure and unknown';
+          end;
+          $$;
+          SQL
