@@ -463,7 +463,7 @@ jobs:
           update public.mes_sales_orders set header='{"memo":"quotation '' and 한글"}',
               lines='[{"code":"CI-ONLY"}]' where order_no='CI-MES2612-001';
           SQL
-          PGUSER=ci_pinned_runner PGPASSWORD=isolated-runner python3 - <<'PY'
+          PGDATABASE=postgres PGUSER=ci_pinned_runner PGPASSWORD=isolated-runner python3 - <<'PY'
           from datetime import datetime, timedelta, timezone
           from pathlib import Path
           from tempfile import TemporaryDirectory
