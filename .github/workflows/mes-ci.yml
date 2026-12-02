@@ -29,6 +29,17 @@ jobs:
           test -s dist/mes-config.js
           grep -Fq 'src="./mes-config.js"' dist/index.html
           grep -Fq './assets/' dist/index.html
+      - name: Open the built MES in a headless browser
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist > /tmp/mes-browser-check.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/ >/dev/null
+          google-chrome --headless --disable-dev-shm-usage --no-sandbox --disable-gpu \
+            --virtual-time-budget=5000 --dump-dom http://127.0.0.1:4173/ > /tmp/mes-rendered.html
+          grep -Fq 'Supabase 연결정보가 없습니다.' /tmp/mes-rendered.html
+          echo 'PASS: bundled MES mounted in Chrome'
       - name: Render the saved-order deletion panel
         run: |
           node --input-type=module <<'JS'
