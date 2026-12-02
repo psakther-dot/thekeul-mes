@@ -1,0 +1,51 @@
+name: MES frontend release
+on:
+  workflow_call:
+    inputs:
+      candidate_sha256:
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: mes-frontend-production
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: mes-frontend-production
+    steps:
+      - name: Publish and verify the approved frontend candidate
+        env:
+          DIGEST: ${{ inputs.candidate_sha256 }}
+          MES_HOST: ${{ secrets.MES_FRONTEND_HOST }}
+          MES_USER: ${{ secrets.MES_FRONTEND_USER }}
+          MES_KEY: ${{ secrets.MES_FRONTEND_KEY }}
+          MES_KNOWN_HOSTS: ${{ secrets.MES_FRONTEND_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          printf '### MES frontend release\n\n- Commit: `%s`\n- Candidate SHA256: `%s`\n' "$GITHUB_SHA" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$MES_KEY" > "$d/key"
+          printf '%s\n' "$MES_KNOWN_HOSTS" > "$d/known_hosts"
+          set +e
+          receipt=$(printf '%s\n' "$DIGEST" | ssh -T -i "$d/key" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o HostKeyAlgorithms=ssh-ed25519 \
+            -o ConnectTimeout=15 -o ClearAllForwardings=yes "$MES_USER@$MES_HOST" publish-frontend)
+          rc=$?
+          set -e
+          printf '%s\n' "$receipt"
+          if [[ "$rc" == 0 && "$receipt" == "FRONTEND_VERIFIED: $DIGEST" ]]; then
+            printf '%s\n' '- Result: published, live HTML and assets match, health OK.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            case "$receipt" in
+              *"FRONTEND_ROLLED_BACK: $DIGEST"*) result='Failed. Previous frontend restored and verified.' ;;
+              *) result='Failed or connection interrupted. Verify the live version and server log before retrying.' ;;
+            esac
+            printf -- '- Result: %s\n' "$result" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
