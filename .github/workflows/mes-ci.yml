@@ -23,7 +23,12 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run build -- --base=./
+      - name: Check the portable frontend bundle
+        run: |
+          test -s dist/mes-config.js
+          grep -Fq 'src="./mes-config.js"' dist/index.html
+          grep -Fq './assets/' dist/index.html
       - name: Render the saved-order deletion panel
         run: |
           node --input-type=module <<'JS'
