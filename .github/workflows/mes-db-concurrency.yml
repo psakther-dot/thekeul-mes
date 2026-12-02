@@ -193,4 +193,17 @@ jobs:
               text=True, timeout=5).strip()
           assert final == "1|1|sending", final
           print("PASS: concurrent duplicate blocked; one row and one attempt")
+
+          for status in ("success", "unknown"):
+              subprocess.run(base + ["-c",
+                  f"update public.mes_ecount_transmissions set status = '{status}'"],
+                  check=True, timeout=5)
+              retry = subprocess.run(base + ["-c", claim], capture_output=True,
+                                     text=True, timeout=5)
+              assert retry.returncode != 0 and f"Transmission blocked: {status}" in retry.stderr, retry.stderr
+              persisted = subprocess.check_output(base + ["-c",
+                  "select count(*), max(attempt_count), max(status) from public.mes_ecount_transmissions"],
+                  text=True, timeout=5).strip()
+              assert persisted == f"1|1|{status}", persisted
+              print(f"PASS: {status} claim rejected without creating another attempt")
           PY
