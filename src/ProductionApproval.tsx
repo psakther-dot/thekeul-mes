@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import ProductionChangePanel from './ProductionChangePanel';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 const processes = [['cut','절단'],['bend','절곡'],['weld','용접'],['plate','도금'],['paint','도장'],['form','포밍']];
@@ -120,5 +121,9 @@ export default function ProductionApproval({db, initialOrder, onApproved}:{
    </>}
   </fieldset>
   <p role="status">{message}</p>
+  <ProductionChangePanel db={db} onApproved={onApproved} orders={orders.flatMap(item=>{
+   const approval=Array.isArray(item.mes_production_approvals)?item.mes_production_approvals[0]:item.mes_production_approvals;
+   return approval?[{id:approval.production_order_id,number:item.order_no}]:[];
+  })}/>
  </section>;
 }
