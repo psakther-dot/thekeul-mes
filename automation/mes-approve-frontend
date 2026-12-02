@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+[[ $(id -u) == 0 && $# == 1 && $1 =~ ^[0-9a-f]{64}$ ]]
+digest=$1
+base=/opt/mes-deploy
+state=$base/backups/frontend-automation
+candidate="$base/staging/frontend-inbox/$digest.zip"
+install -d -o root -g root -m 0700 "$state"
+exec 9>"$state/release.lock"
+flock -n 9
+[[ -f $candidate && ! -L $candidate ]]
+printf '%s  %s\n' "$digest" "$candidate" | sha256sum -c --status
+temp=$(mktemp "$state/.approval.XXXXXXXX")
+trap 'rm -f -- "$temp"' EXIT
+printf '%s %s\n' "$digest" "$(( $(date +%s) + 1800 ))" >"$temp"
+mv -T -- "$temp" "$state/approved"
+printf 'FRONTEND_APPROVED: %s (30 minutes, one use)\n' "$digest"
