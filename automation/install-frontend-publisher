@@ -1,0 +1,33 @@
+#!/bin/bash
+# Run once as root after reviewing the publisher and the GitHub approval gate.
+set -euo pipefail
+umask 077
+[[ $(id -u) == 0 && $# == 2 ]]
+wrapper=$1
+public_key=$2
+user=mesfrontend
+[[ -f $wrapper && -f $public_key ]]
+key=$(cat -- "$public_key")
+[[ $key =~ ^ssh-ed25519[[:space:]][A-Za-z0-9+/=]+([[:space:]][^[:cntrl:]]*)?$ ]]
+ssh-keygen -l -f "$public_key" >/dev/null
+bash -n "$wrapper"
+[[ ! -e /etc/sudoers.d/mesfrontend && ! -e /usr/local/sbin/mes-publish-frontend-verified ]]
+! getent passwd "$user" >/dev/null
+test -x /usr/local/sbin/mes-publish-frontend
+test -d /var/www/thekeul-mes
+policy=$(mktemp)
+trap 'rm -f "$policy"' EXIT
+printf '%s\n' 'mesfrontend ALL=(root) NOPASSWD: /usr/local/sbin/mes-publish-frontend-verified ""' > "$policy"
+visudo -cf "$policy"
+useradd --create-home --shell /bin/sh "$user"
+home=$(getent passwd "$user" | cut -d: -f6)
+# Root owns this directory and the key file so the account cannot add other keys.
+chown root:root "$home"
+chmod 0755 "$home"
+install -d -o root -g root -m 0755 "$home/.ssh"
+printf 'restrict,command="/usr/bin/sudo -n /usr/local/sbin/mes-publish-frontend-verified" %s\n' "$key" > "$home/.ssh/authorized_keys"
+chmod 0644 "$home/.ssh/authorized_keys"
+install -o root -g root -m 0700 "$wrapper" /usr/local/sbin/mes-publish-frontend-verified
+install -o root -g root -m 0440 "$policy" /etc/sudoers.d/mesfrontend
+visudo -c
+echo 'Restricted frontend publisher installed. Verify the SSHD policy before enabling CI publication.'
