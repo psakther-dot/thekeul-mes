@@ -49,3 +49,9 @@ Keep feature development paused until the verification criteria are met. Use a d
 - The configured header shows site address as text field 1, sales-side order contact as text field 2, confidentiality as text field 3, and freight responsibility as text field 4. The user's screen confirms those labels. The supplied API reference still lists `U_MEMO1` at six characters, so omit the address from the initial minimal sandbox payload only if it is optional. A full-address round trip remains unverified.
 - The configured line form displays product, description, dimensions, thickness, weight fields, order unit, quantity, unit price, supply amount, VAT, line delivery date and remarks. Keep the test to one line and reconcile the unit and registered values in the ERP test result where available.
 - The screenshot does not establish which configured fields are required, the active warehouse/customer codes, or whether a separate test API credential is ready. No test or production request was sent.
+
+### Sandbox order preparation
+
+- The user confirmed that a test API key exists and specified customer `00150`, warehouse `1000`, and one product `ctb3*1*3h1.8` in M.
+- The MES payload builder passed an offline calculation using 1 M and a provisional KRW 1,000 unit price. Supply amount was KRW 1,000 and VAT was KRW 100. The product-master unit is still to be reconciled in Ecount because it is not an explicit order API field.
+- The test credential’s presence and provenance in the intended runtime, company-specific required fields, and the remote test response remain unverified. No credential values were collected and no order was submitted.
