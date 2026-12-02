@@ -1,0 +1,196 @@
+name: MES database concurrency check
+on:
+  push:
+    branches: [chatgpt-development]
+    paths: ['.github/workflows/mes-db-concurrency.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 2s
+          --health-timeout 3s --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: isolated
+      PGAPPNAME: mes-concurrency-check
+    steps:
+      - name: Verify simultaneous claims of the same order revision
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+          import time
+
+          base = ["psql", "-XAtq", "-v", "ON_ERROR_STOP=1"]
+          order = "00000000-0000-4000-8000-000000000001"
+          admin = "00000000-0000-4000-8000-000000000002"
+          claim = f"select public.begin_ecount_transmission('{order}', '{admin}', 1)->>'status';"
+
+          schema = """
+          create table public.profiles (user_id uuid primary key, role text);
+          create table public.mes_sales_orders (
+            id uuid primary key, order_no text, revision integer, header jsonb, lines jsonb
+          );
+          create table public.mes_ecount_transmissions (
+            order_id uuid primary key, order_no text unique, status text, environment text,
+            attempt_count integer, order_revision integer, requested_by uuid,
+            updated_at timestamptz, error_message text, slip_nos jsonb, sent_at timestamptz
+          );
+          """
+          # Snapshot extracted read-only from Supabase. The fixture applies it only to CI Postgres.
+          function = """
+          CREATE OR REPLACE FUNCTION public.begin_ecount_transmission(p_order_id uuid, p_user_id uuid, p_revision integer)
+           RETURNS jsonb
+           LANGUAGE plpgsql
+           SECURITY DEFINER
+           SET search_path TO ''
+          AS $function$
+          DECLARE
+              r public.mes_sales_orders;
+              t public.mes_ecount_transmissions;
+          BEGIN
+              IF NOT EXISTS (
+                  SELECT 1
+                  FROM public.profiles
+                  WHERE user_id = p_user_id
+                  AND role = 'admin'
+              ) THEN
+                  RAISE EXCEPTION 'Access denied';
+              END IF;
+          
+              PERFORM pg_catalog.pg_advisory_xact_lock(
+                  pg_catalog.hashtextextended(p_order_id::text, 0)
+              );
+          
+              SELECT * INTO r
+              FROM public.mes_sales_orders
+              WHERE id = p_order_id
+              FOR UPDATE;
+          
+              IF NOT FOUND THEN
+                  RAISE EXCEPTION 'Order not found';
+              END IF;
+          
+              IF p_revision IS DISTINCT FROM r.revision THEN
+                  RAISE EXCEPTION 'Order changed; reload first';
+              END IF;
+          
+              SELECT * INTO t
+              FROM public.mes_ecount_transmissions
+              WHERE order_id = p_order_id
+              FOR UPDATE;
+          
+              IF FOUND THEN
+                  IF t.status IN ('sending', 'success', 'unknown') THEN
+                      RAISE EXCEPTION
+                          'Transmission blocked: %', t.status;
+                  END IF;
+          
+                  IF t.environment <> 'test' THEN
+                      RAISE EXCEPTION 'Environment mismatch';
+                  END IF;
+              END IF;
+          
+              INSERT INTO public.mes_ecount_transmissions (
+                  order_id,
+                  order_no,
+                  status,
+                  environment,
+                  attempt_count,
+                  order_revision,
+                  requested_by,
+                  updated_at
+              )
+              VALUES (
+                  r.id,
+                  r.order_no,
+                  'sending',
+                  'test',
+                  1,
+                  r.revision,
+                  p_user_id,
+                  NOW()
+              )
+              ON CONFLICT (order_id) DO UPDATE SET
+                  status = 'sending',
+                  attempt_count =
+                      public.mes_ecount_transmissions.attempt_count + 1,
+                  order_revision = EXCLUDED.order_revision,
+                  requested_by = EXCLUDED.requested_by,
+                  error_message = NULL,
+                  slip_nos = NULL,
+                  sent_at = NULL,
+                  updated_at = NOW();
+          
+              RETURN jsonb_build_object(
+                  'order_id', r.id,
+                  'order_no', r.order_no,
+                  'revision', r.revision,
+                  'attempt_count', (
+                      SELECT attempt_count
+                      FROM public.mes_ecount_transmissions
+                      WHERE order_id = r.id
+                  ),
+                  'header', r.header,
+                  'lines', r.lines,
+                  'status', 'sending',
+                  'environment', 'test'
+              );
+          END;
+          $function$;
+          """
+          seed = f"""
+          insert into public.profiles values ('{admin}', 'admin');
+          insert into public.mes_sales_orders values ('{order}', 'CI-ONLY', 1, '{{}}', '[]');
+          """
+          subprocess.run(base, input=schema + function + seed, text=True, check=True, timeout=10)
+
+          with subprocess.Popen(base, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                text=True, bufsize=1) as first:
+              try:
+                  first.stdin.write("begin;\n" + claim + "\n")
+                  first.stdin.flush()
+                  assert first.stdout.readline().strip() == "sending", "First claim did not succeed"
+                  env = dict(os.environ, PGAPPNAME="mes-duplicate-claim")
+                  with subprocess.Popen(base + ["-c", claim], stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, text=True, env=env) as second:
+                      try:
+                          deadline = time.monotonic() + 10
+                          while time.monotonic() < deadline:
+                              state = subprocess.check_output(base + ["-c",
+                                  "select wait_event from pg_stat_activity "
+                                  "where application_name = 'mes-duplicate-claim'"],
+                                  text=True, timeout=5).strip()
+                              if state == "advisory":
+                                  break
+                              time.sleep(0.1)
+                          else:
+                              raise AssertionError("Second session did not wait on the advisory lock")
+                          first.stdin.write("commit;\n")
+                          first.stdin.flush()
+                          _, error = second.communicate(timeout=10)
+                          assert second.returncode != 0 and "Transmission blocked: sending" in error, error
+                      finally:
+                          if second.poll() is None:
+                              second.kill()
+              finally:
+                  first.stdin.close()
+                  first.wait(timeout=10)
+
+          final = subprocess.check_output(base + ["-c",
+              "select count(*), max(attempt_count), max(status) from public.mes_ecount_transmissions"],
+              text=True, timeout=5).strip()
+          assert final == "1|1|sending", final
+          print("PASS: concurrent duplicate blocked; one row and one attempt")
+          PY
