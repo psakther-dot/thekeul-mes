@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/mes-db-concurrency.yml'
       - 'automation/sql/ecount_production_verification_draft.sql'
+      - 'automation/sql/ecount_pinned_operator_draft.sql'
   workflow_dispatch:
 permissions:
   contents: read
@@ -393,6 +394,55 @@ jobs:
                   raise exception 'Incorrect journal rows';
               end if;
               raise notice 'PASS: restricted operator can journal only the pinned revision without direct writes';
+          end;
+          $$;
+          SQL
+      - name: Test the order-specific journal draft
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f automation/sql/ecount_pinned_operator_draft.sql
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          insert into public.mes_sales_orders values
+              ('1ac3981d-9fb1-4148-8e12-c8b16006052e', 'CI-MES2612-001', 2, '{}', '[{}]');
+          set role mes_ecount_verification_operator;
+          do $$
+          begin
+              if mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002') then
+                  raise exception 'Incorrect revision accepted';
+              end if;
+              if has_table_privilege(current_user,'public.mes_sales_orders','UPDATE')
+                  or has_table_privilege(current_user,'public.mes_ecount_transmissions','INSERT')
+                  or has_table_privilege(current_user,'public.mes_ecount_transmissions','UPDATE')
+                  or has_function_privilege(current_user,
+                      'public.reserve_ecount_production_verification(uuid,uuid,integer)','EXECUTE') then
+                  raise exception 'Excessive operator privileges';
+              end if;
+          end;
+          $$;
+          reset role;
+          update public.mes_sales_orders set revision=1 where order_no='CI-MES2612-001';
+          set role mes_ecount_verification_operator;
+          do $$
+          begin
+              if not mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002') then
+                  raise exception 'Exact revision reservation failed';
+              end if;
+              if not mes_ecount_verification_private.finish('success','CI-PINNED-SLIP') then
+                  raise exception 'Pinned result was not saved';
+              end if;
+              if mes_ecount_verification_private.reserve('00000000-0000-4000-8000-000000000002') then
+                  raise exception 'Repeat reservation accepted';
+              end if;
+          end;
+          $$;
+          reset role;
+          do $$
+          begin
+              if not exists(select from public.mes_ecount_transmissions
+                    where order_no='CI-MES2612-001' and order_revision=1 and attempt_count=1
+                      and environment='production' and slip_nos->>0='CI-PINNED-SLIP') then
+                  raise exception 'Incorrect recorded result';
+              end if;
+              raise notice 'PASS: exact order journal draft and operator grants verified';
           end;
           $$;
           SQL
