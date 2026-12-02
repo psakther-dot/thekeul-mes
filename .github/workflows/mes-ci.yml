@@ -24,6 +24,29 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Render the saved-order deletion panel
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          import {createRequire} from 'node:module';
+          import React from 'react';
+          import {renderToStaticMarkup} from 'react-dom/server';
+          import {transformWithEsbuild} from 'vite';
+
+          const file = 'src/OrderDeletionPanel.tsx';
+          const source = await readFile(file, 'utf8');
+          const {code} = await transformWithEsbuild(source, file, {format:'cjs', jsx:'transform'});
+          const mod = {exports:{}};
+          new Function('require', 'module', 'exports', code)(createRequire(import.meta.url), mod, mod.exports);
+          const props = {db:{}, role:'admin', orderId:'fixture', revision:1,
+            slip:'CI-SLIP', onChange(){}, disabled:false};
+          const view = state => renderToStaticMarkup(React.createElement(mod.exports.default, {...props,state}));
+          assert.match(view(null), /삭제 요청/);
+          assert.match(view({order_id:'fixture', slip_no:'CI-SLIP', confirmed_at:null}), /이카운트 삭제 대기/);
+          assert.match(view({order_id:'fixture', slip_no:'CI-SLIP', confirmed_at:'2026-12-02'}), /삭제 완료/);
+          console.log('PASS: saved-order deletion panel renders in all states');
+          JS
       - run: node --test automation/project-mock.test.mjs automation/project-mock-worker.test.mjs
       - uses: actions/setup-python@v5
         with:
