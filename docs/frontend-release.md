@@ -8,12 +8,14 @@ remains governed by the existing server approval procedure.
 
 Publication is manual and disabled initially. Merge the dispatch workflow into
 the default branch (main) and restrict the mes-frontend-production environment
-to main only. Protect main so release workflow changes require authorized review.
+to main only. Production authorization is checked independently on the server.
 Keep the staging workflow on chatgpt-development. Restrict workflow dispatch
 to trusted repository writers. Place
 **MES_FRONTEND_HOST**, **MES_FRONTEND_USER**, **MES_FRONTEND_KEY** and
 **MES_FRONTEND_KNOWN_HOSTS** in that environment only. Use a dedicated SSH
 key and a pinned host key. Do not reuse or change the staging key.
+
+After installing the restricted publisher, install automation/mes-approve-frontend as root-owned 0700 at /usr/local/sbin/mes-approve-frontend. The administrator runs it with the exact staged SHA256 before dispatch. It verifies the ZIP and records an approval valid for 30 minutes. The publisher consumes it once under its release lock. Never grant the GitHub SSH account permission to approve.
 
 After the non-production rehearsal, generate a new Ed25519 key pair in a
 trusted administrator environment. Keep the private key in the dedicated
@@ -51,7 +53,7 @@ publication of that candidate. The workflow validates the successful push run,
 branch, commit and staging receipt before the publisher can run. Older runs
 without a receipt artifact are not eligible. The release summary records
 verification or rollback. Enable MES_FRONTEND_MANUAL_PUBLISH only after
-main protection, the environment restriction, the dedicated key and recovery
+the server approval gate, the environment restriction, the dedicated key and recovery
 have been verified.
 
 If verification fails the wrapper restores the previous index and runtime
