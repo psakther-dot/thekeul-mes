@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+
+const uid='11111111-1111-4111-8111-111111111111';
+const orders=[21,70,120].map(n=>({id:'order-'+n,order_no:'TEST-'+n,customer:'검증 거래처',project:'검증 현장',special_note:'공통 작업지시\n****층별 포장****'}));
+const lines=orders.flatMap((order,index)=>Array.from({length:[21,70,120][index]},(_,i)=>({
+ id:order.id+'-'+(i+1),order_id:order.id,line_no:i+1,item_name:'CABLE DUCT',spec:'W100*H100',thickness:'1.6T',treatment:'GI+회색',
+ item_note:i===0?'236장':'45도',order_qty:i===0?708:20,order_unit:i===0?'M':'EA',production_unit:i===0?'장':'EA',factor:i===0?3:1,
+})));
+const stages=lines.flatMap(line=>['cut',...(line.line_no%2?[]:['weld'])].map(stage=>({line_id:line.id,stage})));
+const entries=[],corrections=[];
+const boot=`
+window.THEKEUL_MES_CONFIG={supabaseUrl:location.origin,supabasePublishableKey:'fixture-key'};
+localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:'fixture',refresh_token:'fixture',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:${JSON.stringify(uid)},email:'fixture@example.test'}}));
+`;
+const scenario=`
+(async()=>{
+ const find=s=>document.querySelector(s);
+ const check=(condition,context)=>{if(!condition)throw Error(context);};
+ const wait=async fn=>{for(let i=0;i<120;i++){if(fn())return;await new Promise(r=>setTimeout(r,40));}throw Error('시간 초과 '+fn);};
+ const button=(text)=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+ const select=(node,value)=>{node.value=value;node.dispatchEvent(new Event('change',{bubbles:true}));};
+ const register=(n)=>find('[aria-label="'+n+'번 잔여수량 등록"]').click();
+ const confirm=()=>find('.fw-dialog button[type=submit]').click();
+ const choose=n=>find('[aria-label="'+n+'번 품목 선택"]').click();
+ await wait(()=>button('생산현황'));
+ button('생산현황').click();
+ await wait(()=>document.querySelectorAll('.fw-scroll tbody tr').length===21);
+ check(find('.fw-note').textContent.includes('층별 포장'),'공통 특이사항');
+ check(find('.fw-scroll tbody tr').textContent.includes('708 M'),'수주 수량');
+ check(find('.fw-scroll tbody tr').textContent.includes('236 장'),'생산 단위');
+ const order=find('[aria-label="작업지시서 선택"]');
+ for(const n of [70,120]){
+  select(order,'order-'+n);await wait(()=>document.querySelectorAll('.fw-scroll tbody tr').length===n);
+ }
+ const scroll=find('.fw-scroll');
+ check(scroll.scrollWidth<=scroll.clientWidth+1,'가로 스크롤');
+ const head=scroll.querySelector('th'), y=head.getBoundingClientRect().y;
+ scroll.scrollTop=300;check(Math.abs(y-head.getBoundingClientRect().y)<2,'고정 헤더');
+ choose(71);register(70);await wait(()=>find('dialog').open);
+ button('전량').click();button('+10').click();
+ check(find('.fw-dialog input').value==='20','전량 상한');
+ const invalidInput=find('.fw-dialog input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(invalidInput,'21'); invalidInput.dispatchEvent(new Event('input',{bubbles:true}));confirm();await wait(()=>find('.fw-dialog [role=alert]'));
+ button('닫기').click();register(70);await wait(()=>find('dialog').open);
+ button('+5').click();confirm();await wait(()=>!find('dialog').open);
+ check(scroll.scrollTop===300,'등록 후 스크롤');
+ check(find('[aria-label="71번 품목 선택"]').getAttribute('aria-pressed')==='true','선택 유지');
+ choose(72);button('선택 품목 완료').click();await wait(()=>find('dialog').open);confirm();
+ await wait(()=>!find('dialog').open);check(!find('[aria-label="72번 잔여수량 등록"]'),'일괄 완료');
+ button('완료').click();await wait(()=>document.querySelectorAll('.fw-scroll tbody tr').length===2);
+ button('마지막 등록 취소').click();await wait(()=>find('dialog').open);
+ const reason=find('.fw-dialog label:last-of-type input');
+ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(reason,'검증 취소');
+ reason.dispatchEvent(new Event('input',{bubbles:true}));confirm();
+ await wait(()=>!find('dialog').open);
+ await wait(()=>document.querySelectorAll('.fw-scroll tbody tr').length===1);
+ button('용접').click();await wait(()=>find('.field-work').textContent.includes('조회 전용'));
+ button('전체').click();await wait(()=>document.querySelectorAll('.fw-scroll tbody tr').length===60);
+ check(!find('[aria-label="70번 잔여수량 등록"]'),'타 공정 등록 차단');
+ document.body.dataset.fieldTest='pass';
+})().catch(e=>{document.body.dataset.fieldTest='fail';document.body.dataset.fieldError=e.message;});
+`;
+let index=await readFile('dist/index.html','utf8');
+index=index.replace('</head>','<script src="/boot.js"></script></head>').replace('</body>','<script src="/scenario.js"></script></body>');
+const server=createServer(async(req,res)=>{
+ try{
+  const url=new URL(req.url,'http://localhost'), name=url.pathname.split('/').at(-1);
+  const body=(data)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));};
+  if(url.pathname==='/')return res.end(index);
+  if(url.pathname==='/boot.js'||url.pathname==='/scenario.js'){
+   res.setHeader('Content-Type','text/javascript');return res.end(name==='boot.js'?boot:scenario);
+  }
+  if(url.pathname.startsWith('/rest/v1/')){
+   if(name==='record_production'||name==='correct_production'){
+    let raw='';for await(const buf of req)raw+=buf;
+    const row=JSON.parse(raw);
+    const entry={line_id:row.p_line_id,stage:row.p_stage,qty:row.p_qty};
+    if(name==='correct_production')corrections.push({...entry,id:'correction-1',reason:row.p_reason,created_at:new Date().toISOString(),created_by:uid});
+    else entries.push(entry);
+    return body(null);
+   }
+   return body(({profiles:{user_id:uid,role:'worker',display_name:'현장 검증',stage:'cut'},orders,order_lines:lines,line_stages:stages,production_entries:entries,production_corrections:corrections})[name]??[]);
+  }
+  if(!/^\/(assets\/[\w.-]+|mes-config\.js)$/.test(url.pathname)){res.statusCode=404;return res.end();}
+  res.setHeader('Content-Type',name.endsWith('.css')?'text/css':'text/javascript');
+  res.end(await readFile('dist'+url.pathname));
+ }catch(error){res.statusCode=500;res.end(error.message);}
+}).listen(0,'127.0.0.1');
+try{
+ await new Promise(resolve=>server.once('listening',resolve));
+ const output=await new Promise((resolve,reject)=>{
+  const child=spawn('google-chrome',['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--window-size=768,1024','--virtual-time-budget=15000','--dump-dom','http://127.0.0.1:'+server.address().port+'/']);
+  let html='';child.stdout.on('data',part=>html+=part);child.stderr.resume();
+  const timeout=setTimeout(()=>child.kill(),30000);
+  child.on('error',reject);child.on('close',code=>{clearTimeout(timeout);if(code!==0)reject(Error('Chrome exit '+code));else resolve(html);});
+ });
+ assert.match(output,/data-field-test="pass"/,output.match(/data-field-error="[^"]+"/)?.[0]??output.slice(-1200));
+ assert.deepEqual(entries.map(row=>row.qty),[5,20,20]);
+ assert.deepEqual(corrections.map(row=>row.qty),[20]);
+ console.log('PASS: portrait Chrome, 21/70/120 rows, units, sticky header, partial and batch, preserved scroll/selection, read-only alternate stage');
+}finally{server.close();}
