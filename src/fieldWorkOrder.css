@@ -80,3 +80,33 @@
 .field-work .fw-tools input[type=date]{width:auto;max-width:100%;margin:0}
 .field-work .fw-stages{flex-wrap:wrap}
 .field-work .fw-stages button{min-width:44px}
+
+/* Work-order list: independent of the shipment selection table. */
+.field-work .fw-list-heading{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;color:#20374d}
+.field-work .fw-list-heading strong{font-size:17px}
+.field-work .fw-list-heading span{font-size:12px;color:#64748b}
+.field-work .fw-stages,.field-work .fw-filters{justify-content:flex-start;flex-wrap:wrap;gap:6px}
+.field-work .fw-stages button,.field-work .fw-filters button{flex:0 0 auto;min-width:72px;padding:6px 14px;border-radius:6px;font-size:14px}
+.field-work .fw-filters button{min-height:36px;background:#f0f4f8;color:#52667c}
+.field-work .fw-filters button[aria-pressed=true]{background:#e3effd;color:#175da0;box-shadow:inset 0 -2px #1768b3}
+.field-work .fw-list table{table-layout:fixed;width:100%;min-width:0}
+.field-work .fw-list th,.field-work .fw-list td{display:table-cell;padding:8px 10px;text-align:left;vertical-align:middle;overflow-wrap:normal}
+.field-work .fw-list th:nth-child(1){width:21%}
+.field-work .fw-list th:nth-child(2){width:34%}
+.field-work .fw-list th:nth-child(3){width:15%}
+.field-work .fw-list th:nth-child(4){width:19%}
+.field-work .fw-list th:nth-child(5){width:11%}
+.field-work .fw-list .fw-order-link{display:inline-flex;align-items:center;width:auto;max-width:100%;min-height:44px;padding:4px 0;background:transparent;color:#1768b3;font-size:14px;line-height:1.3;font-weight:700;white-space:nowrap;overflow-wrap:normal;border:0;box-shadow:none}
+.field-work .fw-list .fw-customer{overflow-wrap:anywhere}
+.field-work .fw-list .fw-customer small{margin-top:3px;font-size:12px;color:#64748b}
+.field-work .fw-list .fw-due{white-space:nowrap;font-size:13px}
+.field-work .fw-list .fw-progress>div{display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:space-between}
+.field-work .fw-list .fw-progress strong{font-size:13px;white-space:nowrap}
+.field-work .fw-list .fw-progress progress{display:block;width:100%;height:6px;margin-top:5px;accent-color:#1768b3}
+.field-work .fw-list .fw-progress progress.complete{accent-color:#16815c}
+.field-work .fw-list .fw-state{font-size:12px;white-space:nowrap}
+.field-work .fw-list .fw-chevron{margin-left:5px;color:#64748b;font-size:18px}
+.field-work .fw-list tbody tr:nth-child(even){background:#f8fafc}
+.field-work .fw-list tbody tr:hover{background:#edf5ff}
+@media(max-width:850px){.field-work .fw-list th,.field-work .fw-list td{padding:6px 4px;font-size:12px}.field-work .fw-list th:nth-child(1){width:23%}.field-work .fw-list th:nth-child(2){width:28%}.field-work .fw-list th:nth-child(3){width:18%}.field-work .fw-list th:nth-child(4){width:19%}.field-work .fw-list th:nth-child(5){width:12%}.field-work .fw-list .fw-order-link{font-size:12px}.field-work .fw-list .fw-chevron{display:none}}
+@media(max-width:520px){.field-work .fw-list table{min-width:510px}.field-work .fw-stages button,.field-work .fw-filters button{min-width:56px;padding:5px 9px}}
