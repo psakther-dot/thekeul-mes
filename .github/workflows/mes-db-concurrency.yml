@@ -248,3 +248,72 @@ jobs:
           end;
           $$;
           SQL
+      - name: Connect the one-use runner to isolated PostgreSQL
+        env:
+          PYTHONPATH: automation
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from uuid import uuid4
+          import subprocess
+
+          from ecount_order_approval import OrderApproval, encode_payload, payload_digest, run_one_order
+
+          admin = "00000000-0000-4000-8000-000000000002"
+
+          def sql(statement):
+              return subprocess.check_output(
+                  ["psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-c", statement],
+                  text=True, timeout=5,
+              ).strip()
+
+          for scenario in ("success", "timeout"):
+              order_id = uuid4()
+              sql(f"""insert into public.mes_sales_orders values
+                  ('{order_id}', 'CI-RUNNER-{scenario}', 1, '{{}}', '[{{}}]')""")
+              payload = {"SaleOrderList": [{"BulkDatas": {"PROD_CD": "CI-ONLY", "QTY": "1"}}]}
+              approval = OrderApproval(uuid4(), order_id, 1, payload_digest(payload),
+                                       datetime.now(timezone.utc) + timedelta(minutes=2))
+              calls = []
+
+              def reserve(target, revision):
+                  assert (target, revision) == (order_id, 1)
+                  return sql(f"select public.reserve_ecount_production_verification('{target}','{admin}',1)") == "t"
+
+              def submit(body):
+                  assert body == encode_payload(payload)
+                  assert sql(f"select status from public.mes_ecount_transmissions where order_id='{order_id}'") == "sending"
+                  calls.append(body)
+                  if scenario == "timeout":
+                      raise TimeoutError("simulated outcome uncertainty")
+                  return {"Status":200,"Data":{"SuccessCnt":1,"FailCnt":0,"SlipNos":["CI-RUNNER-1"]}}
+
+              def finish(target, revision, outcome):
+                  assert (target, revision) == (order_id, 1)
+                  assert outcome in ({"status":"unknown"}, {"status":"success","slip_no":"CI-RUNNER-1"})
+                  status = outcome["status"]
+                  slip = "'CI-RUNNER-1'" if status == "success" else "null"
+                  return sql(f"select public.finish_ecount_production_verification('{target}',1,'{status}',{slip})") == "t"
+
+              with TemporaryDirectory() as directory:
+                  args = (approval, Path(directory), order_id, 1, payload, submit)
+                  result = run_one_order(*args, reserve=reserve, finish=finish)
+                  expected = "success" if scenario == "success" else "unknown"
+                  assert result["status"] == expected, result
+                  try:
+                      run_one_order(*args, reserve=reserve, finish=finish)
+                  except FileExistsError:
+                      pass
+                  else:
+                      raise AssertionError("Repeated approval accepted")
+
+              assert len(calls) == 1
+              assert reserve(order_id, 1) is False
+              stored = sql(f"""select environment, status, attempt_count, coalesce(slip_nos->>0, '')
+                               from public.mes_ecount_transmissions where order_id='{order_id}'""")
+              slip_number = "CI-RUNNER-1" if expected == "success" else ""
+              assert stored == f"production|{expected}|1|{slip_number}", stored
+              print(f"PASS: {scenario}, one transport call and one durable journal record")
+          PY
