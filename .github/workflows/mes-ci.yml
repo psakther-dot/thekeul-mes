@@ -136,3 +136,41 @@ jobs:
           )
           test "$receipt" = "STAGED: $digest"
           printf '%s\n' "$receipt"
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt-development'
+        with:
+          name: mes-frontend-${{ github.sha }}
+          path: frontend-candidate/
+      - name: Stage verified frontend bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt-development'
+        shell: bash
+        env:
+          MES_HOST: ${{ secrets.MES_SSH_HOST }}
+          MES_USER: ${{ secrets.MES_SSH_USER }}
+          MES_KEY: ${{ secrets.MES_SSH_KEY }}
+          MES_KNOWN_HOSTS: ${{ secrets.MES_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$MES_KEY" > "$d/key"
+          printf '%s\n' "$MES_KNOWN_HOSTS" > "$d/known_hosts"
+          test -s frontend-candidate/index.html
+          test -s frontend-candidate/mes-config.js
+          mkdir "$d/bundle"
+          (
+            cd frontend-candidate
+            zip -X -q -r "$d/bundle/frontend.zip" index.html mes-config.js assets/
+          )
+          candidate="$d/bundle/frontend.zip"
+          digest=$(sha256sum < "$candidate" | cut -d ' ' -f 1)
+          receipt=$(
+            { printf '%s\n' "$digest"; cat "$candidate"; } |
+              ssh -T -i "$d/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+                -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
+                -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=15 \
+                -o ClearAllForwardings=yes "$MES_USER@$MES_HOST" stage-frontend
+          )
+          test "$receipt" = "FRONTEND_STAGED: $digest"
+          printf '%s\n' "$receipt"
