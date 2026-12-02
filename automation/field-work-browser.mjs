@@ -47,8 +47,8 @@ const scenario=`
  button('+5').click();await wait(()=>find('.fw-dialog input').value==='5');confirm();await wait(()=>!find('dialog').open);
  check(scroll.scrollTop===300,'등록 후 스크롤');
  check(find('[aria-label="71번 품목 선택"]').getAttribute('aria-pressed')==='true','선택 유지');
- choose(72);button('선택 품목 완료').click();await wait(()=>find('dialog').open);confirm();
- await wait(()=>!find('dialog').open);check(!find('[aria-label="72번 잔여수량 등록"]'),'일괄 완료');
+ choose(72);await wait(()=>find('[aria-label="72번 품목 선택"]').getAttribute('aria-pressed')==='true');button('선택 품목 완료').click();await wait(()=>find('dialog').open);confirm();
+ await wait(()=>!find('dialog').open);await wait(()=>!find('[aria-label="72번 잔여수량 등록"]'));
  button('완료').click();await wait(()=>document.querySelectorAll('.fw-scroll tbody tr').length===2);
  button('마지막 등록 취소').click();await wait(()=>find('dialog').open);
  const reason=find('.fw-dialog label:last-of-type input');
