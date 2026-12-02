@@ -122,3 +122,8 @@ Keep feature development paused until the verification criteria are met. Use a d
 - MES2612-001 revision 1 was sent through the separately approved one-use path. The operator reported success and ERP slip `20261202-12`. A read-only production query confirmed one attempt, environment production, status success, and the same slip.
 - The ERP detail screenshot matched order reference, customer 00150, project 01876, warehouse 1000, employee 00083, item CTB3*1*3H1.8, description and specification, thickness 1.8, unit M, quantity 1, unit price and supply KRW 1,000, VAT KRW 100 and total KRW 1,100. Delivery dates were blank and the verification remark matched.
 - The standard MES send guard remains in the source. The verification path used the single-use marker and a single journal reservation; no repeat request was sent. ERP order cleanup requires separate user authorization. The server-side consumed marker and absence of any residual active approval still need direct read-only inspection.
+
+### Production verification closed
+
+- The server administrator verified the consumed marker and saved response for slip `20261202-12`, archived the one-use approval, confirmed no active `approval.json` remained, and verified the normal MES send guard in the deployed file. Server output: `PASS: one-use approval closed; normal MES sending blocked`.
+- The authorized production verification is complete for MES2612-001 revision 1, with exactly one journaled attempt and matching ERP details. The ERP slip was not deleted or canceled as part of verification. The regular sending feature remains disabled. Production rollback was rehearsed in isolation, not triggered against the live service.
