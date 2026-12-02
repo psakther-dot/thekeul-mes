@@ -27,8 +27,8 @@ begin
     values (p_order_id, target.order_no, 'sending', 'production', 1, p_revision, p_user_id, now())
     on conflict do nothing;
     return found;
-end
-$$;
+end;
+$;
 
 create function public.finish_ecount_production_verification(
     p_order_id uuid, p_revision integer, p_status text, p_slip_no text
@@ -56,8 +56,8 @@ begin
     where order_id = p_order_id and order_revision = p_revision
       and environment = 'production' and attempt_count = 1 and status = 'sending';
     return found;
-end
-$$;
+end;
+$;
 
 revoke execute on function public.reserve_ecount_production_verification(uuid,uuid,integer) from public;
 revoke execute on function public.finish_ecount_production_verification(uuid,integer,text,text) from public;
