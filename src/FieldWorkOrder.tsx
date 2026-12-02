@@ -154,6 +154,7 @@ export default function FieldWorkOrder(props:Props){
 
  return <section className="field-work" aria-label="현장 작업지시서">
   {!order&&<>
+   <div className="fw-list-heading"><strong>작업지시서 조회</strong><span>{names[stage]} 공정 · {counts.all}건</span></div>
    <div className="fw-stages" role="group" aria-label="공정 선택">
     {Object.entries(names).map(([code,label])=><button type="button" key={code} className={stage===code?'':'secondary'} aria-pressed={stage===code} onClick={()=>{listPosition.current=0;listRef.current?.scrollTo(0,0);previousOrder.current='';setStage(code);}}>{label}</button>)}
    </div>
@@ -172,16 +173,14 @@ export default function FieldWorkOrder(props:Props){
    </div>
    <div className="fw-scroll fw-list" ref={listRef}>
     <table className="mes-lookup-table" aria-label="작업지시서 목록">
-     <thead><tr>{['No.','작업지시서 번호','거래처','프로젝트','납기일','대상품목','완료품목','잔여품목','공정 진행률','공정 상태'].map((label,i)=><th key={label} scope="col" className={'fw-list-col-'+i}>{label}</th>)}</tr></thead>
-     <tbody>{rows.filter(row=>listState==='all'||row.state===listState).map((row,i)=><tr key={row.order.id} onClick={()=>openOrder(row.order.id)}>
-      <td className="fw-list-col-0">{i+1}</td>
-      <td><button type="button" ref={previousOrder.current===row.order.id?listButton:undefined} className="secondary mes-order-number-select" onClick={e=>{e.stopPropagation();openOrder(row.order.id);}}>{row.order.order_no}</button>
-       <small className="fw-compact">{row.order.customer} · {row.order.project||'—'}</small>
+     <thead><tr>{['작업지시서 번호','거래처 / 프로젝트','납기일','공정 진행률','공정 상태'].map((label,i)=><th key={label} scope="col" className={'fw-list-col-'+i}>{label}</th>)}</tr></thead>
+     <tbody>{rows.filter(row=>listState==='all'||row.state===listState).map(row=><tr key={row.order.id} onClick={()=>openOrder(row.order.id)}>
+      <td className="fw-order-id"><button type="button" ref={previousOrder.current===row.order.id?listButton:undefined} className="fw-order-link" onClick={e=>{e.stopPropagation();openOrder(row.order.id);}}>{row.order.order_no}</button>
       </td>
-      <td className="fw-list-col-2">{row.order.customer}</td><td className="fw-list-col-3">{row.order.project||'—'}</td>
-      <td>{row.order.due_date||'미정'}</td><td className="fw-list-col-5">{row.count}</td><td className="fw-list-col-6">{row.completed}</td><td className="fw-list-col-7">{row.pending}</td>
-      <td><strong>{row.percent}%</strong><small className="fw-compact">완료 {row.completed}/{row.count} · 잔여 {row.pending}</small></td>
-      <td><span className={'fw-state '+row.state}>{states[row.state]}</span></td>
+      <td className="fw-customer"><strong>{row.order.customer}</strong><small>{row.order.project||'—'}</small></td>
+      <td className="fw-due">{row.order.due_date||'미정'}</td>
+      <td className="fw-progress"><div><strong>{row.completed}/{row.count} · {row.percent}%</strong><small>잔여 {row.pending}</small></div><progress max={100} value={row.percent} aria-label={names[stage]+' 진행률'} className={row.state}/></td>
+      <td className="fw-status-cell"><span className={'fw-state '+row.state}>{states[row.state]}</span><span className="fw-chevron" aria-hidden="true">›</span></td>
      </tr>)}</tbody>
     </table>
     {!counts[listState]&&<p className="fw-empty">해당하는 작업지시서가 없습니다.</p>}
