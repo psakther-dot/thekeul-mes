@@ -126,4 +126,52 @@ end;
 $$;
 revoke all on function public.approve_mes_sales_production(uuid,integer,text,jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.approve_mes_sales_production(uuid,integer,text,jsonb) to authenticated;
+
+-- All interactive initial creation now goes through the approval transaction.
+revoke insert on public.orders from anon, authenticated;
+
+create function public.guard_approved_production_order_changes()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare
+  approved boolean;
+  affected uuid;
+begin
+  if tg_table_name='mes_sales_orders' then
+    affected := old.id;
+    select exists(select from public.mes_production_approvals where sales_order_id=affected) into approved;
+  elsif tg_table_name='orders' then
+    affected := old.id;
+    select exists(select from public.mes_production_approvals where production_order_id=affected) into approved;
+    if approved and tg_op='UPDATE' then
+      if (to_jsonb(old)-'shipment_status')=(to_jsonb(new)-'shipment_status') then return new; end if;
+    end if;
+  elsif tg_table_name='order_lines' then
+    if tg_op='INSERT' then affected := new.order_id; else affected := old.order_id; end if;
+    select exists(select from public.mes_production_approvals where production_order_id=affected) into approved;
+    if not approved and tg_op='UPDATE' then
+      select exists(select from public.mes_production_approvals where production_order_id=new.order_id) into approved;
+    end if;
+  else
+    if tg_op='INSERT' then affected := new.line_id; else affected := old.line_id; end if;
+    select exists(select from public.mes_production_approvals a join public.order_lines l on l.order_id=a.production_order_id
+                  where l.id=affected) into approved;
+    if not approved and tg_op='UPDATE' then
+      select exists(select from public.mes_production_approvals a join public.order_lines l on l.order_id=a.production_order_id
+                    where l.id=new.line_id) into approved;
+    end if;
+  end if;
+  if approved then raise exception 'Production already approved; a change approval is required'; end if;
+  if tg_op='DELETE' then return old; end if;
+  return new;
+end;
+$$;
+revoke all on function public.guard_approved_production_order_changes() from public, anon, authenticated, service_role;
+create trigger mes_approved_sales_guard before update or delete on public.mes_sales_orders
+for each row execute function public.guard_approved_production_order_changes();
+create trigger mes_approved_order_guard before update or delete on public.orders
+for each row execute function public.guard_approved_production_order_changes();
+create trigger mes_approved_line_guard before insert or update or delete on public.order_lines
+for each row execute function public.guard_approved_production_order_changes();
+create trigger mes_approved_stage_guard before insert or update or delete on public.line_stages
+for each row execute function public.guard_approved_production_order_changes();
 commit;
