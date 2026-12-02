@@ -61,3 +61,28 @@ $$;
 
 revoke execute on function public.reserve_ecount_production_verification(uuid,uuid,integer) from public;
 revoke execute on function public.finish_ecount_production_verification(uuid,integer,text,text) from public;
+
+-- Compare the reviewed snapshot while holding the same lock used for order edits.
+create function public.reserve_ecount_reviewed_production_verification(
+    p_order_id uuid, p_user_id uuid, p_revision integer, p_header jsonb, p_lines jsonb
+) returns boolean
+language plpgsql
+set search_path = ''
+as $$
+declare
+    target public.mes_sales_orders;
+begin
+    if p_order_id is null or p_revision is null or p_header is null or p_lines is null then
+        return false;
+    end if;
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_order_id::text, 0));
+    select * into target from public.mes_sales_orders
+      where id = p_order_id and revision = p_revision for update;
+    if not found or target.header is distinct from p_header or target.lines is distinct from p_lines then
+        return false;
+    end if;
+    return public.reserve_ecount_production_verification(p_order_id,p_user_id,p_revision);
+end;
+$$;
+
+revoke execute on function public.reserve_ecount_reviewed_production_verification(uuid,uuid,integer,jsonb,jsonb) from public;
