@@ -39,3 +39,44 @@
 .fw-dialog::backdrop{background:#17243888}
 .fw-dialog label{display:block}.fw-dialog input{width:100%;font-size:16px}.fw-dialog .fw-tools{justify-content:flex-end;padding-inline:0}
 @media(max-width:520px){.field-work{font-size:12px}.fw-scroll td,.fw-scroll th{padding:2px}.fw-scroll .fw-pick{padding:0}.fw-title,.fw-tools,.fw-footer{padding:4px 6px}.fw-meta{padding-inline:6px}.fw-material{font-size:11px}.fw-footer button{padding:4px}}
+.field-work .fw-note>div{max-height:none;overflow:visible}
+.field-work .fw-hide{display:flex;gap:5px;align-items:center}
+.field-work .fw-hide input{width:20px;margin:0}
+.field-work .fw-list table{min-width:0}
+.field-work .fw-list td,.field-work .fw-list th{white-space:normal}
+.field-work .fw-list-col-0{width:44px}
+.field-work .fw-list-col-1{width:16%}
+.field-work .fw-list-col-2,.field-work .fw-list-col-4{width:11%}
+.field-work .fw-list-col-5,.field-work .fw-list-col-6,.field-work .fw-list-col-7{width:7%}
+.field-work .fw-list-col-8,.field-work .fw-list-col-9{width:9%}
+.field-work .fw-list td button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.field-work .fw-state{display:inline-block;padding:3px 5px;border-radius:4px;background:#e9edf1;color:#344358;font-weight:650}
+.field-work .fw-state.working{background:#e4f0fc;color:#164b80}
+.field-work .fw-state.complete{background:#e5f6eb;color:#155839}
+.field-work .fw-empty{padding:10px}
+.field-work .fw-compact{display:none}
+.field-work .fw-detail-col-0{width:46px}
+.field-work .fw-detail-col-1{width:38px}
+.field-work .fw-detail-col-4,.field-work .fw-detail-col-5,.field-work .fw-detail-col-6,.field-work .fw-detail-col-8,.field-work .fw-detail-col-9,.field-work .fw-detail-col-10{width:7%}
+.field-work .fw-detail-col-7{width:10%}
+.field-work .fw-detail-col-11{width:21%}
+.field-work .fw-actions{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.field-work .fw-actions button{padding:3px 6px;min-width:44px}
+.field-work .fw-actions details{margin:0;max-width:100%}
+@media(max-width:1050px){
+ .field-work .fw-detail-col-1,.field-work .fw-detail-col-3,.field-work .fw-detail-col-4,.field-work .fw-detail-col-5,.field-work .fw-detail-col-6,.field-work .fw-detail-col-10{display:none}
+ .field-work .fw-compact{display:block}
+ .field-work .fw-detail-col-11{width:25%}
+ .field-work .fw-detail-col-7,.field-work .fw-detail-col-8,.field-work .fw-detail-col-9{width:12%}
+}
+@media(max-width:760px){
+ .field-work .fw-list-col-0,.field-work .fw-list-col-2,.field-work .fw-list-col-3,.field-work .fw-list-col-5,.field-work .fw-list-col-6,.field-work .fw-list-col-7{display:none}
+ .field-work .fw-list-col-1{width:38%}
+ .field-work .fw-list-col-4,.field-work .fw-list-col-8,.field-work .fw-list-col-9{width:auto}
+}
+.field-work .fw-list tbody tr{cursor:pointer}
+.field-work .fw-list table th{position:sticky;top:0}
+.field-work .fw-detail-table td:nth-child(4){text-align:left}
+.field-work .fw-tools input[type=date]{width:auto;max-width:100%;margin:0}
+.field-work .fw-stages{flex-wrap:wrap}
+.field-work .fw-stages button{min-width:44px}
