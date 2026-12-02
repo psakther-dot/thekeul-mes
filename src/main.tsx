@@ -9,7 +9,6 @@ import SalesOrderPage from './SalesOrderPage';
 import AttachmentPanel from './AttachmentPanel';
 import {buildSaleOrderPreview} from './ecountSaleOrder';
 import { LayoutDashboard, ClipboardList, ClipboardCheck, Truck, CalendarDays, Factory, FilePlus2, Printer, Table2, ChevronDown, BarChart3 } from 'lucide-react';
-pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorkerUrl;
 const runtimeConfig=(window as Window & {THEKEUL_MES_CONFIG?:{supabaseUrl?:string;supabasePublishableKey?:string}}).THEKEUL_MES_CONFIG;
 const url=import.meta.env.VITE_SUPABASE_URL||runtimeConfig?.supabaseUrl||'';
 const key=import.meta.env.VITE_SUPABASE_ANON_KEY||runtimeConfig?.supabasePublishableKey||'';
