@@ -43,6 +43,7 @@ jobs:
             slip:'CI-SLIP', onChange(){}, disabled:false};
           const view = state => renderToStaticMarkup(React.createElement(mod.exports.default, {...props,state}));
           assert.match(view(null), /삭제 요청/);
+          assert.match(renderToStaticMarkup(React.createElement(mod.exports.default, {...props, slip:undefined, state:null})), /이카운트 삭제 요청/);
           assert.match(view({order_id:'fixture', slip_no:'CI-SLIP', confirmed_at:null}), /이카운트 삭제 대기/);
           assert.match(view({order_id:'fixture', slip_no:'CI-SLIP', confirmed_at:'2026-12-02'}), /삭제 완료/);
           console.log('PASS: saved-order deletion panel renders in all states');
