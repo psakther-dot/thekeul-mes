@@ -90,3 +90,9 @@ Keep feature development paused until the verification criteria are met. Use a d
 - MES order `MES2612-001`, ID `1ac3981d-9fb1-4148-8e12-c8b16006052e`, revision 1, passed the project snapshot validation and had no MES transmission row at read time. Customer 00150, warehouse 1000, project 01876, employee 00083, item CTB3*1*3H1.8 with master unit M, quantity 1, unit price and supply KRW 1,000, VAT KRW 100.
 - Offline payload SHA-256: `df96cdf11f54c2a4bf61e97b4ba9637349b570df905d1f260684219757bd7f73`. The rehearsal passed the exact encoded bytes to one fake transport and blocked a second invocation. No ERP request or real approval was made. Re-read and validate the exact saved revision before any authorized live verification.
 - Production execution still requires a trusted, administrator-controlled issuance and execution path, verified production credentials, and separate explicit approval. The default MES and proxy send blocks remain in place.
+
+### Production transmission journal preflight
+
+- A read-only operating database inspection confirmed that `mes_ecount_transmissions.environment` accepts `test` and `production`, but the current begin, finish, and recovery functions all reference the test environment and have no production execution path.
+- Do not use the existing test functions to journal a production request as test data. Before issuing a live approval, verify a production-only journal path in isolation that reserves the approved order/revision once, prevents a second reservation after every outcome, records the ERP slip on confirmed success, and preserves an uncertain result for manual reconciliation without retry. Retain the default MES and proxy transmission blocks.
+- No production DB changes or ERP API calls were made during this inspection.
