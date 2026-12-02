@@ -55,3 +55,10 @@ Keep feature development paused until the verification criteria are met. Use a d
 - The user confirmed that a test API key exists and specified customer `00150`, warehouse `1000`, and one product `ctb3*1*3h1.8` in M.
 - The MES payload builder passed an offline calculation using 1 M and a provisional KRW 1,000 unit price. Supply amount was KRW 1,000 and VAT was KRW 100. The product-master unit is still to be reconciled in Ecount because it is not an explicit order API field.
 - The test credential’s presence and provenance in the intended runtime, company-specific required fields, and the remote test response remain unverified. No credential values were collected and no order was submitted.
+
+### Ecount sandbox order API result — 2026-12-02 KST
+
+- The administrator confirmed the server credential matched the issued test key and executed a single order POST to the Ecount test host `sboapiAC` using document reference `MES-SANDBOX-CHECK`.
+- Reported API result: status `200`, successful lines `1`, failed lines `0`, ERP order number `20261202-1`. The probe normalized counts to strings, so the original response types are not established by this output.
+- Submitted one line for customer `00150`, warehouse `1000`, item `ctb3*1*3h1.8`, quantity 1, unit price KRW 1,000, supply KRW 1,000, VAT KRW 100, and item remark `MES API TEST`. Reconcile the stored values and M unit in the test environment if the vendor exposes a detail view. This result does not verify the company's optional fields.
+- The sandbox probe used an exclusive attempt marker and was run outside the MES order route. Independent MES duplicate prevention and transmission audit behavior remain to be verified. The test cleanup procedure and live one-order test remain pending. No production order was sent and the production send block was not changed.
