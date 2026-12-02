@@ -2,9 +2,13 @@ name: MES frontend release
 on:
   workflow_dispatch:
     inputs:
+      connection_check:
+        description: Check SSH and the server approval gate without deploying
+        type: boolean
+        default: true
       ci_run_id:
         description: Successful CI run ID (digits at the end of the run URL)
-        required: true
+        required: false
         type: string
 permissions:
   actions: read
@@ -13,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.connection_check
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -93,3 +97,33 @@ jobs:
             printf -- '- Result: %s\n' "$result" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+  check-connection:
+    if: github.ref == 'refs/heads/main' && inputs.connection_check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: mes-frontend-production
+    steps:
+      - name: Publish and verify the approved frontend candidate
+        env:
+          MES_HOST: ${{ secrets.MES_FRONTEND_HOST }}
+          MES_USER: ${{ secrets.MES_FRONTEND_USER }}
+          MES_KEY: ${{ secrets.MES_FRONTEND_KEY }}
+          MES_KNOWN_HOSTS: ${{ secrets.MES_FRONTEND_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          DIGEST=$(printf '%064d' 0)
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$MES_KEY" > "$d/key"
+          printf '%s\n' "$MES_KNOWN_HOSTS" > "$d/known_hosts"
+          set +e
+          receipt=$(printf '%s\n' "$DIGEST" | ssh -T -i "$d/key" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o HostKeyAlgorithms=ssh-ed25519 \
+            -o ConnectTimeout=15 -o ClearAllForwardings=yes "$MES_USER@$MES_HOST" publish-frontend 2>&1)
+          rc=$?
+          set -e
+          printf '%s\n' "$receipt"
+          [[ "$rc" == 1 && "$receipt" == "FRONTEND_APPROVAL_REQUIRED: $DIGEST" ]]
+          echo 'PASS: SSH connected and unapproved frontend request rejected' >> "$GITHUB_STEP_SUMMARY"
