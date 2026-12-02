@@ -317,3 +317,82 @@ jobs:
               assert stored == f"production|{expected}|1|{slip_number}", stored
               print(f"PASS: {scenario}, one transport call and one durable journal record")
           PY
+      - name: Verify a pinned and restricted database operator
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          create role ci_ecount_operator nologin;
+          create schema ci_ecount_private;
+          revoke all on schema ci_ecount_private from public;
+
+          insert into public.mes_sales_orders values
+              ('00000000-0000-4000-8000-000000000003', 'CI-PINNED', 1, '{}', '[{}]'),
+              ('00000000-0000-4000-8000-000000000004', 'CI-NOT-APPROVED', 1, '{}', '[{}]');
+
+          create function ci_ecount_private.reserve(p_order uuid, p_revision integer)
+          returns boolean language sql security definer set search_path = '' as $$
+              select case when p_order = '00000000-0000-4000-8000-000000000003'::uuid
+                            and p_revision = 1
+                     then public.reserve_ecount_production_verification(
+                          p_order, '00000000-0000-4000-8000-000000000002'::uuid, p_revision)
+                     else false end;
+          $$;
+
+          create function ci_ecount_private.finish(p_order uuid, p_revision integer, p_status text, p_slip text)
+          returns boolean language sql security definer set search_path = '' as $$
+              select case when p_order = '00000000-0000-4000-8000-000000000003'::uuid
+                            and p_revision = 1
+                     then public.finish_ecount_production_verification(p_order,p_revision,p_status,p_slip)
+                     else false end;
+          $$;
+
+          revoke all on all functions in schema ci_ecount_private from public;
+          grant usage on schema ci_ecount_private to ci_ecount_operator;
+          grant execute on function ci_ecount_private.reserve(uuid,integer),
+              ci_ecount_private.finish(uuid,integer,text,text) to ci_ecount_operator;
+
+          set role ci_ecount_operator;
+          do $$
+          declare
+              pinned constant uuid := '00000000-0000-4000-8000-000000000003';
+              other_order constant uuid := '00000000-0000-4000-8000-000000000004';
+          begin
+              if has_table_privilege(current_user,'public.mes_sales_orders','UPDATE')
+                  or has_table_privilege(current_user,'public.mes_ecount_transmissions','INSERT')
+                  or has_table_privilege(current_user,'public.mes_ecount_transmissions','UPDATE')
+                  or has_function_privilege(current_user,
+                      'public.reserve_ecount_production_verification(uuid,uuid,integer)','EXECUTE')
+                  or has_function_privilege(current_user,
+                      'public.finish_ecount_production_verification(uuid,integer,text,text)','EXECUTE') then
+                  raise exception 'Operator role has excessive access';
+              end if;
+              if ci_ecount_private.reserve(other_order,1) or ci_ecount_private.reserve(pinned,2) then
+                  raise exception 'Unapproved order or revision was accepted';
+              end if;
+              if not ci_ecount_private.reserve(pinned,1) then
+                  raise exception 'Pinned order reservation failed';
+              end if;
+              if ci_ecount_private.finish(other_order,1,'success','CI-RESTRICTED-1') then
+                  raise exception 'Unapproved order completion was accepted';
+              end if;
+              if not ci_ecount_private.finish(pinned,1,'success','CI-RESTRICTED-1') then
+                  raise exception 'Pinned order completion failed';
+              end if;
+              if ci_ecount_private.reserve(pinned,1) then
+                  raise exception 'Replicated reservation accepted';
+              end if;
+          end;
+          $$;
+          reset role;
+
+          do $$
+          begin
+              if not exists(select from public.mes_ecount_transmissions
+                  where order_no='CI-PINNED' and status='success' and attempt_count=1
+                    and environment='production' and slip_nos->>0='CI-RESTRICTED-1')
+                 or exists(select from public.mes_ecount_transmissions where order_no='CI-NOT-APPROVED') then
+                  raise exception 'Incorrect journal rows';
+              end if;
+              raise notice 'PASS: restricted operator can journal only the pinned revision without direct writes';
+          end;
+          $$;
+          SQL
