@@ -12,6 +12,13 @@ url=https://thekeul-ecount.duckdns.org
 mkdir -p "$base/backups/frontend-automation"
 exec 9>"$base/backups/frontend-automation/release.lock"
 flock -n 9
+approval="$base/backups/frontend-automation/approved"
+if [[ ! -f $approval || -L $approval ]] || ! read -r approved expires extra < "$approval" ||
+   [[ "$approved" != "$digest" || ! "$expires" =~ ^[0-9]{10}$ || -n "$extra" ]] ||
+   (( expires < $(date +%s) )); then
+  printf 'FRONTEND_APPROVAL_REQUIRED: %s\n' "$digest" >&2
+  exit 1
+fi
 work=$(mktemp -d "$base/backups/frontend-automation/release.XXXXXXXX")
 candidate="$base/staging/frontend-inbox/$digest.zip"
 [[ -f $candidate && ! -L $candidate && -d $web && ! -L $web ]]
@@ -97,6 +104,8 @@ rollback() {
 }
 # Check that the current release is recoverable before invoking the publisher.
 verify "$work/previous-assets"
+(( expires >= $(date +%s) ))
+mv -T -- "$approval" "$work/approval-used"
 trap rollback EXIT HUP INT TERM
 receipt=$(/usr/local/sbin/mes-publish-frontend "$digest")
 grep -Fxq "FRONTEND_DEPLOYED: $digest" <<<"$receipt"
