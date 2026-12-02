@@ -1,0 +1,194 @@
+import React,{useEffect,useRef,useState} from 'react';
+import './fieldWorkOrder.css';
+
+type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;special_note?:string;order_remark?:string;customer_contact?:string;our_contact?:string;freight_terms?:string;site_address?:string};
+type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;thickness:string;treatment:string;order_qty:number;order_unit:string;production_unit:string;factor:number;item_note?:string};
+type Stage={line_id:string;stage:string};
+type Correction={id:string;line_id:string;stage:string;qty:number;reason:string;created_at:string};
+type Entry={line:Line;quantity:number};
+type Action={kind:'entry'|'batch'|'correction';orderId:string;stage:string;entries:Entry[]};
+type Props={
+ orders:Order[];lines:Line[];matchingLines:Line[];stages:Stage[];names:Record<string,string>;corrections:Correction[];
+ search:string;onSearch:(value:string)=>void;assignedStage?:string|null;worker:boolean;
+ done:(id:string,stage:string)=>number;remaining:(line:Line,stage:string)=>number;
+ record:(line:Line,stage:string,quantity:number)=>Promise<void>;
+ correct:(line:Line,stage:string,quantity:number,reason:string)=>Promise<void>;refresh:()=>Promise<void>;
+};
+const format=(qty:number)=>qty.toLocaleString('ko-KR',{maximumFractionDigits:3});
+const round=(qty:number)=>Math.round(qty*1000)/1000;
+const validPlan=(line:Line)=>!!line.production_unit?.trim()&&Number.isFinite(Number(line.factor))&&Number(line.factor)>0;
+const workstationKey='mes-workstation-stage';
+
+export default function FieldWorkOrder(props:Props){
+ const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh}=props;
+ const [stage,setStage]=useState(()=>{
+  if(worker&&assignedStage)return assignedStage;
+  try{const saved=localStorage.getItem(workstationKey);if(saved&&names[saved])return saved;}catch{/* Optional preference. */}
+  return 'cut';
+ });
+ const [orderId,setOrderId]=useState('');
+ const [filter,setFilter]=useState('all');
+ const [picked,setPicked]=useState<Set<string>>(new Set());
+ const [last,setLast]=useState<Action|null>(null);
+ const [action,setAction]=useState<Action|null>(null);
+ const [quantity,setQuantity]=useState('');
+ const [reason,setReason]=useState('');
+ const [status,setStatus]=useState('');
+ const [error,setError]=useState('');
+ const [busy,setBusy]=useState(false);
+ const lock=useRef(false);
+ const scroll=useRef<HTMLDivElement>(null);
+ const dialog=useRef<HTMLDialogElement>(null);
+ const canWrite=!worker||stage===assignedStage;
+ const stageIds=new Set(stages.filter(item=>item.stage===stage).map(item=>item.line_id));
+ const stageLines=lines.filter(line=>stageIds.has(line.id));
+ const orderIds=new Set(matchingLines.filter(line=>stageIds.has(line.id)).map(line=>line.order_id));
+ const available=orders.filter(item=>orderIds.has(item.id));
+ const order=available.find(item=>item.id===orderId)??available[0];
+ const items=stageLines.filter(line=>line.order_id===order?.id).sort((a,b)=>a.line_no-b.line_no);
+ const left=(line:Line)=>round(Math.max(0,remaining(line,stage)));
+ const completed=items.filter(line=>validPlan(line)&&left(line)===0).length;
+ const shown=items.filter(line=>filter==='all'||(filter==='done'?(validPlan(line)&&left(line)===0):!validPlan(line)||left(line)>0));
+ const selectionKey=(line:Line)=>stage+':'+line.id;
+ const targets=items.filter(line=>picked.has(selectionKey(line))&&validPlan(line)&&left(line)>0);
+ const lastHere=last&&last.orderId===order?.id&&last.stage===stage?last:null;
+ const first=action?.entries[0]?.line;
+ const [post,setPost]=useState(stage==='plate'?'plate':'paint');
+
+ useEffect(()=>{
+  if(action&&!dialog.current?.open)dialog.current?.showModal();
+ },[action]);
+ useEffect(()=>{
+  if(scroll.current)scroll.current.scrollTop=0;
+ },[stage,order?.id,filter]);
+
+ function open(next:Action){
+  setQuantity(next.kind==='correction'?String(next.entries[0].quantity):'');
+  setReason('');setError('');setAction(next);
+ }
+ function close(){
+  if(lock.current)return;
+  dialog.current?.close();setAction(null);
+ }
+ function toggle(line:Line){
+  const key=selectionKey(line);
+  setPicked(old=>{const next=new Set(old);if(next.has(key))next.delete(key);else next.add(key);return next;});
+ }
+ async function submit(event:React.FormEvent){
+  event.preventDefault();
+  if(!action||lock.current||!canWrite||!order||action.stage!==stage||action.orderId!==order.id)return;
+  const current=items.find(line=>line.id===first?.id);
+  const qty=Number(quantity);
+  if(action.kind!=='batch'){
+   const max=current?(action.kind==='entry'?left(current):round(done(current.id,stage))):0;
+   if(!current||!Number.isFinite(qty)||qty<=0||qty!==round(qty)||qty>max){setError('가능한 수량 이내에서 소수 셋째 자리까지 입력하세요.');return;}
+  }
+  if(action.kind==='correction'&&reason.trim().length<2){setError('취소 사유를 두 글자 이상 입력하세요.');return;}
+  lock.current=true;setBusy(true);setError('');
+  const saved:Entry[]=[];
+  let writeError='';
+  try{
+   if(action.kind==='correction'){
+    await correct(current!,stage,qty,reason.trim());
+    const latest=lastHere?.entries[0];
+    if(latest?.line.id===current!.id)setLast(null);
+   }else{
+    const entries=action.kind==='entry'?[{line:current!,quantity:qty}]:action.entries.flatMap(({line})=>{
+     const live=items.find(item=>item.id===line.id);
+     return live&&validPlan(live)&&left(live)>0?[{line:live,quantity:left(live)}]:[];
+    });
+    for(const entry of entries){
+     await record(entry.line,stage,entry.quantity);
+     saved.push(entry);
+     setLast({kind:'correction',orderId:order.id,stage,entries:[entry]});
+     if(entry.quantity>=left(entry.line))setPicked(old=>{const next=new Set(old);next.delete(selectionKey(entry.line));return next;});
+    }
+   }
+  }catch(failure){writeError=failure instanceof Error?failure.message:String(failure);}
+  try{await refresh();}catch{writeError+=(writeError?' · ':'')+'화면을 새로고침해 실적을 확인하세요.';}
+  if(writeError)setStatus(`${saved.length? saved.length+'품목 등록 후 중단 · ':''}${writeError} · 현황을 확인하세요.`);
+  else setStatus(action.kind==='correction'?'실적 취소를 기록했습니다.':saved.length+'품목의 생산실적을 등록했습니다.');
+  lock.current=false;setBusy(false);close();
+ }
+
+ return <section className="field-work" aria-label="현장 작업지시서">
+  <div className="fw-tools">
+   <input type="search" aria-label="작업지시서 검색" placeholder="발주번호 / 거래처 / 품목 검색" value={search} onChange={e=>onSearch(e.target.value)}/>
+   <select aria-label="작업지시서 선택" value={order?.id??''} onChange={e=>setOrderId(e.target.value)} disabled={busy||!available.length}>
+    {!available.length&&<option value="">작업지시서 없음</option>}
+    {available.map(item=><option key={item.id} value={item.id}>{item.order_no} · {item.customer}</option>)}
+   </select>
+   <button type="button" className="secondary" disabled={busy} onClick={()=>void refresh()}>새로고침</button>
+  </div>
+  {order&&<>
+   <div className="fw-title"><span><b>TK</b> 더클이엔지</span><strong>작업지시서</strong><strong>{order.order_no}</strong></div>
+   <dl className="fw-meta">
+    <div><dt>거래처</dt><dd>{order.customer}</dd></div><div><dt>납기일자</dt><dd>{order.due_date||'미정'}</dd></div>
+    <div className="fw-wide"><dt>프로젝트</dt><dd>{order.project||'—'}</dd></div><div className="fw-wide"><dt>비고</dt><dd>{order.order_remark||'—'}</dd></div>
+   </dl>
+   <details className="fw-details"><summary>상세정보</summary><dl>
+    <div><dt>거래처 담당자</dt><dd>{order.customer_contact||'—'}</dd></div><div><dt>당사 담당자</dt><dd>{order.our_contact||'—'}</dd></div>
+    <div><dt>현장주소</dt><dd>{order.site_address||'—'}</dd></div><div><dt>운임부담</dt><dd>{order.freight_terms||'—'}</dd></div>
+   </dl></details>
+   {order.special_note?.trim()&&<details className="fw-note" open key={order.id}><summary>공통 특이사항</summary>
+    <div>{order.special_note.split('\n').map((line,i)=><span key={i} className={/^\s*\*{2,}/.test(line)?'fw-warning':''}>{line}{'\n'}</span>)}</div>
+   </details>}
+  </>}
+  <div className="fw-stages" role="group" aria-label="공정 선택">
+   {Object.entries({...names,post:'후처리'}).filter(([code])=>code!=='paint'&&code!=='plate').sort(([a],[b])=>['cut','bend','weld','post','form'].indexOf(a)-['cut','bend','weld','post','form'].indexOf(b)).map(([code,label])=>{
+    const chosen=code==='post'?(stage==='plate'||stage==='paint'):stage===code;
+    return <button type="button" key={code} disabled={busy} className={chosen?'':'secondary'} aria-pressed={chosen} onClick={()=>setStage(code==='post'?post:code)}>{label}</button>;
+   })}
+  </div>
+  <div className="fw-tools">
+   {(stage==='plate'||stage==='paint')&&<label>후처리 <select value={stage} onChange={e=>{setPost(e.target.value);setStage(e.target.value);}}><option value="paint">도장</option><option value="plate">도금</option></select></label>}
+   <button type="button" className="secondary" disabled={busy||!canWrite} onClick={()=>{
+    try{localStorage.setItem(workstationKey,stage);setStatus(names[stage]+' 공정을 이 기기의 기본값으로 저장했습니다.');}
+    catch{setStatus('기기 기본 공정을 저장하지 못했습니다.');}
+   }}>기본 공정으로 사용</button>
+   {!canWrite&&<span>조회 전용 · 등록 가능 공정 {assignedStage?names[assignedStage]:'미지정'}</span>}
+  </div>
+  {order?<><div className="fw-tools"><strong>{names[stage]} 작업지시 · {items.length}품목</strong><span>완료 {completed} / 미완료 {items.length-completed}</span></div>
+   <div className="fw-filters" role="group" aria-label="완료 필터">
+    {[['all','전체'],['pending','미완료'],['done','완료']].map(([key,label])=><button key={key} type="button" className={filter===key?'':'secondary'} aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}</button>)}
+   </div>
+   <div className="fw-scroll" ref={scroll}>
+    <table aria-label="공정별 작업 품목"><colgroup><col className="fw-pick-col"/><col className="fw-name-col"/><col/><col className="fw-qty-col"/><col className="fw-qty-col"/><col className="fw-left-col"/></colgroup>
+     <thead><tr>{['No.','품목명 / 재질·두께','규격 / 적요','수주','완료','잔여'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+     <tbody>{shown.map(line=>{
+      const ready=validPlan(line), remainingQty=left(line), doneQty=round(done(line.id,stage)), checked=picked.has(selectionKey(line))&&remainingQty>0;
+      const finished=ready&&remainingQty===0;
+      return <tr key={line.id} className={checked?'fw-selected':finished?'fw-finished':''}>
+       <td className="fw-pick"><button type="button" aria-label={line.line_no+'번 품목 선택'} aria-pressed={checked} disabled={busy||!canWrite||!ready||finished} onClick={()=>toggle(line)}><span>{checked?'✓':line.line_no}</span></button></td>
+       <td><strong>{line.item_name}</strong><div className="fw-material">{line.treatment&&<span>{line.treatment}</span>}{line.thickness&&<b>{line.thickness}</b>}</div></td>
+       <td>{line.spec}{line.item_note&&<small>{line.item_note}</small>}</td>
+       <td>{format(Number(line.order_qty))} <small>{line.order_unit}</small></td>
+       <td>{doneQty>0&&canWrite?<button type="button" className="secondary fw-count" disabled={busy} aria-label={line.line_no+'번 실적 취소'} onClick={()=>open({kind:'correction',orderId:order.id,stage,entries:[{line,quantity:doneQty}]})}>{format(doneQty)} <small>{line.production_unit}</small></button>:<>{format(doneQty)} <small>{line.production_unit}</small></>}</td>
+       <td>{!ready?<small>단위·환산 확인</small>:finished?<strong>✓ 완료</strong>:canWrite?<button type="button" className="secondary fw-remain" disabled={busy} aria-label={line.line_no+'번 잔여수량 등록'} onClick={()=>open({kind:'entry',orderId:order.id,stage,entries:[{line,quantity:remainingQty}]})}>{format(remainingQty)} <small>{line.production_unit}</small></button>:<>{format(remainingQty)} <small>{line.production_unit}</small></>}</td>
+      </tr>;
+     })}{!shown.length&&<tr><td colSpan={6}>표시할 품목이 없습니다.</td></tr>}</tbody>
+    </table>
+   </div>
+   <div className="fw-footer">
+    <button type="button" className="secondary" disabled={!lastHere||busy||!canWrite} onClick={()=>{if(lastHere)open(lastHere);}}>마지막 등록 취소</button>
+    <strong>선택 {targets.length}개</strong>
+    <button type="button" disabled={!targets.length||busy||!canWrite} onClick={()=>open({kind:'batch',orderId:order.id,stage,entries:targets.map(line=>({line,quantity:left(line)}))})}>선택 품목 완료</button>
+   </div>
+  </>:<p>이 공정에 표시할 작업지시서가 없습니다.</p>}
+  <p role="status">{status}</p>
+  <dialog ref={dialog} className="fw-dialog" aria-labelledby="fw-dialog-title" onCancel={e=>{e.preventDefault();close();}}>
+   <form onSubmit={submit} noValidate>
+    <h3 id="fw-dialog-title">{action?.kind==='batch'?'선택 품목 완료':action?.kind==='correction'?'생산실적 취소':'생산실적 등록'}</h3>
+    {action?.kind==='batch'?<p>{names[stage]} · {action.entries.length}품목 잔여 전량 등록</p>:first&&<>
+     <strong>{first.line_no}번 · {first.item_name}</strong><p>{first.spec} · {names[stage]} · 잔여 {format(left(first))} {first.production_unit}</p>
+     <label>{action?.kind==='correction'?'취소수량':'이번 생산수량'}<input type="number" min="0.001" step="0.001" inputMode="decimal" disabled={busy} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
+     {action?.kind==='correction'?<><label>취소 사유<input value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>
+      {corrections.some(row=>row.line_id===first.id&&row.stage===stage)&&<details><summary>취소 이력</summary>{corrections.filter(row=>row.line_id===first.id&&row.stage===stage).map(row=><p key={row.id}>{format(Number(row.qty))} {first.production_unit} · {row.reason} · {new Date(row.created_at).toLocaleString('ko-KR')}</p>)}</details>}</>:
+      <div className="fw-tools">{[1,5,10].map(n=><button key={n} type="button" className="secondary" disabled={busy} onClick={()=>setQuantity(String(round(Math.min(left(first),(Number(quantity)||0)+n))))}>+{n}</button>)}<button type="button" className="secondary" disabled={busy} onClick={()=>setQuantity(String(left(first)))}>전량</button></div>}
+    </>}
+    {error&&<p role="alert">{error}</p>}
+    <div className="fw-tools"><button type="button" className="secondary" disabled={busy} onClick={close}>닫기</button><button type="submit" disabled={busy}>{busy?'처리 중…':action?.kind==='correction'?'취소 확인':'등록 확인'}</button></div>
+   </form>
+  </dialog>
+ </section>;
+}
