@@ -457,11 +457,13 @@ jobs:
           PYTHONPATH: automation
         run: |
           psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          create role ci_pinned_runner login noinherit password 'isolated-runner';
+          grant mes_ecount_verification_operator to ci_pinned_runner with inherit false, set true;
           delete from public.mes_ecount_transmissions where order_no='CI-MES2612-001';
           update public.mes_sales_orders set header='{"memo":"quotation '' and 한글"}',
               lines='[{"code":"CI-ONLY"}]' where order_no='CI-MES2612-001';
           SQL
-          PGOPTIONS='-c role=mes_ecount_verification_operator' python3 - <<'PY'
+          PGUSER=ci_pinned_runner PGPASSWORD=isolated-runner python3 - <<'PY'
           from datetime import datetime, timedelta, timezone
           from pathlib import Path
           from tempfile import TemporaryDirectory
