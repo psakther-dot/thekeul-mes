@@ -99,8 +99,9 @@ const server=createServer(async(req,res)=>{
 }).listen(0,'127.0.0.1');
 try{
  await new Promise(resolve=>server.once('listening',resolve));
+ for(const viewport of ['768,1024','1440,900']){
  const output=await new Promise((resolve,reject)=>{
-  const child=spawn('google-chrome',['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--window-size=768,1024','--virtual-time-budget=15000','--dump-dom','http://127.0.0.1:'+server.address().port+'/']);
+  const child=spawn('google-chrome',['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--window-size='+viewport,'--virtual-time-budget=15000','--dump-dom','http://127.0.0.1:'+server.address().port+'/']);
   let html='';child.stdout.on('data',part=>html+=part);child.stderr.resume();
   const timeout=setTimeout(()=>child.kill(),30000);
   child.on('error',reject);child.on('close',code=>{clearTimeout(timeout);if(code!==0)reject(Error('Chrome exit '+code));else resolve(html);});
@@ -108,5 +109,7 @@ try{
  assert.match(output,/data-field-test="pass"/,output.match(/data-field-error="[^"]+"/)?.[0]??output.slice(-1200));
  assert.deepEqual(entries.slice(initialCount).map(row=>row.qty),[5,20,20,20]);
  assert.deepEqual(corrections.map(row=>row.qty),[20]);
- console.log('PASS: portrait Chrome, 21/70/120 rows, units, sticky header, partial and batch, preserved scroll/selection, read-only alternate stage');
+ entries.length=initialCount;corrections.length=0;
+ }
+ console.log('PASS: portrait tablet and desktop Chrome, 21/70/120 rows, units, sticky header, partial and batch, preserved scroll/selection, read-only alternate stage');
 }finally{server.close();}
