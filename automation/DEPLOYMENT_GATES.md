@@ -84,3 +84,9 @@ Keep feature development paused until the verification criteria are met. Use a d
 - [Run 46790434012](https://github.com/psakther-dot/thekeul-mes/actions/runs/46790434012) verified a one-use approval primitive against mismatched order ID, revision, payload, line count, and expiry, plus concurrent and later repeat claims. It persists a consumed marker before returning. This is an isolated helper with no external calls. A trusted issuance and storage process, an integrated runner that validates and sends the same payload once, and an explicitly selected live order are still required. Production sending remains blocked.
 
 - [Run 46790703202](https://github.com/psakther-dot/thekeul-mes/actions/runs/46790703202) exercised the one-use runner with a fake transport. It consumed approval before submitting the approved bytes, recorded the slip on success, and prevented a second transport call after explicit rejection or timeout. No real transport, administrator issuance process, production credentials, or real order were used. Production send remains blocked.
+
+### Designated order rehearsal
+
+- MES order `MES2612-001`, ID `1ac3981d-9fb1-4148-8e12-c8b16006052e`, revision 1, passed the project snapshot validation and had no MES transmission row at read time. Customer 00150, warehouse 1000, project 01876, employee 00083, item CTB3*1*3H1.8 with master unit M, quantity 1, unit price and supply KRW 1,000, VAT KRW 100.
+- Offline payload SHA-256: `df96cdf11f54c2a4bf61e97b4ba9637349b570df905d1f260684219757bd7f73`. The rehearsal passed the exact encoded bytes to one fake transport and blocked a second invocation. No ERP request or real approval was made. Re-read and validate the exact saved revision before any authorized live verification.
+- Production execution still requires a trusted, administrator-controlled issuance and execution path, verified production credentials, and separate explicit approval. The default MES and proxy send blocks remain in place.
