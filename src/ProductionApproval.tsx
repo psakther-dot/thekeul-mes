@@ -100,12 +100,12 @@ export default function ProductionApproval({db, initialOrder, onApproved}:{
    {order&&<>
     <p>{order.order_no} · 개정 {order.revision} · {order.lines.length}개 품목</p>
     <label>현장 공통 작업 지시 <textarea maxLength={4000} value={note} onChange={e=>setNote(e.target.value)}/></label>
-    <div className="so-scroll"><table><thead><tr><th>품목 / 규격</th><th>수주수량</th><th>생산 단위</th><th>환산계수</th><th>계획 생산수량</th><th>필요 공정</th></tr></thead><tbody>
+    <div className="so-scroll"><table><thead><tr><th>품목 / 규격</th><th>수주수량</th><th>생산 단위</th><th>환산계수 (수주 ÷ 생산)</th><th>계획 생산수량</th><th>필요 공정</th></tr></thead><tbody>
     {order.lines.map((line,i)=>{
      const item=plan[i];
      if(!item)return null;
      const orderUnit=(line.unit??'').trim().toUpperCase();
-     const quantity=Number(line.qty)*Number(item.factor);
+     const quantity=Number(line.qty)/Number(item.factor);
      return <tr key={i}><td>{line.name} {line.spec}</td><td>{line.qty} {orderUnit}</td>
       <td><select aria-label={(i+1)+'행 생산 단위'} value={item.productionUnit} onChange={e=>change(i,{productionUnit:e.target.value,factor:e.target.value===orderUnit?'1':''})}>
        <option value="">선택</option>{units.map(unit=><option key={unit}>{unit}</option>)}</select></td>
