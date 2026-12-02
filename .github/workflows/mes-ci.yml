@@ -11,6 +11,32 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          backend=true
+          if [[ "$BASE" =~ ^[a-f0-9]{40}$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git diff --no-renames --name-only -z "$BASE" "$GITHUB_SHA" > "$RUNNER_TEMP/mes-changes"
+            backend=false
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                src/*|public/*|index.html|package.json|package-lock.json|vite.config.*|tsconfig*.json) ;;
+                *) backend=true ;;
+              esac
+            done < "$RUNNER_TEMP/mes-changes"
+          fi
+          printf 'backend=%s\n' "$backend" >> "$GITHUB_OUTPUT"
   build-and-mock-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -67,12 +93,6 @@ jobs:
           console.log('PASS: saved-order deletion panel renders in all states');
           JS
       - run: node --test automation/project-mock.test.mjs automation/project-mock-worker.test.mjs
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m unittest discover -s automation -p 'test_*mapping.py' -v
-      - name: Check server syntax
-        run: python -m py_compile server/mes_orders.py
       - name: Preserve tested frontend build
         uses: actions/upload-artifact@v4
         with:
@@ -80,6 +100,21 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 7
+  build-backend:
+    needs: classify
+    if: needs.classify.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s automation -p 'test_*mapping.py' -v
+      - name: Check server syntax
+        run: python -m py_compile server/mes_orders.py
       - name: Prepare checked server candidate
         run: |
           set -euo pipefail
@@ -95,7 +130,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   verify-published-candidate:
-    needs: build-and-mock-test
+    needs: build-backend
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -149,12 +184,21 @@ jobs:
           )
           test "$receipt" = "STAGED: $digest"
           printf '%s\n' "$receipt"
+  stage-frontend:
+    needs: build-and-mock-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt-development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      digest: ${{ steps.stage.outputs.digest }}
+    steps:
       - uses: actions/download-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt-development'
         with:
           name: mes-frontend-${{ github.sha }}
           path: frontend-candidate/
       - name: Stage verified frontend bundle
+        id: stage
         if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt-development'
         shell: bash
         env:
@@ -187,3 +231,12 @@ jobs:
           )
           test "$receipt" = "FRONTEND_STAGED: $digest"
           printf '%s\n' "$receipt"
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          printf '### Staged frontend\n\n- Commit: `%s`\n- CI run: `%s`\n- Candidate SHA256: `%s`\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          jq -n --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg digest "$digest" '{commit:$commit,run:$run,digest:$digest}' > frontend-receipt.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mes-frontend-receipt
+          path: frontend-receipt.json
+          if-no-files-found: error
+          retention-days: 7
