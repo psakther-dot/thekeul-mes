@@ -659,6 +659,14 @@ jobs:
             exception when raise_exception then
               if sqlerrm<>'A process with recorded activity cannot be removed' then raise; end if;
             end;
+            request:=public.request_mes_production_change(work_line,9,'350',array['cut','bend'],'withdrawn change');
+            if not public.cancel_mes_production_change(request) then raise exception 'Cancel failed'; end if;
+            begin
+              perform public.approve_mes_production_change(request);
+              raise exception 'Cancelled request approved';
+            exception when raise_exception then
+              if sqlerrm<>'Production change was cancelled' then raise; end if;
+            end;
             request:=public.request_mes_production_change(work_line,9,'400',array['cut','weld'],'customer revision');
             if (select order_qty from public.order_lines where id=work_line)<>6 then
               raise exception 'Pending request altered live plan';
