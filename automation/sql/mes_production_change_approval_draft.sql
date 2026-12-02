@@ -10,10 +10,14 @@ create table public.mes_production_changes (
   requested_at timestamptz not null default now(),
   approved_by uuid,
   approved_at timestamptz,
+  cancelled_by uuid,
+  cancelled_at timestamptz,
+  check ((cancelled_by is null) = (cancelled_at is null)),
+  check (approved_at is null or cancelled_at is null),
   check ((approved_by is null) = (approved_at is null))
 );
 create unique index mes_production_one_pending_change
-  on public.mes_production_changes(line_id) where approved_at is null;
+  on public.mes_production_changes(line_id) where approved_at is null and cancelled_at is null;
 alter table public.mes_production_changes enable row level security;
 revoke all on public.mes_production_changes from public, anon, authenticated, service_role;
 grant select on public.mes_production_changes to authenticated;
@@ -110,6 +114,7 @@ begin
   if auth.uid() is null or not public.is_admin() then raise exception 'Administrator required'; end if;
   select * into change from public.mes_production_changes where id=p_request_id for update;
   if not found then raise exception 'Production change not found'; end if;
+  if change.cancelled_at is not null then raise exception 'Production change was cancelled'; end if;
   if change.approved_at is not null then return change.line_id; end if;
   select * into line from public.order_lines where id=change.line_id for update;
   if not found or public.mes_production_line_snapshot(line.id) is distinct from change.before_plan then
@@ -148,4 +153,15 @@ revoke all on function public.mes_production_line_snapshot(uuid),
  public.approve_mes_production_change(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.request_mes_production_change(uuid,numeric,text,text[],text),
  public.approve_mes_production_change(uuid) to authenticated;
+create function public.cancel_mes_production_change(p_request_id uuid)
+returns boolean language plpgsql security definer set search_path='' as $$
+begin
+  if auth.uid() is null or not public.is_admin() then raise exception 'Administrator required'; end if;
+  update public.mes_production_changes set cancelled_by=auth.uid(),cancelled_at=now()
+  where id=p_request_id and approved_at is null and cancelled_at is null;
+  return found;
+end;
+$$;
+revoke all on function public.cancel_mes_production_change(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.cancel_mes_production_change(uuid) to authenticated;
 commit;
