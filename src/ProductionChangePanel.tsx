@@ -4,7 +4,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 const choices = [['cut','절단'],['bend','절곡'],['weld','용접'],['plate','도금'],['paint','도장'],['form','포밍']];
 type Line={id:string;line_no:number;item_name:string;order_qty:number;order_unit:string;spec:string;line_stages:{stage:string;sort_order:number}[]};
 type Plan={quantity:number;spec:string;stages:string[]};
-type Change={id:string;line_id:string;before_plan:Plan;after_plan:Plan;reason:string;approved_at:string|null};
+type Change={id:string;line_id:string;before_plan:Plan;after_plan:Plan;reason:string;approved_at:string|null;cancelled_at:string|null};
 type WorkOrder={id:string;number:string};
 
 const describe=(plan:Plan)=>[plan.quantity,plan.spec||'규격 미입력',plan.stages.map(code=>choices.find(([key])=>key===code)?.[1]??code).join(' · ')].join(' / ');
@@ -35,7 +35,7 @@ export default function ProductionChangePanel({db,orders,onApproved}:{
    const rows=(items.data??[]) as Line[];
    setLines(rows);
    if(!rows.length)return;
-   const audit=await db.from('mes_production_changes').select('id,line_id,before_plan,after_plan,reason,approved_at')
+   const audit=await db.from('mes_production_changes').select('id,line_id,before_plan,after_plan,reason,approved_at,cancelled_at')
     .in('line_id',rows.map(row=>row.id)).order('requested_at',{ascending:false});
    if(!active)return;
    if(audit.error){setNotice(audit.error.message);return;}
@@ -52,19 +52,20 @@ export default function ProductionChangePanel({db,orders,onApproved}:{
   setReason('');setNotice('');
  }
 
- async function submit(request?:Change){
+ async function submit(request?:Change, cancel=false){
   if(busy)return;
   if(!request&&(!current||!reason.trim()||!stages.length||!Number.isFinite(Number(quantity))||Number(quantity)<=0))return;
-  if(request&&!window.confirm('이 변경을 승인해 현장 작업지시에 적용할까요?'))return;
+  if(request&&!window.confirm(cancel?'이 변경 요청을 취소할까요?':'이 변경을 승인해 현장 작업지시에 적용할까요?'))return;
   setBusy(true);setNotice('');
   try{
    const result=request
-    ? await db.rpc('approve_mes_production_change',{p_request_id:request.id})
+    ? await db.rpc(cancel?'cancel_mes_production_change':'approve_mes_production_change',{p_request_id:request.id})
     : await db.rpc('request_mes_production_change',{p_line_id:lineId,p_quantity:quantity,p_spec:spec,p_stages:stages,p_reason:reason});
    if(result.error)throw result.error;
+   if(cancel&&result.data!==true)throw Error('요청 상태를 다시 확인하세요.');
    chooseLine('');refresh(value=>value+1);
-   setNotice(request?'변경 승인 완료':'변경 요청 저장 완료');
-   if(request)await onApproved();
+   setNotice(cancel?'변경 요청 취소 완료':request?'변경 승인 완료':'변경 요청 저장 완료');
+   if(request&&!cancel)await onApproved();
   }catch(error){
    setNotice('처리 실패: '+String((error as {message?:string})?.message??error));
   }finally{setBusy(false);}
@@ -89,9 +90,9 @@ export default function ProductionChangePanel({db,orders,onApproved}:{
      onClick={()=>void submit()}>변경 요청 저장</button>
    </>}
    {changes.map(change=><article key={change.id}>
-    <strong>{lines.find(line=>line.id===change.line_id)?.item_name} · {change.approved_at?'변경 승인 완료':'변경 승인 대기'}</strong>
+    <strong>{lines.find(line=>line.id===change.line_id)?.item_name} · {change.cancelled_at?'변경 요청 취소':change.approved_at?'변경 승인 완료':'변경 승인 대기'}</strong>
     <p>{describe(change.before_plan)} → {describe(change.after_plan)}</p><p>{change.reason}</p>
-    {!change.approved_at&&<button type="button" onClick={()=>void submit(change)}>변경 승인</button>}
+    {!change.approved_at&&!change.cancelled_at&&<><button type="button" onClick={()=>void submit(change)}>변경 승인</button><button type="button" onClick={()=>void submit(change,true)}>요청 취소</button></>}
    </article>)}
   </fieldset>
   <p role="status">{notice}</p>
