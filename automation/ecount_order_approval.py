@@ -66,14 +66,19 @@ class OrderApproval:
             os.close(parent)
 
 
-def run_one_order(approval, directory, order_id, revision, payload, submit):
+def run_one_order(approval, directory, order_id, revision, payload, submit, *, reserve=None, finish=None):
     """Send the exact approved bytes through a single-attempt transport.
 
     The caller supplies the transport, which must disable redirects and retries.
     A missing result record after consumption requires reconciliation.
     """
+    if (reserve is None) != (finish is None):
+        raise ValueError("Reservation and completion must be configured together")
+
     body = encode_payload(payload)
     approval.consume(directory, order_id, revision, json.loads(body))
+    if reserve is not None and reserve(order_id, revision) is not True:
+        raise RuntimeError("Production reservation rejected; no order request made")
 
     outcome = {"status": "unknown"}
     try:
@@ -106,4 +111,6 @@ def run_one_order(approval, directory, order_id, revision, payload, submit):
         os.fsync(parent)
     finally:
         os.close(parent)
+    if finish is not None and finish(order_id, revision, outcome) is not True:
+        raise RuntimeError("Production outcome requires reconciliation; do not resend")
     return outcome
