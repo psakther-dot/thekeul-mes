@@ -10,19 +10,19 @@ REVISION = 1
 
 
 class PinnedJournal:
-    def __init__(self, admin_id, header, lines):
+    def __init__(self, admin_id, header, lines, *, env=None):
+        self.env = env
         self.admin_id = str(UUID(str(admin_id)))
         self.header = json.dumps(header, ensure_ascii=False, allow_nan=False)
         self.lines = json.dumps(lines, ensure_ascii=False, allow_nan=False)
 
-    @staticmethod
-    def _call(statement, **parameters):
+    def _call(self, statement, **parameters):
         command = ["psql", "-XAtqw", "-v", "ON_ERROR_STOP=1"]
         for key, value in parameters.items():
             command += ["-v", f"{key}={value}"]
         result = subprocess.run(
             command, input="SET ROLE mes_ecount_verification_operator;\n" + statement,
-            text=True, capture_output=True, timeout=10
+            text=True, capture_output=True, timeout=10, env=self.env
         )
         if result.returncode or result.stdout.strip() not in ("t", "f"):
             raise RuntimeError("MES journal result unavailable")
