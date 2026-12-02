@@ -3,6 +3,7 @@ on:
   push:
     branches: [chatgpt-development]
     paths:
+      - 'automation/sql/mes_production_change_approval_draft.sql'
       - 'automation/sql/mes_production_approval_draft.sql'
       - 'automation/sql/ecount_order_deletion_draft.sql'
       - '.github/workflows/mes-db-concurrency.yml'
@@ -621,6 +622,61 @@ jobs:
               if sqlerrm<>'Production already approved; a change approval is required' then raise; end if;
             end;
             raise notice 'PASS: approval-only publication, rollback, idempotency and work data verified';
+          end;
+          $$;
+          SQL
+      - name: Verify production amendments preserve stage history
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          create table public.production_entries (line_id uuid, stage text, qty numeric);
+          create table public.production_corrections (line_id uuid, stage text, qty numeric);
+          insert into public.production_entries
+            select l.id,'cut',2 from public.order_lines l join public.orders o on o.id=l.order_id
+            where o.order_no='CI-APPROVE';
+          insert into public.production_corrections
+            select l.id,'cut',1 from public.order_lines l join public.orders o on o.id=l.order_id
+            where o.order_no='CI-APPROVE';
+          SQL
+          psql -X -v ON_ERROR_STOP=1 -f automation/sql/mes_production_change_approval_draft.sql
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          declare work_line uuid; request uuid;
+          begin
+            perform set_config('fixture.uid','00000000-0000-4000-8000-000000000002',true);
+            select l.id into strict work_line from public.order_lines l join public.orders o on o.id=l.order_id
+              where o.order_no='CI-APPROVE';
+            begin
+              request:=public.request_mes_production_change(work_line,2,'400',array['cut'],'too small');
+              perform public.approve_mes_production_change(request);
+              raise exception 'Quantity reduction accepted';
+            exception when raise_exception then
+              if sqlerrm<>'New production quantity is below recorded completion' then raise; end if;
+            end;
+            begin
+              request:=public.request_mes_production_change(work_line,9,'400',array['bend'],'remove recorded process');
+              perform public.approve_mes_production_change(request);
+              raise exception 'Recorded stage removed';
+            exception when raise_exception then
+              if sqlerrm<>'A process with recorded activity cannot be removed' then raise; end if;
+            end;
+            request:=public.request_mes_production_change(work_line,9,'400',array['cut','weld'],'customer revision');
+            if (select order_qty from public.order_lines where id=work_line)<>6 then
+              raise exception 'Pending request altered live plan';
+            end if;
+            if public.approve_mes_production_change(request)<>work_line then
+              raise exception 'Approved change did not preserve the work line';
+            end if;
+            if public.approve_mes_production_change(request)<>work_line
+                or not exists(select from public.order_lines where id=work_line and order_qty=9 and spec='400')
+                or (select array_agg(stage order by sort_order) from public.line_stages where line_id=work_line)
+                   is distinct from array['cut','weld']::text[]
+                or not exists(select from public.production_entries where line_id=work_line and qty=2)
+                or not exists(select from public.production_corrections where line_id=work_line and qty=1)
+                or not exists(select from public.mes_production_changes where id=request and approved_at is not null)
+                or exists(select from public.mes_production_change_permits) then
+              raise exception 'Approved change, history or audit mismatch';
+            end if;
+            raise notice 'PASS: amendments preserve entries and corrections and require separate approval';
           end;
           $$;
           SQL
