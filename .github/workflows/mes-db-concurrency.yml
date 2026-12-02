@@ -3,6 +3,7 @@ on:
   push:
     branches: [chatgpt-development]
     paths:
+      - 'automation/sql/mes_production_approval_draft.sql'
       - 'automation/sql/ecount_order_deletion_draft.sql'
       - '.github/workflows/mes-db-concurrency.yml'
       - 'automation/sql/ecount_production_verification_draft.sql'
@@ -555,6 +556,71 @@ jobs:
               raise exception 'Original order or transmission history was mutated';
             end if;
             raise notice 'PASS: deletion requested and confirmed; original records retained';
+          end;
+          $$;
+          SQL
+      - name: Verify saved orders become production work only on approval
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          create function public.is_admin() returns boolean language sql as $$
+            select exists(select from public.profiles where user_id=auth.uid() and role='admin')
+          $$;
+          create table public.orders (id uuid primary key default gen_random_uuid(), order_no text unique,
+            customer text not null, project text, due_date date, customer_contact text, our_contact text,
+            order_remark text, special_note text, freight_terms text, site_address text,
+            shipment_status text default 'in_progress');
+          create table public.order_lines (id uuid primary key default gen_random_uuid(), order_id uuid references public.orders,
+            line_no integer, item_name text, spec text, thickness text, order_qty numeric, order_unit text,
+            production_unit text, factor numeric, item_weight text, item_note text);
+          create table public.line_stages (line_id uuid references public.order_lines, stage text, sort_order integer, primary key(line_id,stage));
+          create table public.line_prices (line_id uuid primary key references public.order_lines, unit_price numeric, amount numeric);
+          insert into public.mes_sales_orders values ('00000000-0000-4000-8000-000000000006',
+            'CI-APPROVE', 1, '{"customer":"Fixture"}',
+            '[{"name":"Tray","code":"FIXTURE","spec":"300","unit":"M","qty":"6","price":"1000"}]');
+          SQL
+          psql -X -v ON_ERROR_STOP=1 -f automation/sql/mes_production_approval_draft.sql
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          declare
+            source_id constant uuid := '00000000-0000-4000-8000-000000000006';
+            plan constant jsonb := '[{"productionUnit":"EA","factor":"3","stages":["cut","bend"]}]';
+            work uuid;
+          begin
+            if exists(select from public.orders where order_no='CI-APPROVE') then
+              raise exception 'Draft leaked to production';
+            end if;
+            perform set_config('fixture.uid','00000000-0000-4000-8000-000000000005',true);
+            begin
+              perform public.approve_mes_sales_production(source_id,1,'note',plan);
+              raise exception 'Sales user was allowed to approve';
+            exception when raise_exception then
+              if sqlerrm<>'Production approval requires an administrator' then raise; end if;
+            end;
+            perform set_config('fixture.uid','00000000-0000-4000-8000-000000000002',true);
+            begin
+              perform public.approve_mes_sales_production(source_id,1,'note','[{"stages":[]}]');
+              raise exception 'Invalid plan was allowed';
+            exception when raise_exception then
+              if sqlerrm<>'Check processes, quantity and units for line 1' then raise; end if;
+            end;
+            if exists(select from public.orders where order_no='CI-APPROVE') then
+              raise exception 'Partial approval was committed';
+            end if;
+            work := public.approve_mes_sales_production(source_id,1,'note',plan);
+            if work is distinct from public.approve_mes_sales_production(source_id,1,'note',plan)
+              or (select count(*) from public.orders where order_no='CI-APPROVE')<>1
+              or (select count(*) from public.line_stages s join public.order_lines l on l.id=s.line_id where l.order_id=work)<>2
+              or not exists(select from public.order_lines where order_id=work and order_qty/factor=2 and production_unit='EA')
+              or not exists(select from public.orders where id=work and special_note='note') then
+              raise exception 'Unexpected production work data';
+            end if;
+            begin
+              update public.order_lines set order_qty=8 where order_id=work;
+              raise exception 'Approved line was editable';
+            exception when raise_exception then
+              if sqlerrm<>'Production already approved; a change approval is required' then raise; end if;
+            end;
+            raise notice 'PASS: approval-only publication, rollback, idempotency and work data verified';
           end;
           $$;
           SQL
