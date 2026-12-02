@@ -46,7 +46,7 @@ export default function OrderDeletionPanel({db, role, orderId, revision, slip, s
     <button type="button" disabled={disabled||busy||!checked||confirmedSlip.trim()!==state.slip_no}
      onClick={()=>void change(true)}>삭제 확인</button>
    </>}
-  </> : (slip||role==='sales')&&<button type="button" disabled={disabled||busy}
+  </> : <button type="button" disabled={disabled||busy}
     onClick={()=>void change(false)}>{slip?'삭제 요청 · '+slip:'이카운트 삭제 요청'}</button>}
   {notice&&<span role="status">{notice}</span>}
  </div>;
