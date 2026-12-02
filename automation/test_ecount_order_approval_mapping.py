@@ -1,13 +1,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
 import unittest
 from uuid import uuid4
 
-from ecount_order_approval import OrderApproval, payload_digest
+from ecount_order_approval import OrderApproval, encode_payload, payload_digest, run_one_order
 
 
 class OneUseApprovalTests(unittest.TestCase):
@@ -50,3 +51,35 @@ class OneUseApprovalTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.approval.consume(self.directory, self.order_id, 2, self.payload)
         self.assertEqual(len(list(self.directory.iterdir())), 1)
+
+
+    def test_runner_sends_exact_approved_bytes_and_records_slip(self):
+        calls = []
+
+        def submit(body):
+            self.assertTrue((self.directory / f"{self.approval.approval_id}.consumed").is_file())
+            calls.append(body)
+            return {"Status": 200, "Data": {"SuccessCnt": 1, "FailCnt": 0, "SlipNos": ["TEST-1"]}}
+
+        result = run_one_order(self.approval, self.directory, self.order_id, 2, self.payload, submit)
+        self.assertEqual(calls, [encode_payload(self.payload)])
+        self.assertEqual(result, {"status": "success", "slip_no": "TEST-1"})
+        self.assertEqual(json.loads((self.directory / f"{self.approval.approval_id}.result.json").read_text()), result)
+
+    def test_failure_or_timeout_cannot_trigger_a_second_call(self):
+        for status in ("failed", "unknown"):
+            with self.subTest(status=status):
+                approval = replace(self.approval, approval_id=uuid4())
+                calls = []
+
+                def submit(body):
+                    calls.append(body)
+                    if status == "unknown":
+                        raise TimeoutError
+                    return {"Status": "200", "Data": {"SuccessCnt": "0", "FailCnt": "1", "SlipNos": None}}
+
+                args = (approval, self.directory, self.order_id, 2, self.payload, submit)
+                self.assertEqual(run_one_order(*args), {"status": status})
+                with self.assertRaises(FileExistsError):
+                    run_one_order(*args)
+                self.assertEqual(len(calls), 1)
