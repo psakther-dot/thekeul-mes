@@ -3,6 +3,7 @@ on:
   push:
     branches: [chatgpt-development]
     paths:
+      - 'automation/sql/ecount_order_deletion_draft.sql'
       - '.github/workflows/mes-db-concurrency.yml'
       - 'automation/sql/ecount_production_verification_draft.sql'
       - 'automation/sql/ecount_pinned_operator_draft.sql'
@@ -496,3 +497,64 @@ jobs:
           PY
           result=$(psql -XAtq -v ON_ERROR_STOP=1 -c "select status,attempt_count,slip_nos->>0 from public.mes_ecount_transmissions where order_no='CI-MES2612-001'")
           test "$result" = "success|1|CI-SLIP-'1"
+      - name: Verify Ecount deletion request and administrator confirmation
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin;
+          create schema auth;
+          create function auth.uid() returns uuid language sql stable as $$
+            select nullif(current_setting('fixture.uid', true), '')::uuid
+          $$;
+          grant usage on schema auth to authenticated;
+          grant select on public.profiles to authenticated;
+          insert into public.profiles values ('00000000-0000-4000-8000-000000000005','sales');
+          SQL
+          psql -X -v ON_ERROR_STOP=1 -f automation/sql/ecount_order_deletion_draft.sql
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          set role authenticated;
+          select set_config('fixture.uid','00000000-0000-4000-8000-000000000005',false);
+          do $$
+          declare id constant uuid := '1ac3981d-9fb1-4148-8e12-c8b16006052e';
+          begin
+            if (public.request_mes_order_deletion(id,1)).slip_no <> 'CI-SLIP-''1' then
+              raise exception 'Request slip mismatch';
+            end if;
+            begin
+              perform public.confirm_mes_order_deletion(id,1,'CI-SLIP-''1');
+              raise exception 'Sales confirmation permitted';
+            exception when raise_exception then
+              if SQLERRM <> 'Deletion confirmation requires an administrator' then raise; end if;
+            end;
+            if not exists(select from public.mes_order_delete_requests where order_id=id and confirmed_at is null) then
+              raise exception 'Request must remain pending';
+            end if;
+          end;
+          $$;
+          select set_config('fixture.uid','00000000-0000-4000-8000-000000000002',false);
+          do $$
+          declare id constant uuid := '1ac3981d-9fb1-4148-8e12-c8b16006052e';
+          begin
+            begin
+              perform public.confirm_mes_order_deletion(id,1,'WRONG');
+              raise exception 'Wrong slip accepted';
+            exception when raise_exception then
+              if SQLERRM <> 'Order revision or slip number does not match the pending request' then raise; end if;
+            end;
+            if (public.confirm_mes_order_deletion(id,1,'CI-SLIP-''1')).confirmed_at is null then
+              raise exception 'Administrator confirmation failed';
+            end if;
+          end;
+          $$;
+          reset role;
+          do $$
+          begin
+            if not exists(select from public.mes_sales_orders where order_no='CI-MES2612-001')
+              or not exists(select from public.mes_ecount_transmissions where order_no='CI-MES2612-001' and status='success') then
+              raise exception 'Original order or transmission history was mutated';
+            end if;
+            raise notice 'PASS: deletion requested and confirmed; original records retained';
+          end;
+          $$;
+          SQL
