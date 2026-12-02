@@ -116,3 +116,9 @@ Keep feature development paused until the verification criteria are met. Use a d
 - The operator supplied a successful TLS-verified production pooler login from the MES server as `mes_ecount_verification_runner`, with explicit `SET ROLE mes_ecount_verification_operator` and no order UPDATE privilege. [Run 46834114136](https://github.com/psakther-dot/thekeul-mes/actions/runs/46834114136) verified the same role-switch pattern in the journal adapter with a dedicated PostgreSQL login and simulated ERP request. The runtime was not installed and no Ecount call was made.
 
 - The administrator ran the installed operator in read-only mode on the MES server. It reported `PASS: restricted login and offline order preflight` for MES2612-001 revision 1, SHA-256 `df96cdf11f54c2a4bf61e97b4ba9637349b570df905d1f260684219757bd7f73`. The order was rechecked read-only after the server preflight. No live approval was issued and no ERP submission occurred.
+
+### Approved production Ecount verification
+
+- MES2612-001 revision 1 was sent through the separately approved one-use path. The operator reported success and ERP slip `20261202-12`. A read-only production query confirmed one attempt, environment production, status success, and the same slip.
+- The ERP detail screenshot matched order reference, customer 00150, project 01876, warehouse 1000, employee 00083, item CTB3*1*3H1.8, description and specification, thickness 1.8, unit M, quantity 1, unit price and supply KRW 1,000, VAT KRW 100 and total KRW 1,100. Delivery dates were blank and the verification remark matched.
+- The standard MES send guard remains in the source. The verification path used the single-use marker and a single journal reservation; no repeat request was sent. ERP order cleanup requires separate user authorization. The server-side consumed marker and absence of any residual active approval still need direct read-only inspection.
