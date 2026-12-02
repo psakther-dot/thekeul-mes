@@ -6,6 +6,8 @@ on:
       - '.github/workflows/mes-db-concurrency.yml'
       - 'automation/sql/ecount_production_verification_draft.sql'
       - 'automation/sql/ecount_pinned_operator_draft.sql'
+      - 'automation/ecount_pinned_journal.py'
+      - 'automation/ecount_order_approval.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -450,3 +452,45 @@ jobs:
           end;
           $$;
           SQL
+      - name: Test the pinned runner and the restricted journal adapter together
+        env:
+          PYTHONPATH: automation
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          delete from public.mes_ecount_transmissions where order_no='CI-MES2612-001';
+          update public.mes_sales_orders set header='{"memo":"quotation '' and 한글"}',
+              lines='[{"code":"CI-ONLY"}]' where order_no='CI-MES2612-001';
+          SQL
+          PGOPTIONS='-c role=mes_ecount_verification_operator' python3 - <<'PY'
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from uuid import uuid4
+
+          from ecount_order_approval import OrderApproval, payload_digest, run_one_order
+          from ecount_pinned_journal import ORDER_ID, REVISION, PinnedJournal
+
+          admin = "00000000-0000-4000-8000-000000000002"
+          header = {"memo": "quotation ' and 한글"}
+          lines = [{"code": "CI-ONLY"}]
+          journal = PinnedJournal(admin, header, lines)
+          assert not PinnedJournal(admin, {}, lines).reserve(ORDER_ID, REVISION)
+          assert not journal.reserve(uuid4(), REVISION)
+          assert not journal.reserve(ORDER_ID, REVISION + 1)
+          payload = {"SaleOrderList": [{"BulkDatas": {"PROD_CD": "CI-ONLY"}}]}
+          approval = OrderApproval(uuid4(), ORDER_ID, REVISION, payload_digest(payload),
+                                   datetime.now(timezone.utc) + timedelta(minutes=1))
+          calls = []
+          def submit(body):
+              calls.append(body)
+              return {"Status":200,"Data":{"SuccessCnt":1,"FailCnt":0,"SlipNos":["CI-SLIP-'1"]}}
+
+          with TemporaryDirectory() as scratch:
+              result = run_one_order(approval, Path(scratch), ORDER_ID, REVISION, payload, submit,
+                                     reserve=journal.reserve, finish=journal.finish)
+          assert result == {"status":"success","slip_no":"CI-SLIP-'1"}
+          assert len(calls) == 1 and not journal.reserve(ORDER_ID, REVISION)
+          print("PASS: pinned runner executed once with restricted database access")
+          PY
+          result=$(psql -XAtq -v ON_ERROR_STOP=1 -c "select status,attempt_count,slip_nos->>0 from public.mes_ecount_transmissions where order_no='CI-MES2612-001'")
+          test "$result" = "success|1|CI-SLIP-'1"
