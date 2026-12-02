@@ -40,11 +40,11 @@ const scenario=`
  const head=scroll.querySelector('th'), y=head.getBoundingClientRect().y;
  scroll.scrollTop=300;check(Math.abs(y-head.getBoundingClientRect().y)<2,'고정 헤더');
  choose(71);register(70);await wait(()=>find('dialog').open);
- button('전량').click();button('+10').click();
+ button('전량').click();await wait(()=>find('.fw-dialog input').value==='20');button('+10').click();
  check(find('.fw-dialog input').value==='20','전량 상한');
- const invalidInput=find('.fw-dialog input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(invalidInput,'21'); invalidInput.dispatchEvent(new Event('input',{bubbles:true}));confirm();await wait(()=>find('.fw-dialog [role=alert]'));
- button('닫기').click();register(70);await wait(()=>find('dialog').open);
- button('+5').click();confirm();await wait(()=>!find('dialog').open);
+ const invalidInput=find('.fw-dialog input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(invalidInput,'21'); invalidInput.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,40));confirm();await wait(()=>find('.fw-dialog [role=alert]'));
+ button('닫기').click();await wait(()=>!find('dialog').open);register(70);await wait(()=>find('dialog').open);
+ button('+5').click();await wait(()=>find('.fw-dialog input').value==='5');confirm();await wait(()=>!find('dialog').open);
  check(scroll.scrollTop===300,'등록 후 스크롤');
  check(find('[aria-label="71번 품목 선택"]').getAttribute('aria-pressed')==='true','선택 유지');
  choose(72);button('선택 품목 완료').click();await wait(()=>find('dialog').open);confirm();
@@ -53,7 +53,7 @@ const scenario=`
  button('마지막 등록 취소').click();await wait(()=>find('dialog').open);
  const reason=find('.fw-dialog label:last-of-type input');
  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(reason,'검증 취소');
- reason.dispatchEvent(new Event('input',{bubbles:true}));confirm();
+ reason.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,40));confirm();
  await wait(()=>!find('dialog').open);
  await wait(()=>document.querySelectorAll('.fw-scroll tbody tr').length===1);
  button('용접').click();await wait(()=>find('.field-work').textContent.includes('조회 전용'));
