@@ -83,3 +83,42 @@ class OneUseApprovalTests(unittest.TestCase):
                 with self.assertRaises(FileExistsError):
                     run_one_order(*args)
                 self.assertEqual(len(calls), 1)
+
+
+    def test_rejected_journal_reservation_never_calls_transport(self):
+        def unexpected(*args):
+            self.fail("Unexpected callback")
+
+        args = (self.approval, self.directory, self.order_id, 2, self.payload, unexpected)
+        with self.assertRaisesRegex(RuntimeError, "reservation rejected"):
+            run_one_order(*args, reserve=lambda *_: False, finish=unexpected)
+        with self.assertRaises(FileExistsError):
+            run_one_order(*args, reserve=unexpected, finish=unexpected)
+
+    def test_failed_journal_completion_preserves_slip_without_retry(self):
+        events = []
+
+        def reserve(order_id, revision):
+            self.assertEqual((order_id, revision), (self.order_id, 2))
+            events.append("reserve")
+            return True
+
+        def submit(body):
+            events.append("submit")
+            self.assertEqual(body, encode_payload(self.payload))
+            return {"Status": 200, "Data": {"SuccessCnt": 1, "FailCnt": 0, "SlipNos": ["TEST-1"]}}
+
+        def finish(order_id, revision, outcome):
+            events.append("finish")
+            self.assertEqual((order_id, revision), (self.order_id, 2))
+            path = self.directory / f"{self.approval.approval_id}.result.json"
+            self.assertEqual(json.loads(path.read_text()), outcome)
+            self.assertEqual(outcome, {"status": "success", "slip_no": "TEST-1"})
+            return False
+
+        args = (self.approval, self.directory, self.order_id, 2, self.payload, submit)
+        with self.assertRaisesRegex(RuntimeError, "requires reconciliation"):
+            run_one_order(*args, reserve=reserve, finish=finish)
+        with self.assertRaises(FileExistsError):
+            run_one_order(*args, reserve=reserve, finish=finish)
+        self.assertEqual(events, ["reserve", "submit", "finish"])
