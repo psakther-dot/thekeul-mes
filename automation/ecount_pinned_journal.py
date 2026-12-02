@@ -21,7 +21,8 @@ class PinnedJournal:
         for key, value in parameters.items():
             command += ["-v", f"{key}={value}"]
         result = subprocess.run(
-            command, input=statement, text=True, capture_output=True, timeout=10
+            command, input="SET ROLE mes_ecount_verification_operator;\n" + statement,
+            text=True, capture_output=True, timeout=10
         )
         if result.returncode or result.stdout.strip() not in ("t", "f"):
             raise RuntimeError("MES journal result unavailable")
