@@ -71,3 +71,9 @@ Keep feature development paused until the verification criteria are met. Use a d
 - The list does not show the line unit, quantity, or warehouse. Reviewing the existing record is read-only. MES order submission and the proxy allowlist were not modified by the direct test probe.
 
 - Cleanup reported by the user on 2026-12-02 KST: the user deleted ERP order `20261202-1` (`MES-SANDBOX-CHECK`) directly in Ecount. This is user-confirmed. No deletion API was called. The test request and cleanup remain part of this verification history. All further order submissions remain paused.
+
+### Concurrent duplicate claim check
+
+- [Run 46789246004](https://github.com/psakther-dot/thekeul-mes/actions/runs/46789246004) applied the read-only snapshot of the current `begin_ecount_transmission` function to an isolated PostgreSQL 17 database with minimal synthetic tables. One independent session held the transaction open while another tried to claim the same order ID and revision.
+- The second session waited on the advisory lock, then returned `Transmission blocked: sending`. The isolated table held exactly one row with attempt count one. No production DB writes or Ecount API requests were made.
+- This establishes the concurrent claim behavior of the tested function and scenario. The full MES-to-ERP live one-order verification remains paused.
