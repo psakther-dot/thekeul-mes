@@ -1,0 +1,106 @@
+#!/bin/bash
+# Install root-owned and executable only by root.
+set -euo pipefail
+umask 077
+[[ $# == 0 && $(id -u) == 0 ]]
+IFS= read -r -t 10 digest
+[[ $digest =~ ^[a-f0-9]{64}$ ]]
+if IFS= read -r -t 10 extra || [[ -n ${extra:-} ]]; then exit 1; fi
+base=/opt/mes-deploy
+web=/var/www/thekeul-mes
+url=https://thekeul-ecount.duckdns.org
+mkdir -p "$base/backups/frontend-automation"
+exec 9>"$base/backups/frontend-automation/release.lock"
+flock -n 9
+work=$(mktemp -d "$base/backups/frontend-automation/release.XXXXXXXX")
+candidate="$base/staging/frontend-inbox/$digest.zip"
+[[ -f $candidate && ! -L $candidate && -d $web && ! -L $web ]]
+for file in index.html mes-config.js; do
+  [[ -f $web/$file && ! -L $web/$file ]]
+  cp -p -- "$web/$file" "$work/$file"
+done
+printf '%s  %s\n' "$digest" "$candidate" | sha256sum -c --status
+assets() {
+  python3 - "$1" "$2" <<'PY'
+from html.parser import HTMLParser
+import hashlib, pathlib, re, sys, zipfile
+
+class Assets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.paths = []
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        ref = attrs.get("src") if tag == "script" else attrs.get("href") if tag == "link" and attrs.get("rel") == "stylesheet" else None
+        if ref and re.fullmatch(r"(?:\./)?assets/[A-Za-z0-9_.-]+\.(?:js|css)", ref):
+            self.paths.append(ref.removeprefix("./"))
+
+mode, source = sys.argv[1:]
+if mode == "zip":
+    archive = zipfile.ZipFile(source)
+    infos = archive.infolist()
+    names = [item.filename for item in infos]
+    assert len(names) == len(set(names))
+    assert sum(item.file_size for item in infos) <= 100_000_000
+    for item in infos:
+        name = item.filename
+        assert name in {"index.html", "mes-config.js", "assets/"} or re.fullmatch(r"assets/[A-Za-z0-9_.-]+", name)
+        assert name not in {"assets/.", "assets/.."}
+        assert (item.external_attr >> 28) in {0, 4 if item.is_dir() else 8}
+    read = archive.read
+    html = read("index.html")
+else:
+    html = pathlib.Path(source).read_bytes()
+    read = lambda name: (pathlib.Path("/var/www/thekeul-mes") / name).read_bytes()
+parser = Assets()
+parser.feed(html.decode())
+assert any(name.endswith(".js") for name in parser.paths)
+for name in sorted(set(parser.paths)):
+    print(hashlib.sha256(read(name)).hexdigest(), name)
+PY
+}
+assets zip "$candidate" > "$work/new-assets"
+assets live "$work/index.html" > "$work/previous-assets"
+# The previous HTML can only be restored if its asset filenames remain immutable.
+while read -r hash asset; do
+  if [[ -e $web/$asset ]]; then
+    [[ -f $web/$asset && ! -L $web/$asset ]]
+    printf '%s  %s\n' "$hash" "$web/$asset" | sha256sum -c --status
+  fi
+done < "$work/new-assets"
+verify() {
+  local manifest=$1 hash asset actual
+  curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "$url/app/?release=$digest" -o "$work/live.html" || return 1
+  assets live "$work/live.html" > "$work/live-assets" || return 1
+  cmp -s "$manifest" "$work/live-assets" || return 1
+  while read -r hash asset; do
+    actual=$(curl -fsS --max-time 15 "$url/app/$asset" | sha256sum) || return 1
+    [[ ${actual%% *} == "$hash" ]] || return 1
+  done < "$manifest"
+  curl -fsS --max-time 15 "$url/health" | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("status") != "ok")'
+}
+restore() {
+  local file temp
+  for file in mes-config.js index.html; do
+    temp=$(mktemp "$web/.frontend-restore.XXXXXXXX") || return 1
+    cp -p -- "$work/$file" "$temp" && mv -fT -- "$temp" "$web/$file" || return 1
+  done
+}
+rollback() {
+  trap - EXIT HUP INT TERM
+  if restore && verify "$work/previous-assets"; then
+    printf 'FRONTEND_ROLLED_BACK: %s\n' "$digest"
+  else
+    printf 'FRONTEND_RECOVERY_REQUIRED: %s (%s)\n' "$digest" "$work" >&2
+  fi
+  exit 1
+}
+# Check that the current release is recoverable before invoking the publisher.
+verify "$work/previous-assets"
+trap rollback EXIT HUP INT TERM
+receipt=$(/usr/local/sbin/mes-publish-frontend "$digest")
+grep -Fxq "FRONTEND_DEPLOYED: $digest" <<<"$receipt"
+verify "$work/new-assets"
+trap - EXIT HUP INT TERM
+logger -t mes-frontend-release -- "verified candidate=$digest backup=$work" || true
+printf 'FRONTEND_VERIFIED: %s\n' "$digest"
