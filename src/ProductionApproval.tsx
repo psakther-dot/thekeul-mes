@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import './productionApproval.css';
 import ProductionChangePanel from './ProductionChangePanel';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
@@ -22,6 +23,9 @@ export default function ProductionApproval({db, initialOrder, onApproved}:{
  const [message,setMessage]=useState('');
  const [busy,setBusy]=useState(false);
  const [loaded,setLoaded]=useState(false);
+ const [tab,setTab]=useState<'plan'|'change'>('plan');
+ const [checked,setChecked]=useState<number[]>([]);
+ const [batch,setBatch]=useState<string[]>([]);
  const lock=useRef(false);
  const order=orders.find(item=>item.id===selected);
  const isApproved=(item:Order)=>Array.isArray(item.mes_production_approvals)
@@ -31,7 +35,7 @@ export default function ProductionApproval({db, initialOrder, onApproved}:{
 
  useEffect(()=>{
   let active=true;
-  setLoaded(false);setMessage('보관함 조회 중…');
+  setChecked([]);setBatch([]);setTab('plan');setLoaded(false);setMessage('보관함 조회 중…');
   const saved=db.from('mes_sales_orders')
    .select('id,order_no,revision,header,lines,mes_production_approvals(production_order_id),mes_order_delete_requests(order_id)')
    .order('updated_at',{ascending:false}).limit(100);
@@ -65,7 +69,7 @@ export default function ProductionApproval({db, initialOrder, onApproved}:{
  }
  function choose(id:string){
   const item=orders.find(row=>row.id===id);
-  setSelected(id);setNote(item?.header.special??'');setPlan(item?defaultPlan(item,templates):[]);setMessage('');
+  setChecked([]);setBatch([]);setSelected(id);setNote(item?.header.special??'');setPlan(item?defaultPlan(item,templates):[]);setMessage('');
  }
  function change(index:number,updates:Partial<Plan>){
   setPlan(previous=>previous.map((item,i)=>i===index?{...item,...updates}:item));
@@ -81,7 +85,7 @@ export default function ProductionApproval({db, initialOrder, onApproved}:{
    const {data,error}=await db.rpc('approve_mes_sales_production',{p_order_id:order.id,p_revision:order.revision,p_note:note,p_plan:plan});
    if(error)throw error;
    setOrders(previous=>previous.map(item=>item.id===order.id?{...item,mes_production_approvals:{production_order_id:data}}:item));
-   setSelected('');setPlan([]);setNote('');
+   setSelected('');setPlan([]);setNote('');setChecked([]);setBatch([]);
    setMessage(order.order_no+' 생산 승인 완료');
    await onApproved();
   } catch(error) {
@@ -89,41 +93,50 @@ export default function ProductionApproval({db, initialOrder, onApproved}:{
   } finally {lock.current=false;setBusy(false);}
  }
 
- return <section className="sales-order">
-  <h2>생산 승인 관리</h2>
-  <p>주문서 보관함에서 저장된 주문을 불러오세요. 최종 승인하기 전에는 현장에 표시되지 않습니다.</p>
-  <fieldset disabled={!loaded||busy}>
-   <label>미승인 주문서 <select value={selected} onChange={e=>choose(e.target.value)}>
-    <option value="">주문서 선택</option>
-    {orders.filter(item=>!isApproved(item)&&!isDeleted(item)).map(item=>
-     <option key={item.id} value={item.id}>{item.order_no} · {item.header.customer}</option>)}
-   </select></label>
-   {order&&<>
-    <p>{order.order_no} · 개정 {order.revision} · {order.lines.length}개 품목</p>
-    <label>현장 공통 작업 지시 <textarea maxLength={4000} value={note} onChange={e=>setNote(e.target.value)}/></label>
-    <div className="so-scroll"><table><thead><tr><th>품목 / 규격</th><th>수주수량</th><th>생산 단위</th><th>환산계수 (수주 ÷ 생산)</th><th>계획 생산수량</th><th>필요 공정</th></tr></thead><tbody>
-    {order.lines.map((line,i)=>{
-     const item=plan[i];
-     if(!item)return null;
-     const orderUnit=(line.unit??'').trim().toUpperCase();
-     const quantity=Number(line.qty)/Number(item.factor);
-     return <tr key={i}><td>{line.name} {line.spec}</td><td>{line.qty} {orderUnit}</td>
-      <td><select aria-label={(i+1)+'행 생산 단위'} value={item.productionUnit} onChange={e=>change(i,{productionUnit:e.target.value,factor:e.target.value===orderUnit?'1':''})}>
-       <option value="">선택</option>{units.map(unit=><option key={unit}>{unit}</option>)}</select></td>
-      <td><input aria-label={(i+1)+'행 환산계수'} type="number" min="0" step="any" value={item.factor} disabled={item.productionUnit===orderUnit} onChange={e=>change(i,{factor:e.target.value})}/></td>
-      <td>{item.factor&&Number.isFinite(quantity)?quantity.toLocaleString('ko-KR')+' '+item.productionUnit:'입력 필요'}</td>
-      <td>{processes.map(([code,label])=><label key={code}><input type="checkbox" checked={item.stages.includes(code)}
-       onChange={e=>change(i,{stages:processes.map(([stage])=>stage).filter(stage=>stage===code?e.target.checked:item.stages.includes(stage))})}/>{label} </label>)}</td>
-     </tr>;
-    })}
-    </tbody></table></div>
-    <button type="button" onClick={()=>void approve()}>최종 생산 승인</button>
-   </>}
-  </fieldset>
-  <p role="status">{message}</p>
-  <ProductionChangePanel db={db} onApproved={onApproved} orders={orders.flatMap(item=>{
+ const pending=orders.filter(item=>!isApproved(item)&&!isDeleted(item));
+ const validCount=plan.filter(item=>item.stages.length&&units.includes(item.productionUnit)&&Number.isFinite(Number(item.factor))&&Number(item.factor)>0).length;
+ return <div className="pa-page">
+  <div className="pa-tabs" role="group" aria-label="생산 승인 메뉴">
+   <button type="button" aria-pressed={tab==='plan'} onClick={()=>setTab('plan')}>품목별 공정 지정</button>
+   <button type="button" disabled={busy} aria-pressed={tab==='change'} onClick={()=>setTab('change')}>승인 후 변경 관리</button>
+  </div>
+  {tab==='plan'&&<fieldset className="pa-fieldset" disabled={!loaded||busy}>
+   <div className="pa-card pa-order">
+    <label>미승인 주문서 ({pending.length}건)<select value={selected} onChange={e=>choose(e.target.value)}>
+     <option value="">주문서 선택</option>{pending.map(item=><option key={item.id} value={item.id}>{item.order_no} · {item.header.customer}</option>)}
+    </select></label>
+    {order&&<div className="pa-meta">
+     {[['주문번호',order.order_no],['거래처',order.header.customer],['프로젝트',order.header.project],['납기일',order.header.due],['개정',String(order.revision)],['상태','승인 대기']].map(([label,value])=><div key={label}><small>{label}</small><strong>{value||'—'}</strong></div>)}
+    </div>}
+   </div>
+   {order?<><div className="pa-card pa-note"><label>현장 공통 작업지시<textarea rows={3} maxLength={4000} value={note} onChange={e=>setNote(e.target.value)} placeholder="조인트홀 기준, 용접 규격, 후처리 특이사항 등"/></label></div>
+    <div className="pa-card pa-items">
+     <div className="pa-toolbar"><strong>품목별 공정 지정 <small>총 {order.lines.length}건</small></strong><span>선택 {checked.length}건</span></div>
+     <div className="pa-batch"><span>일괄 공정 설정</span>{processes.map(([code,label])=><label key={code}><input type="checkbox" checked={batch.includes(code)} onChange={e=>setBatch(old=>e.target.checked?[...old,code]:old.filter(v=>v!==code))}/>{label}</label>)}<button type="button" className="secondary" disabled={!checked.length||!batch.length} onClick={()=>setPlan(old=>old.map((item,i)=>checked.includes(i)?{...item,stages:processes.map(([code])=>code).filter(code=>batch.includes(code))}:item))}>선택 품목에 적용</button></div>
+     <div className="pa-scroll"><table><thead><tr><th><input aria-label="전체 품목 선택" type="checkbox" checked={!!plan.length&&checked.length===plan.length} onChange={e=>setChecked(e.target.checked?plan.map((_,i)=>i):[])}/></th><th>No.</th><th>품목 / 규격</th><th>수주수량</th><th>생산 단위</th><th>환산계수</th><th>계획 생산수량</th>{processes.map(([code,label])=><th key={code}>{label}</th>)}</tr></thead><tbody>
+     {order.lines.map((line,i)=>{
+      const item=plan[i];if(!item)return null;
+      const orderUnit=(line.unit??'').trim().toUpperCase();
+      const quantity=Number(line.qty)/Number(item.factor);
+      return <tr key={i} className={checked.includes(i)?'pa-selected':''}>
+       <td><input aria-label={`${i+1}행 선택`} type="checkbox" checked={checked.includes(i)} onChange={e=>setChecked(old=>e.target.checked?[...old,i]:old.filter(v=>v!==i))}/></td><td>{i+1}</td>
+       <td className="pa-product"><strong>{line.name}</strong><small>{line.spec||line.code}</small></td><td>{line.qty} {orderUnit}</td>
+       <td><select aria-label={(i+1)+'행 생산 단위'} value={item.productionUnit} onChange={e=>change(i,{productionUnit:e.target.value,factor:e.target.value===orderUnit?'1':''})}><option value="">선택</option>{units.map(unit=><option key={unit}>{unit}</option>)}</select></td>
+       <td><input aria-label={(i+1)+'행 환산계수'} type="number" min="0" step="any" value={item.factor} disabled={item.productionUnit===orderUnit} onChange={e=>change(i,{factor:e.target.value})}/></td>
+       <td>{item.factor&&Number(item.factor)>0&&Number.isFinite(quantity)?quantity.toLocaleString('ko-KR')+' '+item.productionUnit:'입력 필요'}</td>
+       {processes.map(([code,label])=><td key={code}><input aria-label={`${i+1}행 ${label}`} type="checkbox" checked={item.stages.includes(code)} onChange={e=>change(i,{stages:processes.map(([stage])=>stage).filter(stage=>stage===code?e.target.checked:item.stages.includes(stage))})}/></td>)}
+      </tr>;
+     })}
+     </tbody></table></div>
+     <div className="pa-summary">공정 및 단위 설정 완료 {validCount} / {plan.length} 품목 · 환산계수 = 수주수량 ÷ 생산수량</div>
+    </div>
+    <div className="pa-actions"><span>최종 승인 전에는 현장에 표시되지 않습니다.</span><button type="button" disabled={!plan.length||validCount!==plan.length} onClick={()=>void approve()}>{busy?'승인 중…':'최종 생산 승인'}</button></div>
+   </>:<div className="pa-empty">미승인 주문서를 선택하면 품목별 공정을 지정할 수 있습니다.</div>}
+  </fieldset>}
+  {message&&<p className="pa-message" role="status">{message}</p>}
+  {tab==='change'&&<ProductionChangePanel db={db} onApproved={onApproved} orders={orders.flatMap(item=>{
    const approval=Array.isArray(item.mes_production_approvals)?item.mes_production_approvals[0]:item.mes_production_approvals;
    return approval?[{id:approval.production_order_id,number:item.order_no}]:[];
-  })}/>
- </section>;
+  })}/>}
+ </div>;
 }
