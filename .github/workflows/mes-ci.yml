@@ -40,6 +40,8 @@ jobs:
             --virtual-time-budget=5000 --dump-dom http://127.0.0.1:4173/ > /tmp/mes-rendered.html
           grep -Fq 'Supabase 연결정보가 없습니다.' /tmp/mes-rendered.html
           echo 'PASS: bundled MES mounted in Chrome'
+      - name: Verify field work orders on a portrait tablet viewport
+        run: node automation/field-work-browser.mjs
       - name: Render the saved-order deletion panel
         run: |
           node --input-type=module <<'JS'
