@@ -11,8 +11,9 @@ import { LayoutDashboard, ClipboardList, ClipboardCheck, Truck, CalendarDays, Fa
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorkerUrl;
-const url=import.meta.env.VITE_SUPABASE_URL||'';
-const key=import.meta.env.VITE_SUPABASE_ANON_KEY||'';
+const runtimeConfig=(window as Window & {THEKEUL_MES_CONFIG?:{supabaseUrl?:string;supabasePublishableKey?:string}}).THEKEUL_MES_CONFIG;
+const url=import.meta.env.VITE_SUPABASE_URL||runtimeConfig?.supabaseUrl||'';
+const key=import.meta.env.VITE_SUPABASE_ANON_KEY||runtimeConfig?.supabasePublishableKey||'';
 const db=url&&key?createClient(url,key):null;
 const stageNames:Record<string,string>={cut:'절단',bend:'절곡',weld:'용접',plate:'도금',paint:'도장',form:'포밍'};
 type Profile={user_id:string;role:'admin'|'sales'|'worker';stage:string|null;display_name:string};
