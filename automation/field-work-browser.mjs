@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdir} from 'node:fs/promises';
 
 const uid='11111111-1111-4111-8111-111111111111';
 const orders=[21,70,120].map(n=>({id:'order-'+n,order_no:'TEST-'+n,customer:'검증 거래처',project:'검증 현장',special_note:'공통 작업지시\n****층별 포장****'}));
@@ -22,7 +22,7 @@ const scenario=`
  const check=(condition,context)=>{if(!condition)throw Error(context);};
  const wait=async fn=>{for(let i=0;i<120;i++){if(fn())return;await new Promise(r=>setTimeout(r,40));}throw Error('시간 초과 '+fn);};
  const button=(text)=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
- const register=(n)=>find('[aria-label="'+n+'번 부분 완료"]').click();
+ const register=(n)=>find('[aria-label="'+n+'번 실적 등록"]').click();
  const confirm=()=>find('.fw-dialog button[type=submit]').click();
  const choose=n=>find('[aria-label="'+n+'번 품목 선택"]').click();
  await wait(()=>button('생산현황'));
@@ -38,6 +38,7 @@ const scenario=`
   button('← 목록으로').click();await wait(()=>button('TEST-'+n));
   button('TEST-'+n).click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===n);
  }
+ if(new URLSearchParams(location.search).has('preview')){document.body.dataset.fieldTest='preview';return;}
  const scroll=find('.fw-scroll');
  check(scroll.scrollWidth<=scroll.clientWidth+1,'가로 스크롤');
  const head=scroll.querySelector('th'), y=head.getBoundingClientRect().y;
@@ -49,25 +50,25 @@ const scenario=`
  button('닫기').click();await wait(()=>!find('dialog').open);register(70);await wait(()=>find('dialog').open);
  button('+5').click();await wait(()=>find('.fw-dialog input').value==='5');confirm();await wait(()=>!find('dialog').open);
  check(scroll.scrollTop===300,'등록 후 스크롤');
- check(find('[aria-label="71번 품목 선택"]').getAttribute('aria-pressed')==='true','선택 유지');
- choose(72);await wait(()=>find('[aria-label="72번 품목 선택"]').getAttribute('aria-pressed')==='true');button('선택 품목 완료').click();await wait(()=>find('dialog').open);confirm();
- await wait(()=>!find('dialog').open);await wait(()=>!find('[aria-label="72번 부분 완료"]'));
- find('.fw-hide input').click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===118);
+ check(find('[aria-label="71번 품목 선택"]').getAttribute('aria-checked')==='true','선택 유지');
+ choose(72);await wait(()=>find('[aria-label="72번 품목 선택"]').getAttribute('aria-checked')==='true');button('선택 완료 (2)').click();await wait(()=>find('dialog').open);confirm();
+ await wait(()=>!find('dialog').open);await wait(()=>!find('[aria-label="72번 실적 등록"]'));
+ button('미완료').click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===118);
  button('마지막 등록 취소').click();await wait(()=>find('dialog').open);
  const reason=find('.fw-dialog label:last-of-type input');
  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(reason,'검증 취소');
  reason.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,40));confirm();
  await wait(()=>!find('dialog').open);
  await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===119);
- const full=find('[aria-label="73번 전체 완료"]');full.click();full.click();
- await wait(()=>!find('[aria-label="73번 전체 완료"]'));
+ register(73);await wait(()=>find('dialog').open);button('전량').click();await wait(()=>find('.fw-dialog input').value==='20');confirm();confirm();
+ await wait(()=>!find('[aria-label="73번 실적 등록"]'));
  button('← 목록으로').click();await wait(()=>button('TEST-120'));
  const row=button('TEST-120').closest('tr');
  check(row.textContent.includes('1%')&&row.textContent.includes('작업중'),'취소 반영 진행률');
  button('용접').click();await wait(()=>find('.fw-list tbody tr:last-child')?.textContent.includes('작업대기'));
  button('TEST-120').click();await wait(()=>find('.field-work').textContent.includes('조회 전용'));
  await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===60);
- check(!find('[aria-label="70번 부분 완료"]'),'타 공정 등록 차단');
+ check(!find('[aria-label="70번 실적 등록"]'),'타 공정 등록 차단');
  document.body.dataset.fieldTest='pass';
 })().catch(e=>{document.body.dataset.fieldTest='fail';document.body.dataset.fieldError=e.message;});
 `;
@@ -110,6 +111,13 @@ try{
  assert.deepEqual(entries.slice(initialCount).map(row=>row.qty),[5,20,20,20]);
  assert.deepEqual(corrections.map(row=>row.qty),[20]);
  entries.length=initialCount;corrections.length=0;
+ }
+ await mkdir('field-preview',{recursive:true});
+ for(const [name,viewport] of [['tablet','768,1024'],['desktop','1440,900']]){
+  await new Promise((resolve,reject)=>{
+   const child=spawn('google-chrome',['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--window-size='+viewport,'--virtual-time-budget=10000','--screenshot=field-preview/'+name+'.png','http://127.0.0.1:'+server.address().port+'/?preview=1']);
+   child.stderr.resume();child.stdout.resume();child.on('error',reject);child.on('close',code=>code===0?resolve():reject(Error('Screenshot exit '+code)));
+  });
  }
  console.log('PASS: portrait tablet and desktop Chrome, 21/70/120 rows, units, sticky header, partial and batch, preserved scroll/selection, read-only alternate stage');
 }finally{server.close();}
