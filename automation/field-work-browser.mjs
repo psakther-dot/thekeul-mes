@@ -50,8 +50,8 @@ const scenario=`
  button('닫기').click();await wait(()=>!find('dialog').open);register(70);await wait(()=>find('dialog').open);
  button('+5').click();await wait(()=>find('.fw-dialog input').value==='5');confirm();await wait(()=>!find('dialog').open);
  check(scroll.scrollTop===300,'등록 후 스크롤');
- check(find('[aria-label="71번 품목 선택"]').checked===true,'선택 유지');
- choose(72);await wait(()=>find('[aria-label="72번 품목 선택"]').checked===true);button('선택 완료 (2)').click();await wait(()=>find('dialog').open);confirm();
+ check(find('[aria-label="71번 품목 선택"]').getAttribute('aria-checked')==='true','선택 유지');
+ choose(72);await wait(()=>find('[aria-label="72번 품목 선택"]').getAttribute('aria-checked')==='true');button('선택 완료 (2)').click();await wait(()=>find('dialog').open);confirm();
  await wait(()=>!find('dialog').open);await wait(()=>!find('[aria-label="72번 실적 등록"]'));
  button('미완료').click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===118);
  button('마지막 등록 취소').click();await wait(()=>find('dialog').open);
