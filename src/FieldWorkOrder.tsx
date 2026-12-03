@@ -206,7 +206,7 @@ export default function FieldWorkOrder(props:Props){
     <button type="button" disabled={!targets.length||busy||!canWrite} onClick={()=>open({kind:'batch',orderId:order.id,stage,entries:targets.map(line=>({line,quantity:left(line)}))})}>선택 완료 ({targets.length})</button>
    </div>
    <div className="fw-scroll fw-paper-scroll" ref={scroll}>
-    <table aria-label="공정별 작업 품목" className="fw-detail-table"><colgroup>{[5,5,18,6,24,6,9,9,6,6,8].map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
+    <table aria-label="공정별 작업 품목" className="fw-detail-table"><colgroup>{[5,4,18,6,20,6,9,9,6,6,11].map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
      <thead><tr>{['선택','No.','품목명','두께','규격','단위','수량','적요','완료','잔여','실적'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
      <tbody>{shown.map(line=>{
       const ready=validPlan(line), remainingQty=left(line), doneQty=round(done(line.id,stage)), finished=isDone(line);
