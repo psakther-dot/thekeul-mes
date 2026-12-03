@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdir} from 'node:fs/promises';
 
 const uid='11111111-1111-4111-8111-111111111111';
 const orders=[21,70,120].map(n=>({id:'order-'+n,order_no:'TEST-'+n,customer:'검증 거래처',project:'검증 현장',special_note:'공통 작업지시\n****층별 포장****'}));
@@ -38,6 +38,7 @@ const scenario=`
   button('← 목록으로').click();await wait(()=>button('TEST-'+n));
   button('TEST-'+n).click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===n);
  }
+ if(new URLSearchParams(location.search).has('preview')){document.body.dataset.fieldTest='preview';return;}
  const scroll=find('.fw-scroll');
  check(scroll.scrollWidth<=scroll.clientWidth+1,'가로 스크롤');
  const head=scroll.querySelector('th'), y=head.getBoundingClientRect().y;
@@ -110,6 +111,13 @@ try{
  assert.deepEqual(entries.slice(initialCount).map(row=>row.qty),[5,20,20,20]);
  assert.deepEqual(corrections.map(row=>row.qty),[20]);
  entries.length=initialCount;corrections.length=0;
+ }
+ await mkdir('field-preview',{recursive:true});
+ for(const [name,viewport] of [['tablet','768,1024'],['desktop','1440,900']]){
+  await new Promise((resolve,reject)=>{
+   const child=spawn('google-chrome',['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--window-size='+viewport,'--virtual-time-budget=10000','--screenshot=field-preview/'+name+'.png','http://127.0.0.1:'+server.address().port+'/?preview=1']);
+   child.stderr.resume();child.stdout.resume();child.on('error',reject);child.on('close',code=>code===0?resolve():reject(Error('Screenshot exit '+code)));
+  });
  }
  console.log('PASS: portrait tablet and desktop Chrome, 21/70/120 rows, units, sticky header, partial and batch, preserved scroll/selection, read-only alternate stage');
 }finally{server.close();}
