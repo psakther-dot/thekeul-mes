@@ -136,7 +136,7 @@
 .field-work .fw-paper .fw-detail-table{width:100%;min-width:0;table-layout:fixed;font-size:12px}
 .field-work .fw-paper .fw-detail-table th,.field-work .fw-paper .fw-detail-table td{display:table-cell;padding:4px 3px;border-right:1px solid #b8bdc2;border-bottom:1px solid #b8bdc2;text-align:center;vertical-align:middle;overflow-wrap:anywhere}
 .field-work .fw-paper .fw-detail-table th{background:#e8ebef;color:#222;font-size:11px}
-.field-work .fw-paper .fw-detail-table td:nth-child(3),.field-work .fw-paper .fw-detail-table td:nth-child(5),.field-work .fw-paper .fw-detail-table td:nth-child(8){text-align:left}
+.field-work .fw-paper .fw-detail-table td:nth-child(2),.field-work .fw-paper .fw-detail-table td:nth-child(4),.field-work .fw-paper .fw-detail-table td:nth-child(7){text-align:left}
 .field-work .fw-paper .fw-detail-table td{height:42px}
 .field-work .fw-paper .fw-detail-table td strong{font-weight:500}
 .field-work .fw-paper .fw-detail-table small{font-size:10px;line-height:1.3}
@@ -146,3 +146,8 @@
 .field-work .fw-paper .fw-detail-table .fw-paper-history{background:white;color:#234b73;border:0;font-size:10px;min-height:24px}
 .field-work .fw-paper-footer{justify-content:flex-start;color:#64748b}
 @media(max-width:850px){.field-work .fw-paper{font-size:12px;padding:6px}.field-work .fw-paper .fw-detail-table{font-size:11px}.field-work .fw-paper .fw-detail-table th,.field-work .fw-paper .fw-detail-table td{padding:3px 2px}.field-work .fw-paper .fw-detail-table button{font-size:11px;padding:3px}.field-work .fw-paper-meta th,.field-work .fw-paper-meta td{padding:5px 4px}}
+
+.field-work .fw-paper .fw-detail-table .fw-number-check{display:inline-flex;align-items:center;justify-content:center;width:32px;min-width:0;height:32px;min-height:32px;background:white;color:#24384e;border:1px solid #aab6c2;border-radius:3px;padding:0;font-weight:600;white-space:nowrap;overflow-wrap:normal}
+.field-work .fw-paper .fw-detail-table .fw-number-check[aria-checked=true]{background:#234b73;color:white;border-color:#234b73}
+.field-work .fw-paper .fw-detail-table .fw-number-check:disabled{opacity:.65}
+.field-work .fw-paper-scroll{max-height:clamp(200px,39dvh,540px)}
