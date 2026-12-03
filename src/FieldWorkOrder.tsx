@@ -206,23 +206,22 @@ export default function FieldWorkOrder(props:Props){
     <button type="button" disabled={!targets.length||busy||!canWrite} onClick={()=>open({kind:'batch',orderId:order.id,stage,entries:targets.map(line=>({line,quantity:left(line)}))})}>선택 완료 ({targets.length})</button>
    </div>
    <div className="fw-scroll fw-paper-scroll" ref={scroll}>
-    <table aria-label="공정별 작업 품목" className="fw-detail-table"><colgroup>{[5,4,18,6,20,6,9,9,6,6,11].map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
-     <thead><tr>{['선택','No.','품목명','두께','규격','단위','수량','적요','완료','잔여','실적'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+    <table aria-label="공정별 작업 품목" className="fw-detail-table"><colgroup>{[7,19,6,21,6,9,9,6,6,11].map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
+     <thead><tr>{['No.','품목명','두께','규격','단위','수량','적요','완료','잔여','실적'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
      <tbody>{shown.map(line=>{
       const ready=validPlan(line), remainingQty=left(line), doneQty=round(done(line.id,stage)), finished=isDone(line);
       const checked=picked.has(selectionKey(line))&&!finished;
       const makeAction=(kind:Action['kind'],quantity:number):Action=>({kind,orderId:order.id,stage,entries:[{line,quantity}]});
       const hasHistory=corrections.some(row=>row.line_id===line.id&&row.stage===stage);
       return <tr key={line.id} className={checked?'fw-selected':finished?'fw-finished':''}>
-       <td><input type="checkbox" aria-label={line.line_no+'번 품목 선택'} checked={checked} disabled={busy||!canWrite||!ready||finished} onChange={()=>toggle(line)}/></td>
-       <td>{line.line_no}</td><td><strong>{line.item_name}</strong><small>{line.treatment||'—'}</small></td>
+       <td><button type="button" className="fw-number-check" role="checkbox" aria-checked={checked} aria-label={line.line_no+'번 품목 선택'} disabled={busy||!canWrite||!ready||finished} onClick={()=>toggle(line)}>{line.line_no}</button></td><td><strong>{line.item_name}</strong><small>{line.treatment||'—'}</small></td>
        <td>{line.thickness||'—'}</td><td>{line.spec}</td><td>{line.production_unit||'—'}</td>
        <td>{ready?format(Number(line.order_qty)/Number(line.factor)):'—'}{(line.order_unit!==line.production_unit||Number(line.factor)!==1)&&<small>수주 {format(Number(line.order_qty))} {line.order_unit}</small>}</td>
        <td>{line.item_note||'—'}</td><td className="fw-paper-done">{format(doneQty)}</td><td>{ready?format(remainingQty):'—'}</td>
        <td>{canWrite&&ready&&!finished?<button type="button" disabled={busy||!remainingQty} aria-label={line.line_no+'번 실적 등록'} onClick={()=>open(makeAction('entry',remainingQty))}>등록</button>:<small>{!ready?'환산 확인':finished?'완료':'조회'}</small>}
        {(doneQty>0||hasHistory)&&<button type="button" className="secondary fw-paper-history" disabled={busy} aria-label={line.line_no+'번 실적 이력'} onClick={()=>open(makeAction(canWrite&&doneQty>0?'correction':'history',doneQty))}>이력</button>}</td>
       </tr>;
-     })}{!shown.length&&<tr><td colSpan={11}>표시할 품목이 없습니다.</td></tr>}</tbody>
+     })}{!shown.length&&<tr><td colSpan={10}>표시할 품목이 없습니다.</td></tr>}</tbody>
     </table>
    </div>
    <div className="fw-paper-footer"><button type="button" className="secondary" disabled={!lastHere||busy||!canWrite} onClick={()=>{if(lastHere)open(lastHere);}}>마지막 등록 취소</button><small>수량·완료·잔여는 생산단위 기준</small></div>
