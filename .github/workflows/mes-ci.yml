@@ -68,6 +68,13 @@ jobs:
           echo 'PASS: bundled MES mounted in Chrome'
       - name: Verify field work orders on a portrait tablet viewport
         run: node automation/field-work-browser.mjs
+      - name: Preserve field work preview screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: field-work-preview
+          path: field-preview/*.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Render the saved-order deletion panel
         run: |
           node --input-type=module <<'JS'
