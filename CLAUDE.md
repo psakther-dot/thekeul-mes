@@ -10,11 +10,13 @@
 
 ## 로컬 실행
 - 로컬 PC에서만 개발·테스트한다. 운영 배포, 자동 배포(Vercel, Netlify, Actions 배포) 설정 금지.
-- Node 22 권장(20 이상), Docker Desktop, Supabase CLI(`npx supabase`).
-- DB는 로컬 Supabase(`npx supabase start`)만 쓴다. 운영 Supabase URL/키를 `.env.local`에 넣지 않는다.
-- 로컬 스키마는 PC마다 운영에서 구조만 덤프해 `supabase/migrations/`에 둔다(커밋 금지, .gitignore 처리).
-- `supabase/seed.sql`이 로컬 테스트 관리자(admin@local.test)를 만든다. 계정이 없으면 `npx supabase db reset`.
-- `.env.local`: VITE_SUPABASE_URL=http://127.0.0.1:54321, VITE_SUPABASE_ANON_KEY=로컬 키. `npm ci` → `npm run dev`
+- Node 22 권장(20 이상), Git. 모든 PC가 같은 **테스트용 Supabase 클라우드 프로젝트**에 연결한다(계정·데이터 공유).
+- `.env.local`에는 테스트 프로젝트 URL/Publishable(anon) 키만 넣는다. 운영 Supabase URL/키는 절대 넣지 않는다.
+- 스키마 변경은 `supabase/migrations/`에 migration 파일로 작성해 커밋하고, 테스트 프로젝트에 먼저 적용한다.
+  운영 적용은 사용자 승인 후 migration만 적용한다. `supabase link`는 쓰지 않고 `--db-url`로 대상을 명시한다.
+- 운영 덤프 파일(`*_prod_schema.sql`, `*_roles.sql`)은 커밋하지 않는다(.gitignore).
+- 오프라인용 대안: Docker + `npx supabase start` 로컬 DB, `supabase/seed.sql`이 admin@local.test 생성.
+- `npm ci` → `npm run dev` → http://localhost:5173
 - 운영 배포, 데이터 삭제, 실제 이카운트 전송은 사용자 별도 승인 후에만.
 - 6번째 공정 이름은 "포밍"(form)이다. "포장" 아님.
 

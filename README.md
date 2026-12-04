@@ -11,7 +11,7 @@
 
 ## 로컬 실행
 
-필요한 것: **Node 22**(20 이상), **Docker Desktop**, Supabase CLI(`npx supabase`). DB는 로컬 Supabase만 사용하고 운영 URL/키는 넣지 않습니다. PC별 준비 순서는 [CLAUDE.md](CLAUDE.md)의 로컬 실행 항목을 따릅니다.
+필요한 것: **Node 22**(20 이상), Git. DB는 모든 PC가 함께 쓰는 **테스트용 Supabase 프로젝트**를 사용하고, 운영 URL/키는 넣지 않습니다. 규칙은 [CLAUDE.md](CLAUDE.md)의 로컬 실행 항목을 따릅니다.
 
 1. 저장소 루트에 `.env.local`을 만듭니다. [.env.example](.env.example)을 복사해 값을 채웁니다.
    - Supabase 대시보드 > Project Settings > API에서 **Project URL**과 **anon(Publishable) 키**를 복사합니다.
@@ -26,7 +26,7 @@
 
 `.env.local`이 없으면 화면에 "Supabase 연결정보가 없습니다"만 표시됩니다. 환경변수를 바꾼 뒤에는 개발 서버를 재시작해야 합니다.
 
-⚠️ `.env.local`에는 로컬 Supabase 값(`http://127.0.0.1:54321`)만 넣습니다. 운영 URL/키를 넣으면 로컬 화면이 **운영 DB**에 쓰게 됩니다. 로컬 테스트 계정: `admin@local.test` / `local-admin-1234` (`supabase/seed.sql`).
+⚠️ `.env.local`에는 **테스트 프로젝트**의 URL/키만 넣습니다. 운영 URL/키를 넣으면 로컬 화면이 **운영 DB**에 쓰게 됩니다. 스키마 변경은 migration으로 테스트 프로젝트에 먼저 적용하고, 운영에는 승인 후에만 적용합니다.
 
 ## 환경변수
 
