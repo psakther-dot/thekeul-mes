@@ -11,7 +11,7 @@
 
 ## 로컬 실행
 
-필요한 것: **Node 22** (CI 기준). Docker와 Supabase CLI는 필요하지 않습니다.
+필요한 것: **Node 22**(20 이상), **Docker Desktop**, Supabase CLI(`npx supabase`). DB는 로컬 Supabase만 사용하고 운영 URL/키는 넣지 않습니다. PC별 준비 순서는 [CLAUDE.md](CLAUDE.md)의 로컬 실행 항목을 따릅니다.
 
 1. 저장소 루트에 `.env.local`을 만듭니다. [.env.example](.env.example)을 복사해 값을 채웁니다.
    - Supabase 대시보드 > Project Settings > API에서 **Project URL**과 **anon(Publishable) 키**를 복사합니다.
@@ -26,7 +26,7 @@
 
 `.env.local`이 없으면 화면에 "Supabase 연결정보가 없습니다"만 표시됩니다. 환경변수를 바꾼 뒤에는 개발 서버를 재시작해야 합니다.
 
-⚠️ 별도 개발용 Supabase가 없다면 로컬 실행도 **운영 DB**에 연결됩니다. 저장·수정·삭제·이카운트 전송은 신중히 하세요.
+⚠️ `.env.local`에는 로컬 Supabase 값(`http://127.0.0.1:54321`)만 넣습니다. 운영 URL/키를 넣으면 로컬 화면이 **운영 DB**에 쓰게 됩니다. 로컬 테스트 계정: `admin@local.test` / `local-admin-1234` (`supabase/seed.sql`).
 
 ## 환경변수
 

@@ -16,3 +16,9 @@ dist/
 *secret*
 .DS_Store
 Thumbs.db
+
+# 로컬 Supabase: PC마다 운영에서 덤프한 스키마/롤 파일 (커밋 금지)
+supabase/migrations/*_prod_schema.sql
+supabase/migrations/*_roles.sql
+supabase/.temp/
+supabase/.branches/

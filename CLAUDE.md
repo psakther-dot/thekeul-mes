@@ -9,9 +9,14 @@
 - .env*, *config.json, 키·토큰 파일은 커밋하지 않는다.
 
 ## 로컬 실행
-- Node 22 (CI 기준). `npm ci` → `npm run dev`
-- 프런트 설정: `.env.local`의 VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (없으면 public/mes-config.js)
-- Docker, Supabase CLI는 불필요 (supabase/는 SQL 파일과 Edge Function 소스만 있음)
+- 로컬 PC에서만 개발·테스트한다. 운영 배포, 자동 배포(Vercel, Netlify, Actions 배포) 설정 금지.
+- Node 22 권장(20 이상), Docker Desktop, Supabase CLI(`npx supabase`).
+- DB는 로컬 Supabase(`npx supabase start`)만 쓴다. 운영 Supabase URL/키를 `.env.local`에 넣지 않는다.
+- 로컬 스키마는 PC마다 운영에서 구조만 덤프해 `supabase/migrations/`에 둔다(커밋 금지, .gitignore 처리).
+- `supabase/seed.sql`이 로컬 테스트 관리자(admin@local.test)를 만든다. 계정이 없으면 `npx supabase db reset`.
+- `.env.local`: VITE_SUPABASE_URL=http://127.0.0.1:54321, VITE_SUPABASE_ANON_KEY=로컬 키. `npm ci` → `npm run dev`
+- 운영 배포, 데이터 삭제, 실제 이카운트 전송은 사용자 별도 승인 후에만.
+- 6번째 공정 이름은 "포밍"(form)이다. "포장" 아님.
 
 ## 검증
 - 빌드: `npm run build`
