@@ -26,6 +26,8 @@ function roundedProduct(a:string,b:string,extraScale=0):number{
  const value=Number(result);return Number.isSafeInteger(value)?value:NaN;
 }
 const amount=(r:Record<string,string>)=>roundedProduct(r.qty,r.price);
+// http 주소(태블릿 내부망 접속)에서는 crypto.randomUUID가 없어 화면이 멈추므로 대체 생성기를 쓴다.
+function newOrderId(){if(typeof crypto.randomUUID==='function')return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;return [...b].map((x,i)=>([4,6,8,10].includes(i)?'-':'')+x.toString(16).padStart(2,'0')).join('')}
 type Customer={cust_cd:string;cust_name:string};
 type Product={code:string;name:string;spec:string;unit:string};
 export default function SalesOrderPage({db,role,onPrepareWork}:{db:SupabaseClient|null;role:string;onPrepareWork?:(header:Record<string,string>,lines:Record<string,string>[])=>void}){
@@ -117,7 +119,7 @@ export default function SalesOrderPage({db,role,onPrepareWork}:{db:SupabaseClien
   }catch(e:any){if(seq===customerSeq.current)CN('거래처 검색 실패: '+(e?.message??'연결 오류'));}finally{if(seq===customerSeq.current)CB(false);}
  }
  function openCustomer(q:string){CO(true);CQ(q);CM([]);CN('거래처코드 또는 거래처명을 입력하고 Enter를 누르세요.');if(q.trim())void findCustomer(q,false);}
- const [orderId,OID]=useState(()=>crypto.randomUUID()),[revision,REV]=useState(0),[saving,Saving]=useState(false),[saveNotice,SN]=useState(''),[savedList,SL]=useState<any[]>([]),[listOpen,LO]=useState(false);
+ const [orderId,OID]=useState(()=>newOrderId()),[revision,REV]=useState(0),[saving,Saving]=useState(false),[saveNotice,SN]=useState(''),[savedList,SL]=useState<any[]>([]),[listOpen,LO]=useState(false);
  useEffect(()=>{requestContext.current=orderId;return()=>{requestContext.current='';};},[orderId]);
  useEffect(()=>{
   const id=h.projectRequestId;if(!db||!id||h.projectCode||!['admin','sales'].includes(role))return;
@@ -178,7 +180,7 @@ export default function SalesOrderPage({db,role,onPrepareWork}:{db:SupabaseClien
  }
  const statusLabel:Record<string,string>={not_sent:'미전송',pending:'미전송',checking:'조회 중',sending:'전송 중',success:'전송 완료',failed:'전송 실패',unknown:'결과 불명 · 잠금',unavailable:'상태 확인 필요'};
 
- function resetOrder(){requestContext.current='';PD(null);PRN('');PS('');RC(false);OID(crypto.randomUUID());REV(0);SS('');TX(null);TN('');SN('');}
+ function resetOrder(){requestContext.current='';PD(null);PRN('');PS('');RC(false);OID(newOrderId());REV(0);SS('');TX(null);TN('');SN('');}
  async function saveOrder(){if(!db||currentDeletion||saveLock.current||projectRequestLock.current||pending.current||customerBusy||sending||(role==='admin'&&locked))return;const used=rows.filter(r=>Object.values(r).some(Boolean));if(!h.customerCode||!h.date||!used.length||used.some(r=>!r.code.trim()||!r.name.trim()||!r.qty.trim()||!r.price.trim()||!Number.isFinite(Number(r.qty))||Number(r.qty)<=0||!Number.isFinite(Number(r.price))||Number(r.price)<0||!Number.isSafeInteger(amount(r)))){SN('거래처, 일자, 품목명, 수량 및 단가를 확인하세요.');return;}saveLock.current=true;Saving(true);SN('저장 중…');try{const {data,error}=await db.rpc('save_mes_sales_order',{p_id:orderId,p_revision:revision,p_header:h,p_lines:used});if(error)throw error;const r=Array.isArray(data)?data[0]:data;H(r.header);R(r.lines);REV(r.revision);SS(JSON.stringify([r.header,r.lines]));SN(r.order_no+' 저장 완료');}catch(e:any){SN('저장 실패: '+e.message);}finally{saveLock.current=false;Saving(false);}}
  async function listOrders(){if(!db||saveLock.current)return;LO(true);setShowDeleted(false);SN('조회 중…');const {data,error}=await db.from('mes_sales_orders').select('id,order_no,header,lines,revision,updated_at,mes_order_delete_requests(confirmed_at)').order('updated_at',{ascending:false}).limit(100);if(error){SN('조회 실패: '+error.message);return;}SL(data??[]);SN('최근 주문 '+(data??[]).length+'건');}
  function loadOrder(r:any){if(txLock.current)return;if(!confirm('현재 입력 내용을 선택한 주문서로 바꿀까요?'))return;requestContext.current='';PD(null);PRN('');PS('');RC(false);OID(r.id);REV(r.revision);const header={...initial(),...r.header,number:r.order_no};H(header);R(r.lines.length?r.lines:[blank()]);SS(JSON.stringify([header,r.lines]));TX(null);TN('');P('');LO(false);SN(r.order_no+' 불러오기 완료');}
