@@ -25,8 +25,8 @@ const scenario=`
  const register=(n)=>find('[aria-label="'+n+'번 실적 등록"]').click();
  const confirm=()=>find('.fw-dialog button[type=submit]').click();
  const choose=n=>find('[aria-label="'+n+'번 품목 선택"]').click();
- await wait(()=>button('생산현황'));
- button('생산현황').click();
+ await wait(()=>button('작업지시서'));
+ button('작업지시서').click();
  await wait(()=>document.querySelectorAll('.fw-list tbody tr').length===3);
  check(!find('.fw-detail-table'),'초기 목록 전용');
  check(find('.fw-list tbody tr:last-child').textContent.includes('공정완료'),'공정 완료 및 미완료 우선 정렬');
@@ -51,7 +51,7 @@ const scenario=`
  button('+5').click();await wait(()=>find('.fw-dialog input').value==='5');confirm();await wait(()=>!find('dialog').open);
  check(scroll.scrollTop===300,'등록 후 스크롤');
  check(find('[aria-label="71번 품목 선택"]').getAttribute('aria-checked')==='true','선택 유지');
- choose(72);await wait(()=>find('[aria-label="72번 품목 선택"]').getAttribute('aria-checked')==='true');button('선택 완료 (2)').click();await wait(()=>find('dialog').open);confirm();
+ choose(72);await wait(()=>find('[aria-label="72번 품목 선택"]').getAttribute('aria-checked')==='true');check(find('.fw-pick-submit').textContent==='등록하기2','선택 수');find('.fw-pick-submit').click();await wait(()=>find('dialog').open);confirm();
  await wait(()=>!find('dialog').open);await wait(()=>!find('[aria-label="72번 실적 등록"]'));
  button('미완료').click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===118);
  button('마지막 등록 취소').click();await wait(()=>find('dialog').open);
