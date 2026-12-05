@@ -378,6 +378,8 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
 .mes-app-root .mes-lookup-table{table-layout:fixed!important;width:100%!important}
 .mes-app-root .mes-lookup-table th{width:auto!important;box-sizing:border-box}
 .mes-app-root .mes-lookup-table th,.mes-app-root .mes-lookup-table td{box-sizing:border-box}
+/* 태블릿(1200px 이하): 품목명(요약) 칸이 0폭이 되어 행이 세로로 길어지던 문제 — 칸 폭 재배분, 긴 글자는 한 줄 말줄임 */
+@media(max-width:1200px){.mes-app-root .mes-lookup-table col:nth-child(1){width:44px!important}.mes-app-root .mes-lookup-table col:nth-child(4),.mes-app-root .mes-lookup-table col:nth-child(5){width:18%!important}.mes-app-root .mes-lookup-table col:nth-child(6){width:92px!important}.mes-app-root .mes-lookup-row>td,.mes-app-root .mes-lookup-row .mes-lookup-link{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 /* Hwashin MES-inspired layout — original data and business logic retained */
 .mes-shell{display:flex;min-height:100vh;background:#f6f8fc;color:#1d2a40}
 .mes-sidebar{width:220px;flex:0 0 220px;background:#fff;border-right:1px solid #e4eaf3;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;box-sizing:border-box;padding:22px 12px 16px}
