@@ -9,6 +9,7 @@ import ProductionApproval from './ProductionApproval';
 import SalesOrderPage from './SalesOrderPage';
 import AttachmentPanel from './AttachmentPanel';
 import {buildSaleOrderPreview} from './ecountSaleOrder';
+import {useBackLayer,BackButton} from './backNav';
 import { LayoutDashboard, ClipboardList, ClipboardCheck, Truck, CalendarDays, Factory, FilePlus2, Printer, Table2, ChevronDown, BarChart3 } from 'lucide-react';
 const runtimeConfig=(window as Window & {THEKEUL_MES_CONFIG?:{supabaseUrl?:string;supabasePublishableKey?:string}}).THEKEUL_MES_CONFIG;
 const url=import.meta.env.VITE_SUPABASE_URL||runtimeConfig?.supabaseUrl||'';
@@ -241,6 +242,14 @@ function App(){
  useEffect(()=>{if(!db)return;db.auth.getSession().then(({data})=>setSession(data.session));const{data:{subscription}}=db.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
  useEffect(()=>{if(!db||!session){setProfile(null);return;}db.from('profiles').select('*').eq('user_id',session.user.id).single().then(({data,error})=>{setProfile(data||null);if(error)setMessage('계정 권한이 등록되지 않았습니다. 관리자에게 문의하세요.')})},[session?.user?.id]);
  async function refresh(){if(!db||!profile)return;const requestId=++refreshRequestId.current;const[a,b,c,d,e,f]=await Promise.all([db.from('orders').select('*').order('created_at',{ascending:false}),db.from('order_lines').select('*'),db.from('line_stages').select('*'),db.from('production_entries').select('line_id,stage,qty'),db.from('production_corrections').select('id,line_id,stage,qty,reason,created_at,created_by').order('created_at',{ascending:false}),db.from('dispatch_requests').select('*,dispatch_request_items(line_id,qty)').order('created_at',{ascending:false})]);if(requestId!==refreshRequestId.current)return;if([a,b,c,d,e,f].some(r=>r.error)){setMessage('데이터 조회 실패: '+[a,b,c,d,e,f].filter(r=>r.error).map(r=>r.error!.message).join('; '));return;}setOrders(a.data||[]);setLines(b.data||[]);setStages(c.data||[]);setEntries(d.data||[]);setCorrections(e.data||[]);setDispatches((f.data||[]) as DispatchRequest[])}
+ // 통합 뒤로가기: 열린 상세/창을 먼저 닫고, 없으면 직전 메뉴로 이동
+ const[tabHistory,setTabHistory]=useState<string[]>([]);const prevTab=useRef(tab);const tabBacking=useRef(false);
+ useEffect(()=>{if(prevTab.current===tab)return;if(!tabBacking.current){const from=prevTab.current;setTabHistory(h=>[...h,from].slice(-20))}tabBacking.current=false;prevTab.current=tab},[tab]);
+ const backToPrevTab=tabHistory.length?()=>{const prev=tabHistory[tabHistory.length-1];setTabHistory(h=>h.slice(0,-1));tabBacking.current=true;setTab(prev)}:null;
+ useBackLayer(tab==='dashboard'&&!!openedOrder,()=>setOpenedOrder(null));
+ useBackLayer((tab==='lookup'||tab==='field_lookup')&&!!lookupOpen,()=>setLookupOpen(null));
+ useBackLayer(dispatchModal,()=>{if(!dispatchSaving)setDispatchModal(false)});
+ useBackLayer(!!dispatchRejectId,()=>{setDispatchRejectId(null);setDispatchRejectReason('')});
  useEffect(()=>{if(!profile||!db)return;refresh();const channel=db.channel('production-refresh').on('postgres_changes',{event:'*',schema:'public',table:'production_entries'},()=>refresh()).subscribe();const timer=setInterval(refresh,15000);return()=>{++refreshRequestId.current;clearInterval(timer);db.removeChannel(channel)}},[profile?.user_id]);
  const sum=(lineId:string,stage:string)=>Math.max(0,entries.filter(e=>e.line_id===lineId&&e.stage===stage).reduce((a,e)=>a+Number(e.qty),0)-corrections.filter(e=>e.line_id===lineId&&e.stage===stage).reduce((a,e)=>a+Number(e.qty),0));
  const plan=(l:Line)=>Number(l.order_qty)/Number(l.factor);
@@ -380,6 +389,11 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
 .mes-app-root .mes-lookup-table th,.mes-app-root .mes-lookup-table td{box-sizing:border-box}
 /* 태블릿(1200px 이하): 품목명(요약) 칸이 0폭이 되어 행이 세로로 길어지던 문제 — 칸 폭 재배분, 긴 글자는 한 줄 말줄임 */
 @media(max-width:1200px){.mes-app-root .mes-lookup-table col:nth-child(1){width:44px!important}.mes-app-root .mes-lookup-table col:nth-child(4),.mes-app-root .mes-lookup-table col:nth-child(5){width:18%!important}.mes-app-root .mes-lookup-table col:nth-child(6){width:92px!important}.mes-app-root .mes-lookup-row>td,.mes-app-root .mes-lookup-row .mes-lookup-link{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+/* 통합 뒤로가기: 화면 맨 아래 고정 줄 (내용·버튼을 가리지 않도록 자리 차지) */
+.mes-back-bar{position:sticky;bottom:0;z-index:1001;display:flex;align-items:center;padding:10px 20px;background:#ffffffee;border-top:1px solid #dce4ee;box-shadow:0 -4px 14px #0f172a14}
+.mes-back-btn{display:inline-flex;align-items:center;justify-content:center;min-width:120px;min-height:50px;padding:0 22px!important;border:0!important;border-radius:12px!important;background:#193e93!important;color:#fff!important;font-size:16px!important;font-weight:700;cursor:pointer}
+.mes-back-btn:active{transform:scale(.97)}
+@media print{.mes-back-bar{display:none}}
 /* Hwashin MES-inspired layout — original data and business logic retained */
 .mes-shell{display:flex;min-height:100vh;background:#f6f8fc;color:#1d2a40}
 .mes-sidebar{width:220px;flex:0 0 220px;background:#fff;border-right:1px solid #e4eaf3;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;box-sizing:border-box;padding:22px 12px 16px}
@@ -798,6 +812,6 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
  <p className="hint">인증키 및 SESSION_ID는 화면에 표시하지 않습니다. 로그인 성공 후에도 상품정보 조회는 자동 실행되지 않습니다.</p>
  </div>
  </section>}
- </div></div></div></main>
+ </div><BackButton fallback={backToPrevTab}/></div></div></main>
 }
 createRoot(document.getElementById('root')!).render(<App/>);

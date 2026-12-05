@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import './fieldWorkOrder.css';
+import {useBackLayer} from './backNav';
 
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;special_note?:string;order_remark?:string;customer_contact?:string;our_contact?:string;freight_terms?:string;site_address?:string};
 type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;thickness:string;treatment:string;order_qty:number;order_unit:string;production_unit:string;factor:number;item_note?:string};
@@ -46,6 +47,7 @@ export default function FieldWorkOrder(props:Props){
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
  const lock=useRef(false);
+ useBackLayer(!!orderId,()=>{if(!busy)setOrderId('')});
  const scroll=useRef<HTMLDivElement>(null);
  const dialog=useRef<HTMLDialogElement>(null);
  const canWrite=!worker||stage===assignedStage;
