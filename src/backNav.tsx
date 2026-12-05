@@ -23,12 +23,26 @@ export function useBackLayer(active:boolean,close:()=>void){
  },[active]);
 }
 
+/** 열린 상세/창을 모두 닫는다 (같은 메뉴를 다시 눌렀을 때 목록으로 복귀). */
+export function closeAllLayers(){
+ for(const e of [...stack].reverse())e.close();
+}
+
 export function BackButton({fallback}:{fallback?:(()=>void)|null}){
  const depth=useSyncExternalStore(subscribe,size);
- if(!depth&&!fallback)return null;
  const back=()=>{
   const top=stack[stack.length-1];
   if(top)top.close();else fallback?.();
  };
+ // 브라우저/태블릿 뒤로가기(버튼·밀기)를 누르면 MES 밖으로 나가지 않고 화면 안의 뒤로가기로 처리
+ const backRef=useRef(back);
+ backRef.current=back;
+ useEffect(()=>{
+  history.pushState({mesBackGuard:true},'');
+  const onPop=()=>{history.pushState({mesBackGuard:true},'');backRef.current();};
+  window.addEventListener('popstate',onPop);
+  return()=>window.removeEventListener('popstate',onPop);
+ },[]);
+ if(!depth&&!fallback)return null;
  return <div className="mes-back-bar"><button type="button" className="mes-back-btn" onClick={back} aria-label="뒤로가기" title="뒤로가기">← 뒤로</button></div>;
 }

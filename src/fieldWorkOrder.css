@@ -151,3 +151,34 @@
 .field-work .fw-paper .fw-detail-table .fw-number-check[aria-checked=true]{background:#234b73;color:white;border-color:#234b73}
 .field-work .fw-paper .fw-detail-table .fw-number-check:disabled{opacity:.65}
 .field-work .fw-paper-scroll{max-height:clamp(200px,39dvh,540px)}
+/* 작업지시서 목록 정렬·거래처 선택: 큰 버튼·큰 글씨 (현장 작업자용) */
+.field-work .fw-sortbar{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:8px 10px;margin:4px 0;background:#f5f8fc;border:1px solid #dbe5f0;border-radius:10px}
+.field-work .fw-sort{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.field-work .fw-sort-label,.field-work .fw-customer-pick>span{font-size:15px;font-weight:700;color:#20374d;margin-right:2px}
+.field-work .fw-sort button{min-height:48px;min-width:96px;padding:6px 16px;border-radius:8px;font-size:16px;font-weight:700}
+.field-work .fw-sort button[aria-pressed=true]{background:#1768b3;color:#fff;border-color:#1768b3}
+.field-work .fw-customer-pick{display:flex;align-items:center;gap:8px;flex:1 1 260px;margin:0}
+.field-work .fw-customer-pick select{flex:1;min-width:0;min-height:48px;padding:6px 10px;font-size:16px;border-radius:8px;border:1px solid #b9c8d8;background:#fff}
+.field-work .fw-customer-clear{min-height:48px;padding:6px 14px;font-size:15px;font-weight:700;border-radius:8px}
+.field-work .fw-list .fw-group-row td{background:#e6eef8!important;color:#173a5e;font-size:15px;font-weight:800;padding:8px 10px;cursor:default}
+.field-work .fw-list .fw-group-row small{display:inline;margin-left:6px;font-size:13px;font-weight:600;color:#52667c}
+@media(max-width:520px){.field-work .fw-sort button{min-width:0;flex:1;padding:6px 8px;font-size:15px}.field-work .fw-sort{width:100%}}
+/* MES 숫자 키패드 (실적 등록·수정): 큰 버튼, 태블릿 기본 키보드 대신 사용 */
+.fw-dialog .fw-keypad-display{font-size:28px!important;font-weight:800;text-align:right;min-height:56px;padding:6px 12px;font-variant-numeric:tabular-nums;caret-color:transparent}
+.fw-keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.fw-keypad button{min-height:60px;font-size:26px;font-weight:800;border-radius:10px;padding:0;touch-action:manipulation}
+.fw-keypad button:active{background:#d6e6f8}
+.fw-keypad .fw-key-back{font-size:24px;color:#9e2424}
+.fw-keypad .fw-key-clear{grid-column:1/-1;min-height:48px;font-size:17px;color:#52667c}
+.fw-dialog:has(.fw-keypad){width:min(460px,96vw)}
+/* 작업지시서 품목 전체 선택 + 등록하기: 같은 높이·모양의 버튼 한 쌍 */
+.field-work .fw-paper-filters .fw-pick-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.field-work .fw-paper-filters .fw-pick-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:120px;padding:6px 16px;font-size:15px;font-weight:700;border-radius:8px;line-height:1}
+.field-work .fw-paper-filters button.fw-pick-all{background:#fff;color:#1768b3;border:2px solid #1768b3}
+.field-work .fw-paper-filters button.fw-pick-all[aria-pressed=true]{background:#e0effe;color:#175da0;border-color:#1768b3}
+.field-work .fw-pick-box{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:2px solid currentColor;border-radius:4px;font-size:14px;line-height:1;background:#fff}
+.field-work .fw-pick-all[aria-pressed=true] .fw-pick-box{background:#1768b3;border-color:#1768b3;color:#fff}
+.field-work .fw-paper-filters .fw-pick-submit{background:#1768b3;color:#fff;border:2px solid #1768b3}
+.field-work .fw-paper-filters .fw-pick-submit:disabled{background:#c9d6e3;border-color:#c9d6e3;color:#fff;opacity:1}
+.field-work .fw-pick-count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border-radius:12px;background:#fff;color:#1768b3;font-size:14px;font-weight:800}
+.field-work .fw-pick-submit:disabled .fw-pick-count{color:#8ea3b8}

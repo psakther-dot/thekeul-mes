@@ -15,3 +15,13 @@
 .touch-actions{display:grid;grid-template-columns:minmax(0,2fr) minmax(110px,1fr);gap:8px;margin-top:12px}.touch-actions button{min-height:60px;font-size:16px;padding:12px 8px}.touch-complete-all{background:#1768b3}.touch-partial-toggle{background:#e5ebf2;color:#21354e}.touch-partial-submit{background:#12815a}.touch-quantity{background:#f5f8fc;padding:12px;border:1px solid #dce5ed;border-radius:12px}.touch-counts{margin-bottom:8px}@media(max-width:390px){.touch-actions{grid-template-columns:minmax(0,1.6fr) minmax(98px,1fr)}.touch-actions button{font-size:14px}}
 
 .ecount-integration{border:1px solid #cbd5e1;border-radius:12px;padding:18px;margin-bottom:24px;background:var(--card,#fff)}.ecount-integration .row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.ecount-integration p[role=status]{overflow-wrap:anywhere}
+
+/* 터치 기기(태블릿) 오동작 방지: 글자 선택·길게 누르기 메뉴·끌기·두 번 탭 확대·당겨서 새로고침 막기. 입력칸은 그대로 입력 가능. PC(마우스)는 영향 없음 */
+html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media (hover:none) and (pointer:coarse){
+html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body,body *{touch-action:manipulation}
+input,textarea,select,[contenteditable=true]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+img,a{-webkit-user-drag:none}
+}
