@@ -263,19 +263,25 @@ export default function FieldWorkOrder(props:Props){
 
  return <section className="field-work" aria-label="현장 작업지시서">
   {!order&&<>
-   <div className="fw-list-heading"><strong>작업지시서 조회</strong><span>{all?'전체 공정':names[stage]+' 공정'} · {counts.all}건</span></div>
+   <div className="fw-list-heading"><strong>작업지시서 조회</strong><span className="fw-list-heading-side"><span>{all?'전체 공정':names[stage]+' 공정'} · {counts.all}건</span>
+    {!worker&&<button type="button" className="secondary fw-save-default" title="이 기기에서 작업지시서를 열 때 지금 고른 공정이 먼저 나오게 저장합니다" onClick={()=>{
+     try{localStorage.setItem(workstationKey,view);setStatus((all?'전체 공정':names[stage])+'을 이 기기의 기본 화면으로 저장했습니다.');}
+     catch{setStatus('기기 기본 공정을 저장하지 못했습니다.');}
+    }}>기본 공정으로 사용</button>}</span></div>
    <div className="fw-stages" role="group" aria-label="공정 선택">
     {(worker?[]:[['all','전체 공정']] as [string,string][]).concat(Object.entries(names)).map(([code,label])=><button type="button" key={code} className={view===code?'':'secondary'} aria-pressed={view===code} onClick={()=>{listPosition.current=0;listRef.current?.scrollTo(0,0);previousOrder.current='';setStage(code);}}>{label}</button>)}
    </div>
-   <div className="fw-tools">
-    <input type="search" aria-label="작업지시서 검색" placeholder="번호 / 거래처 / 프로젝트 / 품명·규격" value={search} onChange={e=>onSearch(e.target.value)}/>
-    <label>납기 시작 <input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
-    <label>납기 종료 <input type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></label>
-    <button type="button" className="secondary" onClick={()=>void refresh()}>새로고침</button>
-    {!worker&&<button type="button" className="secondary" onClick={()=>{
-     try{localStorage.setItem(workstationKey,view);setStatus((all?'전체 공정':names[stage])+'을 이 기기의 기본 화면으로 저장했습니다.');}
-     catch{setStatus('기기 기본 공정을 저장하지 못했습니다.');}
-    }}>기본 공정으로 사용</button>}
+   <div className="fw-tools fw-list-tools">
+    <label className="fw-search-box"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+     <input type="search" aria-label="작업지시서 검색" placeholder="번호 / 거래처 / 프로젝트 / 품명·규격" value={search} onChange={e=>onSearch(e.target.value)}/></label>
+    <div className={'fw-period'+(from||to?' is-set':'')} role="group" aria-label="납기 기간">
+     <span className="fw-period-label">납기</span>
+     <input type="date" aria-label="납기 시작" value={from} onChange={e=>setFrom(e.target.value)}/>
+     <span className="fw-period-sep" aria-hidden="true">~</span>
+     <input type="date" aria-label="납기 종료" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/>
+     {(from||to)&&<button type="button" className="fw-period-clear" aria-label="납기 기간 지우기" onClick={()=>{setFrom('');setTo('');}}>✕</button>}
+    </div>
+    <button type="button" className="secondary fw-refresh" onClick={()=>void refresh()}><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>새로고침</button>
    </div>
    <div className="fw-sortbar">
     <div className="fw-sort" role="group" aria-label="정렬 방법"><span className="fw-sort-label">정렬</span>
@@ -315,7 +321,7 @@ export default function FieldWorkOrder(props:Props){
    </div>
   </>}
   {order&&<div className="fw-paper">
-   <div className="fw-paper-nav"><button type="button" className="secondary" disabled={busy} onClick={()=>setOrderId('')}>← 목록으로</button><button type="button" className="secondary" disabled={busy} onClick={()=>void refresh()}>새로고침</button><button type="button" className={'secondary fw-full-toggle'+(full?' is-on':'')} aria-pressed={full} onClick={()=>setFullMode(!full)}>{full?'전체화면 끄기':'⛶ 전체화면'}</button></div>
+   <div className="fw-paper-nav"><button type="button" className={'secondary fw-full-toggle'+(full?' is-on':'')} aria-pressed={full} onClick={()=>setFullMode(!full)}>{full?'전체화면 끄기':'⛶ 전체화면'}</button></div>
    <div className="fw-title"><span><b>TK</b> 더클이엔지</span><strong>작업지시서</strong><span>{order.order_no}</span></div>
    <table className="fw-paper-meta"><colgroup><col style={{width:'12%'}}/><col style={{width:'48%'}}/><col style={{width:'13%'}}/><col/></colgroup><tbody>
     <tr><th>거래처명</th><td><strong>{order.customer}</strong></td><th>납기일자</th><td><strong>{order.due_date||'미정'}</strong></td></tr>
@@ -389,7 +395,12 @@ export default function FieldWorkOrder(props:Props){
      <ul className="fw-orders-list">{action.orderIds?.map(id=>{const o=orders.find(item=>item.id===id);return <li key={id}>{o?.order_no} · {o?.customer}</li>;})}</ul>
      {action.orderIds?.some(id=>(groups.get(id)??[]).some(line=>!validPlan(line)))&&<p className="fw-paper-readonly">환산 확인이 안 된 품목은 제외됩니다.</p>}
     </>:first&&<>
-     <strong>{first.line_no}번 · {first.item_name}</strong><p>{first.spec} · {names[stage]} · 잔여 {format(left(first))} {first.production_unit}</p>
+     <table className="fw-dialog-info" aria-label="등록할 품목"><tbody>
+      <tr><th scope="row">품목</th><td colSpan={3}><b>{first.line_no}번</b> {first.item_name}</td></tr>
+      <tr><th scope="row">규격</th><td colSpan={3}>{first.spec||'—'}</td></tr>
+      <tr><th scope="row">공정</th><td className="fw-dialog-stage">{names[stage]}</td><th scope="row">완료</th><td>{format(done(first.id,stage))} {first.production_unit}</td></tr>
+      <tr className="fw-dialog-left"><th scope="row">잔여</th><td colSpan={3}><strong>{format(left(first))}</strong> {first.production_unit}</td></tr>
+     </tbody></table>
      <label>{action?.kind==='correction'?'취소수량':'이번 생산수량'}<input className="fw-keypad-display" type="text" inputMode="none" autoComplete="off" disabled={busy} value={quantity} placeholder="0" onChange={e=>setQuantity(e.target.value.replace(/[^0-9.]/g,''))}/></label>
      <Keypad value={quantity} onChange={setQuantity} disabled={busy}/>
      {action?.kind==='correction'?<><label>취소 사유<input value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>
@@ -397,7 +408,7 @@ export default function FieldWorkOrder(props:Props){
       <div className="fw-tools">{[1,5,10].map(n=><button key={n} type="button" className="secondary" disabled={busy} onClick={()=>setQuantity(String(round(Math.min(left(first),(Number(quantity)||0)+n))))}>+{n}</button>)}<button type="button" className="secondary" disabled={busy} onClick={()=>setQuantity(String(left(first)))}>전량</button></div>}
     </>}
     {error&&<p role="alert">{error}</p>}
-    <div className="fw-tools"><button type="button" className="secondary" disabled={busy} onClick={close}>닫기</button>{action?.kind!=='history'&&<button type="submit" disabled={busy}>{busy?'처리 중…':action?.kind==='correction'?'취소 확인':action?.kind==='orders'?'완료 처리':'등록 확인'}</button>}</div>
+    <div className="fw-tools"><button type="button" className="secondary" disabled={busy} onClick={close}>닫기</button>{action?.kind!=='history'&&<button type="submit" disabled={busy}>{busy?'처리 중…':action?.kind==='correction'?'취소 확인':action?.kind==='orders'?'완료 처리':'등록'}</button>}</div>
    </form>
   </dialog>
  </section>;

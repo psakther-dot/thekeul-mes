@@ -1,0 +1,44 @@
+/* 발주서 조회 PC 팝업의 발주서 수정 화면 */
+.oe{color:#172438}
+.oe-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:2px 52px 10px 0}
+.oe-head strong{font-size:20px;color:#173f94}.oe-head small{font-size:14px;color:#64748b}
+.oe .oe-info td{padding:5px 6px}
+.oe .oe-info input,.oe .oe-info textarea{width:100%;box-sizing:border-box;min-height:40px;margin:0;padding:6px 10px;border:1px solid #c9d4e2;border-radius:8px;background:#fff;font-size:16px;color:#1b2735;font-family:inherit}
+.oe .oe-info textarea{resize:vertical;line-height:1.4}
+.oe .oe-info input:focus,.oe .oe-info textarea:focus,.oe-lines input:focus,.oe-lines select:focus{outline:2px solid #2f6fd6;outline-offset:0;border-color:#2f6fd6}
+.oe-info th em{color:#b3261e;font-style:normal}
+.oe-lines-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:6px 0 8px}
+.oe-lines-head strong{font-size:17px;color:#1b304e}.oe-lines-head small{font-size:14px;color:#64748b}
+.oe-scroll{overflow-x:auto;border:1px solid #d7e0eb;border-radius:10px;background:#fff}
+.oe-lines{width:100%;min-width:1060px;border-collapse:collapse;table-layout:fixed}
+.oe-lines th{background:#edf3fa;color:#3d5370;font-size:14px;font-weight:700;text-align:left;padding:9px 6px;white-space:nowrap}
+.oe-lines td{padding:6px;border-top:1px solid #edf1f5;vertical-align:top}
+.oe-lines input,.oe-lines select{width:100%;box-sizing:border-box;min-height:40px;margin:0;padding:6px 8px;border:1px solid #c9d4e2;border-radius:8px;background:#fff;font-size:15px;color:#1b2735}
+.oe-lines input.is-bad{border-color:#b3261e;background:#fff5f5}
+.oe-lines input:disabled,.oe-lines select:disabled{background:#f3f5f8;color:#7a8799}
+.oe-no{font-weight:800;color:#33475e;text-align:center;padding-top:15px!important}
+.oe-new-tag{display:inline-block;padding:2px 6px;border-radius:6px;background:#16815c;color:#fff;font-size:12px}
+.oe-min{display:block;margin-top:3px;font-size:12px;color:#8a5a00}
+.oe-lines tr.is-new td{background:#f3fbf6}
+.oe-lines tr.is-deleted td{background:#fbf1f1}
+.oe-lines tr.is-deleted input,.oe-lines tr.is-deleted select{text-decoration:line-through}
+.oe-stages{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.oe .oe-stages button{min-height:34px;min-width:0;padding:0 4px;border:1px solid transparent!important;border-radius:999px!important;background:#edf3fc!important;color:#627797!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important;cursor:pointer}
+.oe .oe-stages button[aria-pressed=true]{background:#173f94!important;border-color:#173f94!important;color:#fff!important}
+.oe .oe-stages button.is-locked{background:#1f5f3f!important;border-color:#1f5f3f!important;opacity:1;cursor:not-allowed}
+.oe .oe-stages button:disabled:not(.is-locked){opacity:.5}
+.oe .oe-remove,.oe .oe-undo{width:100%;min-height:40px;padding:0 8px;border:1px solid #e3b4b0!important;border-radius:8px!important;background:#fff!important;color:#b3261e!important;font-size:14px!important;font-weight:700!important;box-shadow:none!important}
+.oe .oe-undo{border-color:#c9d4e2!important;color:#21354e!important}
+.oe .oe-remove:disabled{opacity:.35;cursor:not-allowed}
+.oe .oe-add{margin-top:10px;min-height:44px;padding:0 18px;border:1px dashed #7c9cc9!important;border-radius:10px!important;background:#f5f8fd!important;color:#173f94!important;font-size:15px!important;font-weight:700!important;box-shadow:none!important}
+.oe-tools{position:sticky;bottom:-18px;display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:14px -22px -18px;padding:12px 22px;background:#f7faff;border-top:1px solid #d7e0eb}
+.oe-error{flex:1;margin:0;color:#b3261e;font-weight:700;font-size:15px}
+.oe .oe-tools button{min-height:50px;min-width:120px;padding:0 22px;border-radius:10px!important;font-size:17px!important;font-weight:800!important;box-shadow:none!important}
+.oe .oe-cancel{border:0!important;background:#e5ebf2!important;color:#21354e!important}
+.oe .oe-save{border:0!important;background:#173f94!important;color:#fff!important}
+.oe .oe-save:disabled{opacity:.45}
+/* 수정 버튼: PC 팝업에서만 */
+.mes-lookup-edit-btn{display:none!important}
+@media(min-width:1100px){
+ .mes-app-root .mes-lookup-edit-btn{display:inline-flex!important;align-items:center;min-height:40px;padding:0 18px;border:0!important;border-radius:999px!important;background:#173f94!important;color:#fff!important;font-size:15px!important;font-weight:700!important;box-shadow:none!important;cursor:pointer}
+}

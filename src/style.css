@@ -45,3 +45,23 @@ img,a{-webkit-user-drag:none}
 @media(prefers-reduced-motion:reduce){.mes-content.mes-tab-enter{animation:none!important}}
 .mes-dev-role .mes-dev-reset{white-space:nowrap;flex:0 0 auto;min-height:36px;padding:4px 12px;border-radius:8px;border:1px solid #c62828;font-size:13px;font-weight:800;background:#fff;color:#c62828;cursor:pointer;box-shadow:none}
 .mes-dev-role .mes-dev-reset:disabled{opacity:.5;cursor:default}
+
+/* 발주서 조회: PC(1100px 이상)에서는 발주서 상세를 목록 아래 펼침 대신 큰 팝업창으로 */
+.mes-lookup-modal-close{display:none}
+@media(min-width:1100px){
+ .mes-lookup-table tr.mes-lookup-detail-row{position:fixed;inset:0;z-index:2000;display:block;background:rgba(15,30,50,.5)}
+ .mes-lookup-table tr.mes-lookup-detail-row>td{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:28px!important;border:0!important;background:transparent!important}
+ .mes-lookup-detail-row .mes-lookup-detail{position:relative;width:min(1500px,94vw);max-height:90vh;overflow:auto;margin:0;padding:22px 24px 24px;background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(15,30,50,.35)}
+ .mes-lookup-detail-row .mes-lookup-detail-head{padding-right:56px}
+ .mes-lookup-detail-row .mes-lookup-detail-title strong{font-size:20px}
+ .mes-lookup-modal-close{display:flex;align-items:center;justify-content:center;position:sticky;top:0;float:right;margin:-6px -8px 0 0;width:44px;height:44px;padding:0!important;border:0!important;border-radius:999px!important;background:#e5ebf2!important;color:#21354e!important;font-size:20px!important;font-weight:700;z-index:2;box-shadow:none!important;cursor:pointer}
+ .mes-lookup-modal-close:hover{background:#d3dce7!important}
+ body:has(.mes-lookup-detail-row){overflow:hidden}
+}
+/* 발주서 조회 상세(PC 팝업·태블릿 펼침 공통): 발주서 기본 정보 표(작업지시서 상세 위쪽과 같은 내용) */
+.mes-lookup-order-info{width:100%;margin:4px 0 14px;border-collapse:collapse;table-layout:fixed;font-size:15px;background:#fff}
+.mes-lookup-order-info th,.mes-lookup-order-info td{border:1px solid #c3cad3;padding:9px 12px;text-align:left;vertical-align:middle;overflow-wrap:anywhere;color:#1b2735}
+.mes-lookup-order-info th{background:#edf0f3;text-align:center;font-weight:700;font-size:14px;color:#33475e;white-space:nowrap}
+.mes-lookup-order-info td strong{font-size:17px}
+.mes-lookup-order-info .mes-lookup-order-note{background:#fff7df;white-space:pre-wrap}
+@media(max-width:1099px){.mes-lookup-order-info{font-size:14px}.mes-lookup-order-info th,.mes-lookup-order-info td{padding:7px 8px}.mes-lookup-order-info th{font-size:13px;white-space:normal}.mes-lookup-order-info col:nth-child(1),.mes-lookup-order-info col:nth-child(3){width:15%!important}}

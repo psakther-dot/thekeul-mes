@@ -238,3 +238,120 @@ body.fw-fullscreen .field-work{border-radius:0;padding:6px!important}
 .field-work .fw-all-table .fw-cell-btn.is-done{background:#e5f6eb!important;border-color:#16815c!important;color:#155839!important}
 .field-work .fw-all-table .fw-cell-btn:disabled{opacity:.55}
 .field-work .fw-all-table td.fw-cell-none{color:#b4bcc6;text-align:center;background:#f7f8f9}
+
+/* 작업지시서 조회 목록: 발주서 조회·작업대기와 같은 모양(둥근 알약 버튼, 얇은 입력칸) */
+.field-work{border-color:#e6ecf4;border-radius:14px;padding:14px 16px}
+.field-work .fw-list-heading{padding:4px 0 10px}
+.field-work .fw-list-heading strong{font-size:18px;color:#1b304e}
+.field-work .fw-stages,.field-work .fw-filters{padding:4px 0;gap:6px}
+.field-work .fw-stages button,.field-work .fw-filters>button,.field-work .fw-sort button,.field-work .fw-customer-clear{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:0;min-height:38px;padding:7px 15px;border:1px solid transparent!important;border-radius:999px!important;background:#edf3fc!important;color:#627797!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important;white-space:nowrap}
+.field-work .fw-filters>button{min-height:34px;padding:7px 13px;font-size:12px!important}
+.field-work .fw-stages button:hover:not([aria-pressed=true]),.field-work .fw-filters>button:hover:not([aria-pressed=true]),.field-work .fw-sort button:hover:not([aria-pressed=true]),.field-work .fw-customer-clear:hover{background:#dfeafb!important;color:#2457a8!important}
+.field-work .fw-stages button[aria-pressed=true],.field-work .fw-filters>button[aria-pressed=true],.field-work .fw-sort button[aria-pressed=true]{background:#173f94!important;border-color:#173f94!important;color:#fff!important}
+.field-work .fw-tools{padding:6px 0;gap:8px}
+.field-work .fw-tools input[type=search],.field-work .fw-tools input[type=date],.field-work .fw-customer-pick select{min-height:44px;padding:0 12px;border:1px solid #d8e2ee;border-radius:8px;background:#fff;color:#29466a;font-size:13px;box-shadow:none}
+.field-work .fw-tools label{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;font-weight:700;color:#52647d}
+.field-work .fw-tools>button{min-height:44px;padding:0 16px;border:0!important;border-radius:9px!important;background:#e5ebf2!important;color:#21354e!important;font-size:13px!important;font-weight:700!important;box-shadow:none!important}
+.field-work .fw-tools>button:hover{background:#d8e1eb!important}
+.field-work .fw-sortbar{padding:6px 0;margin:2px 0;background:transparent;border:0;border-radius:0}
+.field-work .fw-sort-label,.field-work .fw-customer-pick>span{font-size:12px;color:#52647d}
+.field-work .fw-filters .fw-list-actions button{min-height:34px;min-width:0;padding:7px 14px;border-radius:999px!important;border:1px solid transparent!important;font-size:12px!important;font-weight:650!important}
+.field-work .fw-filters .fw-list-actions button.fw-pick-all{background:#edf3fc!important;color:#2457a8!important}
+.field-work .fw-filters .fw-list-actions button.fw-pick-all[aria-pressed=true]{background:#dfeafb!important}
+.field-work .fw-filters .fw-list-actions button.fw-pick-submit{background:#173f94!important;color:#fff!important}
+.field-work .fw-filters .fw-list-actions button.fw-pick-submit .fw-pick-count{color:#173f94}
+.field-work .fw-filters .fw-list-actions button:disabled{opacity:.5;background:#edf3fc!important;color:#627797!important}
+.field-work .fw-filters .fw-list-actions button:disabled .fw-pick-count{color:#627797}
+.field-work .fw-list{border:1px solid #e6ecf4;border-radius:10px;margin-top:8px}
+.field-work .fw-list th{background:#f2f6fb;color:#4e5d70;font-size:12px;font-weight:700}
+/* 작업지시서 상세: 위쪽 버튼·공정 선택·품목 상태 버튼도 같은 모양 */
+.field-work .fw-paper-nav button{min-height:40px;padding:0 14px;border:0!important;border-radius:9px!important;background:#e5ebf2!important;color:#21354e!important;font-size:13px!important;font-weight:700!important;box-shadow:none!important}
+.field-work .fw-paper-nav button:hover:not(:disabled){background:#d8e1eb!important}
+.field-work .fw-paper-stages{flex-wrap:wrap;gap:6px}
+.field-work .fw-paper-stages button,.field-work .fw-paper-filters>div[role=group] button{flex:0 0 auto;min-width:0;min-height:38px;padding:7px 15px;border:1px solid transparent!important;border-radius:999px!important;background:#edf3fc!important;color:#627797!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important}
+.field-work .fw-paper-filters>div[role=group] button{min-height:34px;padding:7px 13px;font-size:12px!important}
+.field-work .fw-paper-stages button:hover:not([aria-pressed=true]):not(:disabled),.field-work .fw-paper-filters>div[role=group] button:hover:not([aria-pressed=true]){background:#dfeafb!important;color:#2457a8!important}
+.field-work .fw-paper-stages button[aria-pressed=true],.field-work .fw-paper-filters>div[role=group] button[aria-pressed=true]{background:#173f94!important;border-color:#173f94!important;color:#fff!important}
+.field-work .fw-paper-filters .fw-pick-actions button{min-height:40px;min-width:0;padding:7px 16px;border-radius:999px!important;border:1px solid transparent!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important}
+.field-work .fw-paper-filters .fw-pick-actions button.fw-pick-all{background:#edf3fc!important;color:#2457a8!important}
+.field-work .fw-paper-filters .fw-pick-actions button.fw-pick-all[aria-pressed=true]{background:#dfeafb!important}
+.field-work .fw-paper-filters .fw-pick-actions .fw-pick-submit{background:#173f94!important;color:#fff!important}
+.field-work .fw-paper-filters .fw-pick-actions .fw-pick-submit .fw-pick-count{color:#173f94}
+.field-work .fw-paper-filters .fw-pick-actions button:disabled{opacity:.5;background:#edf3fc!important;color:#627797!important}
+.field-work .fw-paper-filters .fw-pick-actions button:disabled .fw-pick-count{color:#627797}
+/* 생산실적 등록 창 위쪽: 품목 정보를 큰 글씨 표로 */
+.fw-dialog h3{margin:0 0 10px;font-size:20px;color:#1b304e}
+.fw-dialog .fw-dialog-info{width:100%;margin:0 0 12px;border-collapse:collapse;table-layout:fixed;font-size:17px;line-height:1.35}
+.fw-dialog .fw-dialog-info th,.fw-dialog .fw-dialog-info td{padding:8px 10px;border:1px solid #c9d6e3;text-align:left;vertical-align:middle;overflow-wrap:anywhere}
+.fw-dialog .fw-dialog-info th{width:68px;background:#eef3f9;color:#33475e;font-size:15px;font-weight:700;white-space:nowrap}
+.fw-dialog .fw-dialog-info td{color:#111c2b;font-weight:600}
+.fw-dialog .fw-dialog-info td b{color:#1768b3;margin-right:4px}
+.fw-dialog .fw-dialog-info .fw-dialog-stage{color:#173f94;font-weight:800}
+.fw-dialog .fw-dialog-info .fw-dialog-left th{background:#fff1d6;color:#7a4a00}
+.fw-dialog .fw-dialog-info .fw-dialog-left td{background:#fff8ea;font-size:17px}
+.fw-dialog .fw-dialog-info .fw-dialog-left strong{font-size:26px;font-weight:800;color:#b3261e;font-variant-numeric:tabular-nums;margin-right:4px}
+.fw-dialog form>label{font-size:16px;font-weight:700;color:#1b304e}
+/* 생산실적 등록 창 아래 버튼(+1·+5·+10·전량, 닫기·등록)을 키패드처럼 크게 */
+.field-work .fw-dialog form>.fw-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0;margin:4px 0 10px}
+.field-work .fw-dialog form>.fw-tools:last-child{grid-template-columns:1fr 2fr;margin:12px 0 0}
+.field-work .fw-dialog form>.fw-tools:last-child:has(>button:only-child){grid-template-columns:1fr}
+.field-work .fw-dialog form>.fw-tools button{width:100%;min-height:56px;padding:0 6px;border-radius:10px!important;font-size:20px!important;font-weight:800!important}
+.field-work .fw-dialog form>.fw-tools:last-child button{min-height:60px}
+.field-work .fw-dialog form>.fw-tools:last-child button[type=submit]{background:#173f94!important;color:#fff!important}
+.field-work .fw-dialog form>.fw-tools:last-child button[type=submit]:disabled{opacity:.6}
+/* 글자 크게(나이 드신 작업자용): 목록·상세 작업지시서 표와 버튼. 태블릿(850px 이하)에도 같이 적용 */
+.field-work{font-size:16px}
+.field-work .fw-list-heading strong{font-size:21px}
+.field-work .fw-list-heading span{font-size:15px}
+.field-work .fw-stages button,.field-work .fw-sort button,.field-work .fw-customer-clear,.field-work .fw-paper-stages button{font-size:16px!important;min-height:44px}
+.field-work .fw-filters>button,.field-work .fw-paper-filters>div[role=group] button,.field-work .fw-filters .fw-list-actions button,.field-work .fw-paper-filters .fw-pick-actions button{font-size:15px!important;min-height:42px}
+.field-work .fw-tools input[type=search],.field-work .fw-tools input[type=date],.field-work .fw-customer-pick select{font-size:16px}
+.field-work .fw-tools label,.field-work .fw-sort-label,.field-work .fw-customer-pick>span{font-size:15px}
+.field-work .fw-tools>button,.field-work .fw-paper-nav button{font-size:16px!important}
+.field-work .fw-list th,.field-work .fw-list td{font-size:16px}
+.field-work .fw-list th{font-size:15px}
+.field-work .fw-list .fw-order-link{font-size:17px}
+.field-work .fw-list .fw-customer small{font-size:15px}
+.field-work .fw-list .fw-due,.field-work .fw-list .fw-progress strong{font-size:16px}
+.field-work .fw-list .fw-progress small{font-size:14px}
+.field-work .fw-list .fw-state{font-size:15px}
+.fw-stage-mini em{font-size:14px}
+.field-work .fw-paper{font-size:16px}
+.fw-paper .fw-title strong{font-size:24px}
+.fw-paper .fw-title span:last-child{font-size:15px}
+.field-work .fw-paper-meta th{font-size:15px}
+.field-work .fw-paper-meta td{font-size:16px}
+.field-work .fw-paper-meta td strong{font-size:18px}
+.field-work .fw-paper-meta .fw-note{font-size:16px}
+.field-work .fw-paper .fw-details summary{font-size:15px}
+.fw-paper-summary{font-size:16px}
+.fw-state-legend{font-size:15px}
+.fw-all-hint{font-size:15px}
+.field-work .fw-paper .fw-detail-table{font-size:16px}
+.field-work .fw-paper .fw-detail-table th{font-size:14px}
+.field-work .fw-paper .fw-detail-table small{font-size:13px}
+.fw-material{font-size:14px}
+.fw-work-note em{font-size:13px}
+.field-work .fw-paper .fw-detail-table .fw-paper-history{font-size:13px}
+.field-work .fw-paper .fw-detail-table button{font-size:15px}
+.field-work .fw-all-table .fw-cell-btn b{font-size:17px}.field-work .fw-all-table .fw-cell-btn small{font-size:13px}
+.field-work .fw-paper-footer small{font-size:14px}
+.field-work .fw-paper-footer button{font-size:15px}
+@media(max-width:850px){.field-work .fw-list th,.field-work .fw-list td{padding:6px 5px}.field-work .fw-list .fw-order-link{font-size:15px;white-space:nowrap}.field-work .fw-list col:nth-child(1){width:44px!important}.field-work .fw-list col:nth-child(2){width:23%!important}.field-work .fw-list col:nth-child(3){width:26%!important}.field-work .fw-list col:nth-child(4){width:15%!important}.field-work .fw-list col:nth-child(5){width:20%!important}.field-work .fw-list th:nth-child(n){width:auto}.field-work .fw-list .fw-due{font-size:15px}.field-work .fw-list th{font-size:14px}}
+/* 작업지시서 조회: 검색·납기 기간·새로고침 줄 정리 */
+.field-work .fw-list-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0}
+.field-work .fw-search-box{position:relative;display:flex;align-items:center;flex:1 1 320px;margin:0}
+.field-work .fw-search-box svg{position:absolute;left:12px;color:#7a8ca3;pointer-events:none}
+.field-work .fw-list-tools .fw-search-box input[type=search]{flex:1;width:100%;min-height:48px;padding:0 12px 0 40px;border:1px solid #d8e2ee;border-radius:10px;background:#fff;font-size:16px;color:#21354e}
+.field-work .fw-period{display:flex;align-items:center;gap:4px;min-height:48px;padding:0 6px 0 12px;border:1px solid #d8e2ee;border-radius:10px;background:#fff}
+.field-work .fw-period.is-set{border-color:#79a8df;background:#f3f8ff}
+.field-work .fw-period-label{font-size:15px;font-weight:700;color:#52647d;margin-right:4px;white-space:nowrap}
+.field-work .fw-period-sep{color:#7a8ca3;font-weight:700}
+.field-work .fw-list-tools .fw-period input[type=date]{min-height:40px;width:150px;padding:0 4px;border:0;background:transparent;font-size:16px;color:#21354e;box-shadow:none}
+.field-work .fw-list-tools .fw-period input[type=date]:focus{outline:2px solid #99c9ff;border-radius:6px}
+.field-work .fw-list-tools .fw-period-clear{min-height:32px!important;width:32px;padding:0!important;border-radius:999px!important;background:#e5ebf2!important;color:#52647d!important;font-size:14px!important}
+.field-work .fw-list-tools>button.fw-refresh{display:inline-flex;align-items:center;gap:6px;min-height:48px;padding:0 16px;border-radius:10px!important}
+.field-work .fw-list-heading .fw-save-default{min-height:38px;padding:0 12px;border-radius:10px!important;background:#fff!important;border:1px solid #d8e2ee!important;color:#52647d!important;font-size:14px!important}
+.field-work .fw-list-heading .fw-save-default:hover{background:#f3f7fc!important;color:#2457a8!important}
+@media(max-width:850px){.field-work .fw-search-box{flex-basis:100%}.field-work .fw-period{flex:1 1 auto}.field-work .fw-list-tools .fw-period input[type=date]{flex:1;width:auto;min-width:0}}
+.field-work .fw-list-heading-side{display:flex;align-items:center;gap:10px}

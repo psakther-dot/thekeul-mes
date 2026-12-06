@@ -35,7 +35,7 @@ const scenario=`
  check(find('.fw-scroll tbody tr').textContent.includes('708 M'),'수주 수량');
  check(find('.fw-detail-table tbody tr').textContent.includes('236')&&find('.fw-detail-table tbody tr').textContent.includes('장'),'생산 단위');
  for(const n of [70,120]){
-  button('← 목록으로').click();await wait(()=>button('TEST-'+n));
+  button('← 뒤로').click();await wait(()=>button('TEST-'+n));
   button('TEST-'+n).click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===n);
  }
  if(new URLSearchParams(location.search).has('preview')){document.body.dataset.fieldTest='preview';return;}
@@ -62,7 +62,7 @@ const scenario=`
  await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===119);
  register(73);await wait(()=>find('dialog').open);button('전량').click();await wait(()=>find('.fw-dialog input').value==='20');confirm();confirm();
  await wait(()=>!find('[aria-label="73번 실적 등록"]'));
- button('← 목록으로').click();await wait(()=>button('TEST-120'));
+ button('← 뒤로').click();await wait(()=>button('TEST-120'));
  const row=button('TEST-120').closest('tr');
  check(row.textContent.includes('1%')&&row.textContent.includes('작업중'),'취소 반영 진행률');
  button('용접').click();await wait(()=>find('.fw-list tbody tr:last-child')?.textContent.includes('작업대기'));
