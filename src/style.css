@@ -32,3 +32,16 @@ img,a{-webkit-user-drag:none}
 .mes-dev-role .mes-dev-toggle.is-on{background:#193e93}
 .mes-dev-role select{width:auto!important;flex:0 0 auto;min-height:36px;padding:2px 6px;border:1px solid #e0b36b;border-radius:8px;font-size:13px;font-weight:700;background:#fff;color:#7a4a00}
 @media print{.mes-dev-role{display:none}}
+
+/* 개발 서버 전용 빠른 로그인 (운영 빌드에는 화면이 나오지 않음) */
+.dev-quick-login .dev-quick-list{display:grid;gap:12px;margin:18px 0}
+.dev-quick-login .dev-quick-list button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:72px;font-size:20px;font-weight:800}
+.dev-quick-login .dev-quick-list button small{font-size:13px;font-weight:500;opacity:.8}
+.dev-quick-login details{margin-top:12px}.dev-quick-login summary{cursor:pointer;color:#5b6b80}
+.mes-dev-account{border-color:#2f8f5b;background:#effaf3}.mes-dev-account select{border-color:#7cc49b;color:#1d6b42}
+/* 메뉴 전환 애니메이션: 작업지시서 열림과 같은 느낌으로 짧고 약하게 */
+@keyframes mes-tab-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.mes-content.mes-tab-enter{animation:mes-tab-in .28s cubic-bezier(.2,.8,.2,1) both}
+@media(prefers-reduced-motion:reduce){.mes-content.mes-tab-enter{animation:none!important}}
+.mes-dev-role .mes-dev-reset{white-space:nowrap;flex:0 0 auto;min-height:36px;padding:4px 12px;border-radius:8px;border:1px solid #c62828;font-size:13px;font-weight:800;background:#fff;color:#c62828;cursor:pointer;box-shadow:none}
+.mes-dev-role .mes-dev-reset:disabled{opacity:.5;cursor:default}

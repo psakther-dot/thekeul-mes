@@ -14,6 +14,7 @@ type Props={
  orders:Order[];lines:Line[];matchingLines:Line[];stages:Stage[];names:Record<string,string>;corrections:Correction[];
  search:string;onSearch:(value:string)=>void;assignedStage?:string|null;worker:boolean;
  initialOrderId?:string;initialStage?:string;
+ workNotes?:{line_id:string;note:string;stage_notes:Record<string,string>}[];
  done:(id:string,stage:string)=>number;remaining:(line:Line,stage:string)=>number;
  record:(line:Line,stage:string,quantity:number)=>Promise<void>;
  correct:(line:Line,stage:string,quantity:number,reason:string)=>Promise<void>;refresh:()=>Promise<void>;
@@ -21,7 +22,7 @@ type Props={
 const format=(qty:number)=>qty.toLocaleString('ko-KR',{maximumFractionDigits:3});
 const round=(qty:number)=>Math.round(qty*1000)/1000;
 const validPlan=(line:Line)=>!!line.production_unit?.trim()&&Number.isFinite(Number(line.factor))&&Number(line.factor)>0;
-const workstationKey='mes-workstation-stage';
+const workstationKey='mes-workstation-view'; // 'all'(전체 공정) 또는 공정 코드. 예전 키(mes-workstation-stage)는 쓰지 않음
 
 // MES 숫자 키패드: 태블릿 기본 키보드 대신 화면 안의 큰 숫자 버튼으로 수량 입력 (소수점 3자리까지)
 function Keypad({value,onChange,disabled}:{value:string;onChange:(next:string)=>void;disabled?:boolean}){
@@ -43,13 +44,27 @@ const sorts={due:'납기 빠른순',due_desc:'납기 늦은순',customer:'거래
 type Sort=keyof typeof sorts;
 
 export default function FieldWorkOrder(props:Props){
- const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage}=props;
- const [stage,setStage]=useState(()=>{
+ const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage,workNotes}=props;
+ // view: 'all'=전체 공정(관리자·생산관리 등 작업자 외), 아니면 공정 코드. 작업자는 전체 공정 보기 없음.
+ const [view,setView]=useState(()=>{
   if(worker&&assignedStage)return assignedStage;
   if(initialStage&&names[initialStage])return initialStage;
-  try{const saved=localStorage.getItem(workstationKey);if(saved&&names[saved])return saved;}catch{/* Optional preference. */}
-  return 'cut';
+  try{const saved=localStorage.getItem(workstationKey);if(saved&&(names[saved]||(saved==='all'&&!worker)))return saved;}catch{/* Optional preference. */}
+  return worker?'cut':'all';
  });
+ const all=view==='all'&&!worker;
+ // 전체 공정 보기에서 칸을 눌러 등록할 때의 공정. 공정별 보기에서는 view와 같다.
+ const [cellStage,setCellStage]=useState('cut');
+ const stage=all?cellStage:view;
+ const setStage=(code:string)=>setView(code);
+ const stageOrder=Object.keys(names);
+ const lineStageMap=new Map<string,string[]>();
+ for(const item of stages){const list=lineStageMap.get(item.line_id);if(list)list.push(item.stage);else lineStageMap.set(item.line_id,[item.stage]);}
+ const stagesOf=(line:Line)=>stageOrder.filter(code=>lineStageMap.get(line.id)?.includes(code));
+ const leftAt=(line:Line,code:string)=>round(Math.max(0,remaining(line,code)));
+ const doneAt=(line:Line,code:string)=>validPlan(line)&&remaining(line,code)<=1e-9;
+ const lineAllDone=(line:Line)=>{const list=stagesOf(line);return list.length>0&&list.every(code=>doneAt(line,code));};
+ const lineStarted=(line:Line)=>stagesOf(line).some(code=>done(line.id,code)>0);
  const [orderId,setOrderId]=useState(()=>initialOrderId||'');
  const [detailFilter,setDetailFilter]=useState<'all'|'pending'|'complete'>('all');
  const [listState,setListState]=useState<keyof typeof states>('all');
@@ -76,10 +91,28 @@ export default function FieldWorkOrder(props:Props){
  const [busy,setBusy]=useState(false);
  const lock=useRef(false);
  useBackLayer(!!orderId,()=>{if(!busy)setOrderId('')});
+ // 전체화면: 메뉴·상단바를 숨기고(화면 class), 지원하는 브라우저면 주소창까지 숨긴다(Fullscreen API, http에서도 동작).
+ const [full,setFull]=useState(false);
+ const browserFull=()=>{const d=document as any;return !!(d.fullscreenElement||d.webkitFullscreenElement);};
+ function setFullMode(on:boolean){
+  setFull(on);
+  const d=document as any,el=document.documentElement as any;
+  try{
+   if(on&&!browserFull()){const req=el.requestFullscreen||el.webkitRequestFullscreen;if(req)Promise.resolve(req.call(el)).catch(()=>{/* 미지원: 화면 확대만 */});}
+   if(!on&&browserFull()){const exit=d.exitFullscreen||d.webkitExitFullscreen;if(exit)Promise.resolve(exit.call(d)).catch(()=>{/* 무시 */});}
+  }catch{/* 미지원: 화면 확대만 */}
+ }
+ useEffect(()=>{document.body.classList.toggle('fw-fullscreen',full);},[full]);
+ useEffect(()=>{if(!orderId&&full)setFullMode(false);},[orderId]);
+ useEffect(()=>{
+  const sync=()=>{if(!browserFull())setFull(false);};
+  document.addEventListener('fullscreenchange',sync);document.addEventListener('webkitfullscreenchange',sync);
+  return()=>{document.removeEventListener('fullscreenchange',sync);document.removeEventListener('webkitfullscreenchange',sync);document.body.classList.remove('fw-fullscreen');if(browserFull())setFullMode(false);};
+ },[]);
  const scroll=useRef<HTMLDivElement>(null);
  const dialog=useRef<HTMLDialogElement>(null);
  const canWrite=!worker||stage===assignedStage;
- const stageIds=new Set(stages.filter(item=>item.stage===stage).map(item=>item.line_id));
+ const stageIds=new Set(stages.filter(item=>all||item.stage===stage).map(item=>item.line_id));
  const stageLines=lines.filter(line=>stageIds.has(line.id));
  const matchingIds=new Set(matchingLines.map(line=>line.id));
  const order=orders.find(item=>item.id===orderId);
@@ -91,11 +124,11 @@ export default function FieldWorkOrder(props:Props){
   else groups.set(line.order_id,[line]);
  }
  const items=groups.get(orderId)??[];
- const isDone=(line:Line)=>validPlan(line)&&remaining(line,stage)<=1e-9;
+ const isDone=(line:Line)=>all?lineAllDone(line):validPlan(line)&&remaining(line,stage)<=1e-9;
  const summarize=(group:Line[])=>{
   const completed=group.filter(isDone).length;
   const pending=group.length-completed;
-  const state:WorkState=!pending?'complete':group.some(line=>done(line.id,stage)>0)?'working':'waiting';
+  const state:WorkState=!pending?'complete':group.some(line=>all?lineStarted(line):done(line.id,stage)>0)?'working':'waiting';
   return {completed,pending,state,percent:group.length?Math.floor(completed/group.length*100):0};
  };
  const summary=summarize(items);
@@ -122,7 +155,7 @@ export default function FieldWorkOrder(props:Props){
  // 작업지시서 통째 완료: 현재 공정에서 등록 가능한 품목(환산 확인·잔여 있음)이 하나라도 있는 작업지시서만 선택 가능
  const orderKey=(id:string)=>stage+':'+id;
  const completable=(id:string)=>(groups.get(id)??[]).filter(line=>validPlan(line)&&left(line)>0);
- const pickableOrders=canWrite?listRows.filter(row=>completable(row.order.id).length>0):[];
+ const pickableOrders=canWrite&&!all?listRows.filter(row=>completable(row.order.id).length>0):[];
  const pickedOrderRows=pickableOrders.filter(row=>pickedOrders.has(orderKey(row.order.id)));
  const allOrdersPicked=pickableOrders.length>0&&pickedOrderRows.length===pickableOrders.length;
  const toggleOrder=(id:string)=>setPickedOrders(old=>{const next=new Set(old);const key=orderKey(id);if(next.has(key))next.delete(key);else next.add(key);return next;});
@@ -177,7 +210,7 @@ export default function FieldWorkOrder(props:Props){
  },[action]);
  useEffect(()=>{
   if(scroll.current)scroll.current.scrollTop=0;
- },[stage,order?.id]);
+ },[view,order?.id]); // 전체 공정에서 칸 눌러 공정이 바뀔 때는 스크롤 유지
 
  function open(next:Action){
   setQuantity(next.kind==='correction'?String(next.entries[0].quantity):'');
@@ -218,7 +251,7 @@ export default function FieldWorkOrder(props:Props){
      await record(entry.line,stage,entry.quantity);
      saved.push(entry);
      setLast({kind:'correction',orderId:order.id,stage,entries:[entry]});
-     if(entry.quantity>=left(entry.line))setPicked(old=>{const next=new Set(old);next.delete(selectionKey(entry.line));return next;});
+     setPicked(old=>{const next=new Set(old);next.delete(selectionKey(entry.line));return next;}); // 부분 등록이어도 선택 해제
     }
    }
   }catch(failure){writeError=failure instanceof Error?failure.message:String(failure);}
@@ -230,9 +263,9 @@ export default function FieldWorkOrder(props:Props){
 
  return <section className="field-work" aria-label="현장 작업지시서">
   {!order&&<>
-   <div className="fw-list-heading"><strong>작업지시서 조회</strong><span>{names[stage]} 공정 · {counts.all}건</span></div>
+   <div className="fw-list-heading"><strong>작업지시서 조회</strong><span>{all?'전체 공정':names[stage]+' 공정'} · {counts.all}건</span></div>
    <div className="fw-stages" role="group" aria-label="공정 선택">
-    {Object.entries(names).map(([code,label])=><button type="button" key={code} className={stage===code?'':'secondary'} aria-pressed={stage===code} onClick={()=>{listPosition.current=0;listRef.current?.scrollTo(0,0);previousOrder.current='';setStage(code);}}>{label}</button>)}
+    {(worker?[]:[['all','전체 공정']] as [string,string][]).concat(Object.entries(names)).map(([code,label])=><button type="button" key={code} className={view===code?'':'secondary'} aria-pressed={view===code} onClick={()=>{listPosition.current=0;listRef.current?.scrollTo(0,0);previousOrder.current='';setStage(code);}}>{label}</button>)}
    </div>
    <div className="fw-tools">
     <input type="search" aria-label="작업지시서 검색" placeholder="번호 / 거래처 / 프로젝트 / 품명·규격" value={search} onChange={e=>onSearch(e.target.value)}/>
@@ -240,7 +273,7 @@ export default function FieldWorkOrder(props:Props){
     <label>납기 종료 <input type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></label>
     <button type="button" className="secondary" onClick={()=>void refresh()}>새로고침</button>
     {!worker&&<button type="button" className="secondary" onClick={()=>{
-     try{localStorage.setItem(workstationKey,stage);setStatus(names[stage]+'을 이 기기의 기본 공정으로 저장했습니다.');}
+     try{localStorage.setItem(workstationKey,view);setStatus((all?'전체 공정':names[stage])+'을 이 기기의 기본 화면으로 저장했습니다.');}
      catch{setStatus('기기 기본 공정을 저장하지 못했습니다.');}
     }}>기본 공정으로 사용</button>}
    </div>
@@ -258,7 +291,7 @@ export default function FieldWorkOrder(props:Props){
    </div>
    <div className="fw-filters" role="group" aria-label="공정 상태">
     {(Object.keys(states) as (keyof typeof states)[]).map(key=><button key={key} type="button" className={listState===key?'':'secondary'} aria-pressed={listState===key} onClick={()=>setListState(key)}>{states[key]} {counts[key]}</button>)}
-    {canWrite&&<div className="fw-pick-actions fw-list-actions">
+    {canWrite&&!all&&<div className="fw-pick-actions fw-list-actions">
      <button type="button" className="secondary fw-pick-all" disabled={busy||!pickableOrders.length} aria-pressed={allOrdersPicked} onClick={toggleAllOrders}><span className="fw-pick-box" aria-hidden="true">{allOrdersPicked?'✓':''}</span>{allOrdersPicked?'전체 해제':'전체 선택'}</button>
      <button type="button" className="fw-pick-submit" disabled={busy||!pickedOrderRows.length} onClick={openOrdersComplete}>공정 완료<span className="fw-pick-count">{pickedOrderRows.length}</span></button>
     </div>}
@@ -274,7 +307,7 @@ export default function FieldWorkOrder(props:Props){
       </td>
       <td className="fw-customer"><strong>{row.order.customer}</strong><small>{row.order.project||'—'}</small></td>
       <td className="fw-due">{row.order.due_date||'미정'}</td>
-      <td className="fw-progress"><div><strong>{row.completed}/{row.count} · {row.percent}%</strong><small>잔여 {row.pending}</small></div><progress max={100} value={row.percent} aria-label={names[stage]+' 진행률'} className={row.state}/></td>
+      <td className="fw-progress"><div><strong>{row.completed}/{row.count} · {row.percent}%</strong><small>잔여 {row.pending}</small></div><progress max={100} value={row.percent} aria-label={(all?'전체 공정':names[stage])+' 진행률'} className={row.state}/>{all&&<span className="fw-stage-mini">{stageOrder.filter(code=>(groups.get(row.order.id)??[]).some(line=>stagesOf(line).includes(code))).map(code=>{const g=(groups.get(row.order.id)??[]).filter(line=>stagesOf(line).includes(code));const c=g.filter(line=>doneAt(line,code)).length;const st=c===g.length?'is-done':g.some(line=>done(line.id,code)>0)?'is-partial':'';return <em key={code} className={st}>{names[code]} {c}/{g.length}</em>;})}</span>}</td>
       <td className="fw-status-cell"><span className={'fw-state '+row.state}>{states[row.state]}</span><span className="fw-chevron" aria-hidden="true">›</span></td>
      </tr></React.Fragment>)}</tbody>
     </table>
@@ -282,7 +315,7 @@ export default function FieldWorkOrder(props:Props){
    </div>
   </>}
   {order&&<div className="fw-paper">
-   <div className="fw-paper-nav"><button type="button" className="secondary" disabled={busy} onClick={()=>setOrderId('')}>← 목록으로</button><button type="button" className="secondary" disabled={busy} onClick={()=>void refresh()}>새로고침</button></div>
+   <div className="fw-paper-nav"><button type="button" className="secondary" disabled={busy} onClick={()=>setOrderId('')}>← 목록으로</button><button type="button" className="secondary" disabled={busy} onClick={()=>void refresh()}>새로고침</button><button type="button" className={'secondary fw-full-toggle'+(full?' is-on':'')} aria-pressed={full} onClick={()=>setFullMode(!full)}>{full?'전체화면 끄기':'⛶ 전체화면'}</button></div>
    <div className="fw-title"><span><b>TK</b> 더클이엔지</span><strong>작업지시서</strong><span>{order.order_no}</span></div>
    <table className="fw-paper-meta"><colgroup><col style={{width:'12%'}}/><col style={{width:'48%'}}/><col style={{width:'13%'}}/><col/></colgroup><tbody>
     <tr><th>거래처명</th><td><strong>{order.customer}</strong></td><th>납기일자</th><td><strong>{order.due_date||'미정'}</strong></td></tr>
@@ -294,14 +327,39 @@ export default function FieldWorkOrder(props:Props){
     <div><dt>거래처 담당자</dt><dd>{order.customer_contact||'—'}</dd></div><div><dt>당사 담당자</dt><dd>{order.our_contact||'—'}</dd></div>
     <div><dt>현장주소</dt><dd>{order.site_address||'—'}</dd></div><div><dt>운임부담</dt><dd>{order.freight_terms||'—'}</dd></div>
    </dl></details>
-   <div className="fw-paper-stages" role="group" aria-label="상세 공정 선택">{Object.entries(names).map(([code,label])=><button type="button" key={code} disabled={busy} className={stage===code?'':'secondary'} aria-pressed={stage===code} onClick={()=>{setStage(code);setDetailFilter('all');}}>{label}</button>)}</div>
-   <div className="fw-paper-summary"><strong>{names[stage]} 작업현황</strong><span>{items.length}품목 / <b>완료 {summary.completed}</b> / 잔여 {summary.pending}</span></div>
+   <div className="fw-paper-stages" role="group" aria-label="상세 공정 선택">{(worker?[]:[['all','전체 공정']] as [string,string][]).concat(Object.entries(names)).map(([code,label])=><button type="button" key={code} disabled={busy} className={view===code?'':'secondary'} aria-pressed={view===code} onClick={()=>{setStage(code);setDetailFilter('all');}}>{label}</button>)}</div>
+   <div className="fw-paper-summary"><strong>{all?'전체 공정':names[stage]} 작업현황</strong><span>{items.length}품목 / <b>완료 {summary.completed}</b> / 잔여 {summary.pending}</span><span className="fw-state-legend" aria-label="품목 색 구분"><i className="is-none"/>미진행 {items.filter(l=>!isDone(l)&&!(all?lineStarted(l):round(done(l.id,stage))>0)).length}<i className="is-partial"/>진행중 {items.filter(l=>!isDone(l)&&(all?lineStarted(l):round(done(l.id,stage))>0)).length}<i className="is-done"/>완료 {items.filter(l=>isDone(l)).length}</span></div>
    {!canWrite&&<p className="fw-paper-readonly">조회 전용 · 등록 가능 공정 {assignedStage?names[assignedStage]:'미지정'}</p>}
    <div className="fw-paper-filters"><div role="group" aria-label="품목 상태">{(['all','pending','complete'] as const).map((key,i)=><button type="button" key={key} className={detailFilter===key?'':'secondary'} aria-pressed={detailFilter===key} onClick={()=>setDetailFilter(key)}>{['전체','미완료','완료'][i]}</button>)}</div>
-    <div className="fw-pick-actions">{canWrite&&selectable.length>0&&<button type="button" className="secondary fw-pick-all" disabled={busy} aria-pressed={allPicked} onClick={()=>setPicked(old=>{const next=new Set(old);for(const line of selectable){if(allPicked)next.delete(selectionKey(line));else next.add(selectionKey(line));}return next;})}><span className="fw-pick-box" aria-hidden="true">{allPicked?'✓':''}</span>{allPicked?'전체 해제':'전체 선택'}</button>}
-    <button type="button" className="fw-pick-submit" disabled={!targets.length||busy||!canWrite} onClick={()=>open({kind:'batch',orderId:order.id,stage,entries:targets.map(line=>({line,quantity:left(line)}))})}>등록하기<span className="fw-pick-count">{targets.length}</span></button></div>
+    {all?<small className="fw-all-hint">공정 칸을 누르면 그 공정 실적을 바로 등록합니다</small>:<div className="fw-pick-actions">{canWrite&&selectable.length>0&&<button type="button" className="secondary fw-pick-all" disabled={busy} aria-pressed={allPicked} onClick={()=>setPicked(old=>{const next=new Set(old);for(const line of selectable){if(allPicked)next.delete(selectionKey(line));else next.add(selectionKey(line));}return next;})}><span className="fw-pick-box" aria-hidden="true">{allPicked?'✓':''}</span>{allPicked?'전체 해제':'전체 선택'}</button>}
+    <button type="button" className="fw-pick-submit" disabled={!targets.length||busy||!canWrite} onClick={()=>open({kind:'batch',orderId:order.id,stage,entries:targets.map(line=>({line,quantity:left(line)}))})}>등록하기<span className="fw-pick-count">{targets.length}</span></button></div>}
    </div>
-   <div className="fw-scroll fw-paper-scroll" ref={scroll}>
+   {all?<div className="fw-scroll fw-paper-scroll" ref={scroll} key="all">{(()=>{
+    const cols=stageOrder.filter(code=>items.some(line=>stagesOf(line).includes(code)));
+    return <table aria-label="전체 공정 작업 품목" className="fw-detail-table fw-all-table"><colgroup><col style={{width:'7%'}}/><col style={{width:'22%'}}/><col style={{width:'17%'}}/><col style={{width:'9%'}}/>{cols.map(code=><col key={code}/>)}</colgroup>
+     <thead><tr>{['No.','품목명','규격','수량'].map(label=><th key={label} scope="col">{label}</th>)}{cols.map(code=><th key={code} scope="col">{names[code]}</th>)}</tr></thead>
+     <tbody>{shown.map(line=>{
+      const ready=validPlan(line);const finished=lineAllDone(line);
+      return <tr key={line.id} className={finished?'fw-finished':lineStarted(line)?'fw-partial':''}>
+       <td><span className="fw-all-no">{line.line_no}</span></td>
+       <td><strong>{line.item_name}</strong><small>{line.thickness?line.thickness+' · ':''}{line.treatment||'—'}</small>{(()=>{const wn=workNotes?.find(n=>n.line_id===line.id);return wn?.note?<span className="fw-work-note"><em>특이 {wn.note}</em></span>:null;})()}</td>
+       <td>{line.spec}</td>
+       <td>{ready?format(Number(line.order_qty)/Number(line.factor)):'—'}<small>{line.production_unit||''}</small></td>
+       {cols.map(code=>{
+        if(!stagesOf(line).includes(code))return <td key={code} className="fw-cell-none">—</td>;
+        const d=round(done(line.id,code)),l=leftAt(line,code),fin=doneAt(line,code);
+        const st=fin?'is-done':d>0?'is-partial':'is-wait';
+        const kind:Action['kind']=!ready?'history':l>0?'entry':d>0?'correction':'history';
+        const hasHistory=corrections.some(row=>row.line_id===line.id&&row.stage===code);
+        return <td key={code} className={'fw-cell '+st}><button type="button" className={'fw-cell-btn '+st} disabled={busy||!ready||(kind==='history'&&!hasHistory)}
+         aria-label={`${line.line_no}번 ${names[code]} ${fin?'완료 (누르면 취소)':'등록'}`}
+         onClick={()=>{setCellStage(code);open({kind,orderId:order.id,stage:code,entries:[{line,quantity:kind==='correction'?d:l}]});}}>
+         <b>{format(d)}</b><small>{fin?'완료':'잔여 '+format(l)}</small></button></td>;
+       })}
+      </tr>;
+     })}{!shown.length&&<tr><td colSpan={4+cols.length}>표시할 품목이 없습니다.</td></tr>}</tbody>
+    </table>;})()}</div>:
+   <div className="fw-scroll fw-paper-scroll" ref={scroll} key={stage}>
     <table aria-label="공정별 작업 품목" className="fw-detail-table"><colgroup>{[7,19,6,21,6,9,9,6,6,11].map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
      <thead><tr>{['No.','품목명','두께','규격','단위','수량','적요','완료','잔여','실적'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
      <tbody>{shown.map(line=>{
@@ -309,8 +367,8 @@ export default function FieldWorkOrder(props:Props){
       const checked=picked.has(selectionKey(line))&&!finished;
       const makeAction=(kind:Action['kind'],quantity:number):Action=>({kind,orderId:order.id,stage,entries:[{line,quantity}]});
       const hasHistory=corrections.some(row=>row.line_id===line.id&&row.stage===stage);
-      return <tr key={line.id} className={checked?'fw-selected':finished?'fw-finished':''}>
-       <td><button type="button" className="fw-number-check" role="checkbox" aria-checked={checked} aria-label={line.line_no+'번 품목 선택'} disabled={busy||!canWrite||!ready||finished} onClick={()=>toggle(line)}>{line.line_no}</button></td><td><strong>{line.item_name}</strong><small>{line.treatment||'—'}</small></td>
+      return <tr key={line.id} className={checked?'fw-selected':finished?'fw-finished':doneQty>0?'fw-partial':''}>
+       <td><button type="button" className="fw-number-check" role="checkbox" aria-checked={checked} aria-label={line.line_no+'번 품목 선택'} disabled={busy||!canWrite||!ready||finished} onClick={()=>toggle(line)}>{line.line_no}</button></td><td><strong>{line.item_name}</strong><small>{line.treatment||'—'}</small>{(()=>{const wn=workNotes?.find(n=>n.line_id===line.id);const sn=wn?.stage_notes?.[stage];return wn&&(wn.note||sn)?<span className="fw-work-note">{wn.note&&<em>특이 {wn.note}</em>}{sn&&<em>{names[stage]} {sn}</em>}</span>:null;})()}</td>
        <td>{line.thickness||'—'}</td><td>{line.spec}</td><td>{line.production_unit||'—'}</td>
        <td>{ready?format(Number(line.order_qty)/Number(line.factor)):'—'}{(line.order_unit!==line.production_unit||Number(line.factor)!==1)&&<small>수주 {format(Number(line.order_qty))} {line.order_unit}</small>}</td>
        <td>{line.item_note||'—'}</td><td className="fw-paper-done">{format(doneQty)}</td><td>{ready?format(remainingQty):'—'}</td>
@@ -319,7 +377,7 @@ export default function FieldWorkOrder(props:Props){
       </tr>;
      })}{!shown.length&&<tr><td colSpan={10}>표시할 품목이 없습니다.</td></tr>}</tbody>
     </table>
-   </div>
+   </div>}
    <div className="fw-paper-footer"><button type="button" className="secondary" disabled={!lastHere||busy||!canWrite} onClick={()=>{if(lastHere)open(lastHere);}}>마지막 등록 취소</button><small>수량·완료·잔여는 생산단위 기준</small></div>
   </div>}
   <p role="status">{status}</p>

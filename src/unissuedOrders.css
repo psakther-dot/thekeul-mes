@@ -1,0 +1,11 @@
+/* 발주서 조회: 작업지시 전 발주서 */
+.mes-unissued{margin:12px 0 18px;padding:12px;border:1px solid #f0d9ae;border-radius:12px;background:#fffaf1}
+.mes-unissued-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;margin-bottom:8px}
+.mes-unissued-head strong{font-size:15px;color:#7a4a00}.mes-unissued-head strong span{color:#b3261e}
+.mes-unissued-head small{color:#7b6a52;font-size:12px}
+.mes-unissued-bulk{margin-bottom:8px}
+.mes-unissued .mes-unissued-open{min-height:34px;padding:6px 12px;font-size:12px}
+.mes-unissued-msg{margin:6px 0;font-size:13px;font-weight:700;color:#9a5b00}.mes-unissued-msg.is-ok{color:#16815c}
+.mes-unissued-no{display:block;color:#233d59}.mes-unissued-po{display:block;color:#7a8ca3;font-size:11px;margin-top:2px}
+.mes-unissued-state{display:inline-block;border-radius:5px;padding:4px 7px;font-weight:700;white-space:nowrap;background:#fff0d6;color:#9a5b00}
+.mes-unissued-state.is-queued{background:#e7f0ff;color:#1c65bc}
