@@ -13,6 +13,7 @@ type Action={kind:'entry'|'batch'|'correction'|'history'|'orders';orderId:string
 type Props={
  orders:Order[];lines:Line[];matchingLines:Line[];stages:Stage[];names:Record<string,string>;corrections:Correction[];
  search:string;onSearch:(value:string)=>void;assignedStage?:string|null;worker:boolean;
+ initialOrderId?:string;initialStage?:string;
  done:(id:string,stage:string)=>number;remaining:(line:Line,stage:string)=>number;
  record:(line:Line,stage:string,quantity:number)=>Promise<void>;
  correct:(line:Line,stage:string,quantity:number,reason:string)=>Promise<void>;refresh:()=>Promise<void>;
@@ -42,13 +43,14 @@ const sorts={due:'납기 빠른순',due_desc:'납기 늦은순',customer:'거래
 type Sort=keyof typeof sorts;
 
 export default function FieldWorkOrder(props:Props){
- const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh}=props;
+ const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage}=props;
  const [stage,setStage]=useState(()=>{
   if(worker&&assignedStage)return assignedStage;
+  if(initialStage&&names[initialStage])return initialStage;
   try{const saved=localStorage.getItem(workstationKey);if(saved&&names[saved])return saved;}catch{/* Optional preference. */}
   return 'cut';
  });
- const [orderId,setOrderId]=useState('');
+ const [orderId,setOrderId]=useState(()=>initialOrderId||'');
  const [detailFilter,setDetailFilter]=useState<'all'|'pending'|'complete'>('all');
  const [listState,setListState]=useState<keyof typeof states>('all');
  const [from,setFrom]=useState('');
