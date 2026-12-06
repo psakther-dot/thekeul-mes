@@ -25,3 +25,10 @@ body,body *{touch-action:manipulation}
 input,textarea,select,[contenteditable=true]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 img,a{-webkit-user-drag:none}
 }
+/* 개발 전용: 권한 미리보기 토글 (npm run dev에서만 표시) */
+.mes-dev-role{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin-right:8px;padding:3px;border:1px dashed #9aa9bb;border-radius:10px;background:#f5f8fc}
+.mes-dev-role.is-preview{border-color:#e08a00;background:#fff4e0}
+.mes-dev-role .mes-dev-toggle{white-space:nowrap;flex:0 0 auto;min-height:36px;padding:4px 12px;border-radius:8px;border:0;font-size:13px;font-weight:800;background:#e08a00;color:#fff;cursor:pointer;box-shadow:none}
+.mes-dev-role .mes-dev-toggle.is-on{background:#193e93}
+.mes-dev-role select{width:auto!important;flex:0 0 auto;min-height:36px;padding:2px 6px;border:1px solid #e0b36b;border-radius:8px;font-size:13px;font-weight:700;background:#fff;color:#7a4a00}
+@media print{.mes-dev-role{display:none}}
