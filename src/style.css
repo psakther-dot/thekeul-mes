@@ -64,4 +64,27 @@ img,a{-webkit-user-drag:none}
 .mes-lookup-order-info th{background:#edf0f3;text-align:center;font-weight:700;font-size:14px;color:#33475e;white-space:nowrap}
 .mes-lookup-order-info td strong{font-size:17px}
 .mes-lookup-order-info .mes-lookup-order-note{background:#fff7df;white-space:pre-wrap}
+/* 바깥 발주서 목록 표(.mes-lookup-table)의 칸 스타일(연한 파랑 배경·굵은 파란 밑줄·좁은 여백)이 새어 들어와 깨져 보이던 것 차단 + 시인성 개선 */
+.mes-lookup-detail table.mes-lookup-order-info{border:1px solid #9fb0c3!important;border-collapse:collapse!important;border-spacing:0!important;background:#fff!important}
+.mes-lookup-detail table.mes-lookup-order-info th,.mes-lookup-detail table.mes-lookup-order-info td{border:1px solid #c9d3de!important;height:auto!important;line-height:1.45!important;box-shadow:none!important}
+.mes-lookup-detail table.mes-lookup-order-info th{padding:10px 8px!important;background:#e6ecf3!important;color:#24364b!important;font-size:14px!important;font-weight:700!important;text-align:center!important}
+.mes-lookup-detail table.mes-lookup-order-info td{padding:10px 14px!important;background:#fff!important;color:#111d2b!important;font-size:15px!important;font-weight:500!important}
+.mes-lookup-detail table.mes-lookup-order-info td strong{font-size:17px;font-weight:800;color:#0b1a2b}
+.mes-lookup-detail table.mes-lookup-order-info tr:has(.mes-lookup-order-note) th{background:#f6e2a8!important;color:#5a4300!important}
+.mes-lookup-detail table.mes-lookup-order-info td.mes-lookup-order-note{background:#fff8e2!important;color:#2e2300!important;font-weight:600!important;white-space:pre-wrap}
+/* PC 팝업의 품목 표: 머리줄·칸 구분선을 진하게, 글자를 키워 시인성 개선 */
+@media(min-width:1100px){
+ .mes-lookup-detail .mes-lookup-detail-table{border:1px solid #9fb0c3!important;border-radius:0!important}
+ .mes-lookup-detail .mes-lookup-line{font-size:14px!important;border-bottom:1px solid #d5dde7!important}
+ .mes-lookup-detail .mes-lookup-line>span+span{border-left:1px solid #e3e9f0}
+ .mes-lookup-detail .mes-lookup-line-heading{background:#e6ecf3!important;color:#24364b!important;font-size:13px!important;font-weight:700!important;border-bottom:1px solid #9fb0c3!important}
+ .mes-lookup-detail .mes-lookup-line-heading>span+span{border-left-color:#c9d3de}
+ .mes-lookup-detail .mes-lookup-line:not(.mes-lookup-line-heading):hover{background:#f5f8fc}
+ .mes-lookup-detail .mes-lookup-line-name{color:#0b1a2b}
+}
+@media(max-width:1099px){.mes-lookup-detail table.mes-lookup-order-info th,.mes-lookup-detail table.mes-lookup-order-info td{padding:8px!important}.mes-lookup-detail table.mes-lookup-order-info th{font-size:13px!important}.mes-lookup-detail table.mes-lookup-order-info td{font-size:14px!important}}
 @media(max-width:1099px){.mes-lookup-order-info{font-size:14px}.mes-lookup-order-info th,.mes-lookup-order-info td{padding:7px 8px}.mes-lookup-order-info th{font-size:13px;white-space:normal}.mes-lookup-order-info col:nth-child(1),.mes-lookup-order-info col:nth-child(3){width:15%!important}}
+/* 좌상단 TK 로고: 누르면 메인(운영 대시보드)으로. 공통 버튼 모양이 덮어쓰지 않게 로고 모양 그대로 */
+.mes-brand .mes-brand-home{padding:0!important;min-height:0!important;border:0!important;border-radius:11px!important;background:#2478e7!important;color:#fff!important;font-weight:800;box-shadow:none!important;cursor:pointer;flex:none;transition:background .15s,transform .1s}
+.mes-brand .mes-brand-home:hover{background:#1863c9!important}
+.mes-brand .mes-brand-home:active{transform:scale(.94)}

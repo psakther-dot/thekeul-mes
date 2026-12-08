@@ -224,6 +224,52 @@ export default function FieldWorkOrder(props:Props){
   const key=selectionKey(line);
   setPicked(old=>{const next=new Set(old);if(next.has(key))next.delete(key);else next.add(key);return next;});
  }
+ // 인쇄: 지금 보고 있는 작업지시서(전체 공정 또는 선택한 공정)를 새 창에 A4 양식으로 만들어 인쇄. 품목 필터와 상관없이 모든 품목을 번호순으로.
+ function printOrder(){
+  if(!order)return;
+  const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c));
+  const list=[...items].sort((a,b)=>a.line_no-b.line_no);
+  const cols=all?stageOrder.filter(code=>list.some(line=>stagesOf(line).includes(code))):[];
+  const noteOf=(line:Line)=>{const wn=workNotes?.find(n=>n.line_id===line.id);const parts=[wn?.note?'특이 '+wn.note:'',!all&&wn?.stage_notes?.[stage]?names[stage]+' '+wn.stage_notes[stage]:''].filter(Boolean);return parts.length?'<br><small class="wn">'+parts.map(esc).join(' · ')+'</small>':'';};
+  const qtyOf=(line:Line)=>validPlan(line)?esc(format(Number(line.order_qty)/Number(line.factor))):'—';
+  const head=all?['No.','품목명','두께','규격','단위','수량',...cols.map(code=>names[code])]:['No.','품목명','두께','규격','단위','수량','적요'];
+  const body=list.map(line=>{
+   const base='<td class="c">'+line.line_no+'</td><td><b>'+esc(line.item_name)+'</b>'+(line.treatment?'<br><small>'+esc(line.treatment)+'</small>':'')+noteOf(line)+'</td><td class="c">'+esc(line.thickness||'—')+'</td><td>'+esc(line.spec||'—')+'</td><td class="c">'+esc(line.production_unit||'—')+'</td><td class="r">'+qtyOf(line)+'</td>';
+   if(all)return '<tr>'+base+cols.map(code=>{if(!stagesOf(line).includes(code))return '<td class="c none">—</td>';const d=round(done(line.id,code));return doneAt(line,code)?'<td class="c ok">완료</td>':'<td class="r">'+(d>0?esc(format(d)):'')+'</td>';}).join('')+'</tr>';
+   return '<tr>'+base+'<td>'+esc(line.item_note||'')+'</td></tr>';
+  }).join('');
+  const info='<table class="info"><colgroup><col style="width:13%"><col style="width:37%"><col style="width:13%"><col></colgroup><tbody>'
+   +'<tr><th>거래처명</th><td><b>'+esc(order.customer)+'</b></td><th>납기일자</th><td><b>'+esc(order.due_date||'미정')+'</b></td></tr>'
+   +'<tr><th>프로젝트</th><td colspan="3">'+esc(order.project||'—')+'</td></tr>'
+   +'<tr><th>비고</th><td colspan="3">'+esc(order.order_remark||'—')+'</td></tr>'
+   +'<tr><th>거래처 담당자</th><td>'+esc(order.customer_contact||'—')+'</td><th>당사 담당자</th><td>'+esc(order.our_contact||'—')+'</td></tr>'
+   +'<tr><th>현장주소</th><td>'+esc(order.site_address||'—')+'</td><th>운임부담</th><td>'+esc(order.freight_terms||'—')+'</td></tr>'
+   +'<tr class="note"><th>특이사항</th><td colspan="3">'+esc(order.special_note||'—').replace(/\n/g,'<br>')+'</td></tr>'
+   +'</tbody></table>';
+  const scope=all?'전체 공정':names[stage]+' 공정';
+  const html='<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>작업지시서 '+esc(order.order_no)+'</title><style>'
+   // 현장 어르신도 읽기 쉽게 글자를 크게(본문 15px). 쪽번호·회사명은 인쇄 쪽 아래 여백에 "(주)더클이엔지 · 1 / 2" (@page 여백 칸)
+   +'body{font-family:"Malgun Gothic",Arial,sans-serif;color:#000;padding:18px 18px 40px;font-size:15px}'
+   +'.top{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:12px}'
+   +'.top .co{font-size:15px;font-weight:700}h1{font-size:32px;letter-spacing:10px;margin:0;padding-left:10px}.top .no{font-size:17px;font-weight:700;text-align:right}.top .no small{display:block;font-size:12px;font-weight:400;color:#333}.top .no .ono,.top .no .scope{display:block;font-size:24px;font-weight:800;color:#000;letter-spacing:1px;line-height:1.25}.top .no .scope{margin:2px 0 1px}'
+   +'table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:7px 8px;text-align:left;vertical-align:middle}th{background:#e9ecf0;font-size:14px;text-align:center}'
+   +'.info{margin-bottom:12px;font-size:15px}.info .note th,.info .note td{background:#fff3c9}.info .note td{font-weight:700}'
+   +'h3{font-size:16px;margin:0 0 5px}.items th{white-space:nowrap}.items td{font-size:15px}.items td b{font-size:16px}small{font-size:13px;color:#333}.wn{color:#7a4f00;font-weight:700}'
+   +'.c{text-align:center}.r{text-align:right;white-space:nowrap}.ok{font-weight:700}.none{color:#999}'
+   +'.foot{position:fixed;left:0;right:0;bottom:0;text-align:center;font-size:14px}'
+   +'@page{size:A4 '+(all&&cols.length>3?'landscape':'portrait')+';margin:12mm 12mm 16mm;@bottom-center{content:"(주)더클이엔지  ·  " counter(page) " / " counter(pages);font-family:"Malgun Gothic",Arial,sans-serif;font-size:13px;color:#000}}'
+   +'@media print{body{padding:0}.foot{display:none}tr{break-inside:avoid}thead{display:table-header-group}}'
+   +'</style></head><body>'
+   +'<div class="top"><span class="co">TK (주)더클이엔지</span><h1>작업지시서</h1><span class="no"><b class="ono">NO. '+esc(order.order_no)+'</b><b class="scope">&lt;'+esc(scope)+'&gt;</b><small>출력 '+esc(new Date().toLocaleString('ko-KR'))+'</small></span></div>'
+   +info
+   +'<h3>'+esc(scope)+' · '+list.length+'품목'+(all?' (공정 칸: 완료 수량)':'')+'</h3>'
+   +'<table class="items"><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(body||'<tr><td colspan="'+head.length+'">품목이 없습니다.</td></tr>')+'</tbody></table>'
+   +'<div class="foot">(주)더클이엔지</div>'
+   +'</body></html>';
+  const popup=window.open('','_blank');
+  if(!popup){setStatus('인쇄 창이 차단되었습니다. 브라우저 팝업을 허용해 주세요.');return;}
+  popup.document.open();popup.document.write(html);popup.document.close();popup.focus();popup.print();
+ }
  async function submit(action:Action|null, qty:number){
   if(action?.kind==='orders')return submitOrders(action);
   if(!action||action.kind==='history'||lock.current||!canWrite||!order||action.stage!==stage||action.orderId!==order.id)return;
@@ -321,7 +367,7 @@ export default function FieldWorkOrder(props:Props){
    </div>
   </>}
   {order&&<div className="fw-paper">
-   <div className="fw-paper-nav"><button type="button" className={'secondary fw-full-toggle'+(full?' is-on':'')} aria-pressed={full} onClick={()=>setFullMode(!full)}>{full?'전체화면 끄기':'⛶ 전체화면'}</button></div>
+   <div className="fw-paper-nav"><button type="button" className={'secondary fw-full-toggle'+(full?' is-on':'')} aria-pressed={full} onClick={()=>setFullMode(!full)}>{full?'전체화면 끄기':'⛶ 전체화면'}</button><button type="button" className="secondary fw-print" onClick={printOrder} title="지금 보고 있는 공정 기준으로 작업지시서를 인쇄합니다">🖨 인쇄</button></div>
    <div className="fw-title"><span><b>TK</b> 더클이엔지</span><strong>작업지시서</strong><span>{order.order_no}</span></div>
    <table className="fw-paper-meta"><colgroup><col style={{width:'12%'}}/><col style={{width:'48%'}}/><col style={{width:'13%'}}/><col/></colgroup><tbody>
     <tr><th>거래처명</th><td><strong>{order.customer}</strong></td><th>납기일자</th><td><strong>{order.due_date||'미정'}</strong></td></tr>
