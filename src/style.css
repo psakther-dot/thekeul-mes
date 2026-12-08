@@ -41,7 +41,7 @@ img,a{-webkit-user-drag:none}
 .mes-dev-account{border-color:#2f8f5b;background:#effaf3}.mes-dev-account select{border-color:#7cc49b;color:#1d6b42}
 /* 메뉴 전환 애니메이션: 작업지시서 열림과 같은 느낌으로 짧고 약하게 */
 @keyframes mes-tab-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.mes-content.mes-tab-enter{animation:mes-tab-in .28s cubic-bezier(.2,.8,.2,1) both}
+.mes-content.mes-tab-enter{animation:mes-tab-in .28s cubic-bezier(.2,.8,.2,1) backwards}/* both면 끝난 뒤에도 transform이 남아 안쪽 팝업(position:fixed)이 화면 대신 이 영역 기준으로 잡혀 스크롤이 안 됨 */
 @media(prefers-reduced-motion:reduce){.mes-content.mes-tab-enter{animation:none!important}}
 .mes-dev-role .mes-dev-reset{white-space:nowrap;flex:0 0 auto;min-height:36px;padding:4px 12px;border-radius:8px;border:1px solid #c62828;font-size:13px;font-weight:800;background:#fff;color:#c62828;cursor:pointer;box-shadow:none}
 .mes-dev-role .mes-dev-reset:disabled{opacity:.5;cursor:default}
