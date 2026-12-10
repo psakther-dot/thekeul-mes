@@ -1,0 +1,38 @@
+/* 발주서 등록(이카운트 주문 가져오기): 생산일보·발주서 조회와 같은 모양 */
+.oi{background:#fff;border:1px solid #e6ecf4;border-radius:14px;padding:16px;color:#172438;font-size:15px}
+.oi-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-bottom:12px}
+.oi-head strong{font-size:21px;color:#1b304e}.oi-head small{font-size:14px;color:#64748b}
+.oi-paste{display:grid;gap:8px;padding:12px;border:1px dashed #9fb6d6;border-radius:12px;background:#f7faff}
+.oi-paste label{font-size:15px;color:#33475e}
+.oi kbd{display:inline-block;padding:0 6px;border:1px solid #c9d3de;border-bottom-width:2px;border-radius:5px;background:#fff;font-size:13px;font-family:inherit}
+.oi-paste textarea{min-height:110px;width:100%;box-sizing:border-box;padding:10px;border:1px solid #c9d3de;border-radius:10px;font-size:14px;resize:vertical}
+.oi-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.oi .oi-btn{min-height:46px;padding:0 18px;border:0!important;border-radius:10px!important;background:#173f94!important;color:#fff!important;font-size:16px!important;font-weight:700!important;box-shadow:none!important;cursor:pointer}
+.oi .oi-btn.oi-sub{background:#e5ebf2!important;color:#21354e!important}
+.oi .oi-btn.oi-save{min-width:220px;background:#16815c!important}
+.oi .oi-btn:disabled{opacity:.45;cursor:default}
+.oi-notice{margin:10px 0;padding:10px 12px;border-radius:10px;background:#eef3fa;color:#24364b;font-weight:600}
+.oi-notice.is-ok{background:#e3f5ea;color:#11633f}
+.oi-warn{margin:10px 0;padding:10px 12px;border-radius:10px;background:#fdecea;color:#b3261e;font-weight:700}
+.oi-step{margin:18px 0 8px;font-size:17px;color:#1b304e}
+.oi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px}
+.oi-field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#52647d;font-weight:700}
+.oi-field i{color:#b3261e;font-style:normal;margin-left:2px}
+.oi-field.is-wide{grid-column:span 2}
+.oi-field input,.oi-field textarea{min-height:42px;padding:6px 10px;border:1px solid #c9d3de;border-radius:8px;font-size:15px;font-weight:500;color:#111d2b;background:#fff;box-sizing:border-box;width:100%}
+.oi-field textarea{min-height:70px;resize:vertical}
+.oi-field.is-missing input{border-color:#e08b84;background:#fff7f6}
+.oi-table-wrap{overflow-x:auto;margin-top:14px;border:1px solid #9fb0c3;border-radius:8px}
+.oi-table{width:100%;min-width:1100px;border-collapse:collapse;font-size:14px}
+.oi-table th{background:#e6ecf3;color:#24364b;font-weight:700;padding:8px 6px;border-bottom:1px solid #9fb0c3;white-space:nowrap;text-align:center}
+.oi-table td{padding:4px;border-bottom:1px solid #e3e9f0;vertical-align:middle}
+.oi-table input,.oi-table select{width:100%;min-height:38px;box-sizing:border-box;padding:4px 6px;border:1px solid #d5dde7;border-radius:6px;font-size:14px;background:#fff}
+.oi-table .oi-no{width:36px;text-align:center;color:#52647d;font-weight:700}
+.oi-table .oi-c-name{min-width:180px}.oi-table .oi-c-code{min-width:130px}.oi-table .oi-c-spec{min-width:110px}
+.oi-table .oi-c-unit{width:80px}.oi-table .oi-c-qty,.oi-table .oi-c-price{width:80px}.oi-table .oi-c-due{width:140px}
+.oi .oi-del{min-height:34px;width:34px;padding:0;border:0!important;border-radius:8px!important;background:#fdecea!important;color:#b3261e!important;box-shadow:none!important;cursor:pointer}
+@media(max-width:850px){.oi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.oi-field.is-wide{grid-column:span 2}}
+.oi-paste label small{display:block;margin-top:4px;color:#7a4f00;font-size:13px}
+.oi .oi-file{display:inline-flex;align-items:center}.oi .oi-file input{display:none}.oi .oi-file.is-disabled{opacity:.45;pointer-events:none}
+.oi-paste label small b{color:#33475e}
+.oi-table td.oi-check input,.oi-table td.oi-check select{background:#fff3c4;border-color:#e0a800}
