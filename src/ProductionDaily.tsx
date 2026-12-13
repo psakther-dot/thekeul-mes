@@ -74,6 +74,12 @@ export default function ProductionDaily({db,names,myStage,isOrderComplete,onOpen
   if(group==='order'){const r=rows.find(x=>x.order_id===k);return r?`${r.order_no} · ${r.customer}`:k;}
   return k;
  };
+ // 발주서별·작업자별 묶음은 공정이 섞이므로 합치지 않고 공정별로 나눠 표시(절단 27 M + 절곡 27 M을 54 M으로 보이지 않게)
+ const groupTotals=(list:Row[])=>{
+  if(group==='stage')return totals(list);
+  const st=[...new Set(list.map(r=>r.stage))].sort((x,y)=>{const i=stageOrder.indexOf(x),j=stageOrder.indexOf(y);return (i<0?99:i)-(j<0?99:j);});
+  return st.length<2?totals(list):st.map(x=>(names[x]||x)+' '+totals(list.filter(r=>r.stage===x))).join(' · ');
+ };
  const multiDay=span!=='day';
  const timeOf=(at:string)=>{const d=new Date(at);return (multiDay?`${pad(d.getMonth()+1)}-${pad(d.getDate())} `:'')+`${pad(d.getHours())}:${pad(d.getMinutes())}`;};
  const label=span==='day'?`${date} (${dow(date)})`:`${from} ~ ${to}`;
@@ -96,7 +102,7 @@ export default function ProductionDaily({db,names,myStage,isOrderComplete,onOpen
   const sections=groups.map(k=>{const list=rows.filter(r=>keyOf(r)===k);
    const head=['시간','발주번호',...(group!=='order'?['거래처']:[]),'품목명 / 규격','수량',...(group!=='worker'?['작업자']:[])];
    const trs=list.map(r=>'<tr'+(r.kind==='correction'?' class="cancel"':'')+'><td class="nw">'+esc(timeOf(r.at))+'</td><td class="nw">'+esc(r.order_no)+'</td>'+(group!=='order'?'<td>'+esc(r.customer)+'</td>':'')+'<td>'+esc(r.line_no+'. '+r.item_name)+(r.spec?'<br><small>'+esc(r.spec)+'</small>':'')+(r.kind==='correction'?'<br><small>취소: '+esc(r.reason||'사유 없음')+'</small>':'')+'</td>'+'<td class="r nw">'+(r.kind==='correction'?'−':'')+esc(fmt(r.qty)+' '+r.unit)+'</td>'+(group!=='worker'?'<td class="nw">'+esc(r.worker)+'</td>':'')+'</tr>').join('');
-   return '<h3>'+esc(titleOf(k))+' <span>'+esc(totals(list))+'</span></h3><table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+trs+'<tr class="sub"><td colspan="'+(head.length-(group!=='worker'?2:1))+'">소계</td><td class="r nw">'+esc(totals(list))+'</td>'+(group!=='worker'?'<td></td>':'')+'</tr></tbody></table>';}).join('');
+   return '<h3>'+esc(titleOf(k))+' <span>'+esc(groupTotals(list))+'</span></h3><table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+trs+'<tr class="sub"><td colspan="'+(head.length-(group!=='worker'?2:1))+'">소계</td><td class="r nw">'+esc(groupTotals(list))+'</td>'+(group!=='worker'?'<td></td>':'')+'</tr></tbody></table>';}).join('');
   const stageLine=stageOrder.filter(s=>rows.some(r=>r.stage===s)).map(s=>esc(names[s])+' '+esc(totals(rows.filter(r=>r.stage===s)))).join(' · ')||'없음';
   const html='<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>더클이엔지 생산일보 '+esc(label)+'</title><style>'
    +'body{font-family:"Malgun Gothic",Arial,sans-serif;color:#111;padding:18px 18px 40px;font-size:12px}'
@@ -160,7 +166,7 @@ export default function ProductionDaily({db,names,myStage,isOrderComplete,onOpen
 
   {groups.map(k=>{const list=rows.filter(r=>keyOf(r)===k);const lines=new Set(list.filter(r=>r.kind==='entry').map(r=>r.order_id+'|'+r.line_no)).size;
    return <div key={k} className="pd-section">
-    <div className="pd-sec-head"><span>{titleOf(k)}{group==='stage'&&k===myStage&&<em className="pd-mine">내 공정</em>}</span><small>품목 {lines} · {totals(list)}</small></div>
+    <div className="pd-sec-head"><span>{titleOf(k)}{group==='stage'&&k===myStage&&<em className="pd-mine">내 공정</em>}</span><small>품목 {lines} · {groupTotals(list)}</small></div>
     <div className="pd-scroll"><table className="pd-table">
      <colgroup><col style={{width:multiDay?'96px':'64px'}}/><col style={{width:'17%'}}/>{group!=='order'&&<col className="pd-col-cust" style={{width:'19%'}}/>}<col/>{group!=='stage'&&<col style={{width:'70px'}}/>}<col style={{width:'92px'}}/>{group!=='worker'&&<col style={{width:'112px'}}/>}</colgroup>
      <thead><tr><th>시간</th><th>발주번호</th>{group!=='order'&&<th className="pd-col-cust">거래처</th>}<th>품목명 / 규격</th>{group!=='stage'&&<th>공정</th>}<th className="pd-r">수량</th>{group!=='worker'&&<th>작업자</th>}</tr></thead>
@@ -173,7 +179,7 @@ export default function ProductionDaily({db,names,myStage,isOrderComplete,onOpen
       <td className="pd-r pd-qty">{r.kind==='correction'?'−':''}{fmt(r.qty)} {r.unit}</td>
       {group!=='worker'&&<td>{r.worker}</td>}
      </tr>)}
-     <tr className="pd-sub"><td colSpan={(group==='order'?2:3)+1+(group!=='stage'?1:0)} className="pd-sub-label">{titleOf(k)} 소계</td><td className="pd-r">{totals(list)}</td>{group!=='worker'&&<td/>}</tr>
+     <tr className="pd-sub"><td colSpan={(group==='order'?2:3)+1+(group!=='stage'?1:0)} className="pd-sub-label">{titleOf(k)} 소계</td><td className="pd-r">{groupTotals(list)}</td>{group!=='worker'&&<td/>}</tr>
      </tbody>
     </table></div>
    </div>;})}
