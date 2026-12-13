@@ -1,0 +1,33 @@
+/* 생산현황 (생산공정 개선 6단계) */
+.pst .pst-views{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.pst .pst-views button{min-height:46px;min-width:88px;font-weight:700}
+.pst-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.pst-tools input[type=search]{flex:1;min-width:200px;min-height:44px}
+.pst-tools input[type=date]{min-height:44px}
+.pst-tools label{display:inline-flex;gap:6px;align-items:center;font-weight:700}
+.pst-check input{width:20px;height:20px;min-height:0;margin:0}
+.pst-scroll{overflow:auto}
+.pst-table{width:100%;border-collapse:collapse;margin-bottom:10px}
+.pst-table th,.pst-table td{border-bottom:1px solid #e3e9f1;padding:8px 6px;text-align:left;vertical-align:middle}
+.pst-table th{background:#f3f6fa;font-size:14px;white-space:nowrap}
+.pst-table td small{display:block;color:#5b6878;font-size:13px}
+.pst-table tr.is-complete td{background:#f1faf4}
+.pst-table tr.pst-head td{font-weight:700}
+.pst-table tr.pst-sub td{background:#fafbfd;font-size:14px}
+.pst-late{color:#b3261e;font-weight:800}
+.pst-link{padding:0;min-height:0;border:0;background:none;color:#193e93;font-weight:800;text-decoration:underline;cursor:pointer}
+.ps-bar{position:relative;display:inline-block;width:110px;height:22px;border-radius:11px;background:#e7edf5;overflow:hidden;vertical-align:middle}
+.ps-bar i{position:absolute;left:0;top:0;bottom:0;background:#4a7bd8}
+.ps-bar b{position:relative;display:block;text-align:center;font-size:13px;line-height:22px;color:#13243f}
+.pst-steps{display:flex;flex-wrap:wrap;gap:2px 4px;font-size:14px}
+.pst-steps span{white-space:nowrap;color:#6b7787}
+.pst-steps em{font-style:normal;margin-right:4px;color:#9aa6b5}
+.pst-steps .is-done{color:#0a7a3d;font-weight:700}
+.pst-steps .is-part{color:#a15c00;font-weight:700}
+.pst-steps .is-now{color:#193e93;font-weight:800}
+.pst-due h3{margin:12px 0 4px}
+.pst-note{color:#5b6878;font-size:13px}
+/* 좁은 화면: 글자가 세로로 깨지지 않게 표를 가로 스크롤 */
+.pst-table{min-width:680px}
+.pst-table td:first-child,.pst-table td:nth-child(2){white-space:nowrap}
+.pst-table td small{white-space:normal}
