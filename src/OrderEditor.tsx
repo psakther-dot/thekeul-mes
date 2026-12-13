@@ -2,7 +2,7 @@
 // 저장은 edit_mes_order(관리자·생산관리·영업) 한 번으로 처리. 주문서 원본·이카운트는 바꾸지 않는다.
 import React,{useEffect,useMemo,useState} from 'react';
 import './orderEditor.css';
-import {useProcesses,choosableProcesses} from './processes';
+import {useProcesses,leafProcesses,insertStage} from './processes';
 
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;order_remark?:string;special_note?:string;customer_contact?:string;our_contact?:string;freight_terms?:string;site_address?:string};
 type Line={id:string;line_no:number;item_name:string;spec:string;thickness:string;treatment:string;item_weight?:string;item_note?:string;order_qty:number;order_unit:string;production_unit:string;factor:number};
@@ -36,12 +36,14 @@ export default function OrderEditor({db,order,lines,stages,names,done,onCancel,o
   const doneOf=(r:Row,stage:string)=>r.id?done(r.id,stage):0;
   const allProcesses=useProcesses();
   const STAGES=allProcesses.map(p=>p.code); // 공정 마스터 표시 순서(비활성 포함: 기존 공정 표시용)
-  const choosable=new Set(choosableProcesses(allProcesses).map(p=>p.code));
+  // 고를 수 있는 공정: 실적을 쌓는 공정(샤링·레이저·NCT·절곡·조립 등). 기존 '절단'처럼 이미 지정된 공정은 그대로 보여 준다
+  const choosable=new Set(leafProcesses(allProcesses).map(p=>p.code));
   const hasRecords=(r:Row)=>!!r.id&&STAGES.some(s=>doneOf(r,s)>0);
   const minQty=(r:Row)=>{const l=lineOf(r.id);if(!l)return 0;return Math.max(0,...r.stages.map(s=>doneOf(r,s)))*(Number(l.factor)||1);};
   const setH=(k:keyof ReturnType<typeof initHead>)=>(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>setHead(h=>({...h,[k]:e.target.value}));
   const setR=(key:string,patch:Partial<Row>)=>setRows(rs=>rs.map(r=>r.key===key?{...r,...patch}:r));
-  const toggleStage=(r:Row,s:string)=>setR(r.key,{stages:r.stages.includes(s)?r.stages.filter(x=>x!==s):STAGES.filter(x=>x===s||r.stages.includes(x))});
+  // 공정 넣기·빼기: 지금 순서는 유지하고 새 공정은 표시 순서상 알맞은 자리에(2단계)
+  const toggleStage=(r:Row,s:string)=>setR(r.key,{stages:r.stages.includes(s)?r.stages.filter(x=>x!==s):insertStage(allProcesses,r.stages,s)});
   const addRow=()=>setRows(rs=>[...rs,{key:'new'+(++seq),id:null,line_no:null,item_name:'',spec:'',thickness:'',treatment:'',item_weight:'',item_note:'',order_qty:'',order_unit:'EA',stages:[],del:false}]);
 
   // 저장 전 화면에서 먼저 확인(서버도 같은 검사를 다시 함)

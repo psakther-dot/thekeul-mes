@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {useProcesses,getProcesses,choosableProcesses} from './processes';
+import {useProcesses,getProcesses,leafProcesses} from './processes';
 
 // 공정 목록은 공정 마스터(DB)에서
 const nameOf=(code:string)=>getProcesses().find(p=>p.code===code)?.name??code;
@@ -86,7 +86,7 @@ export default function ProductionChangePanel({db,orders,onApproved}:{
    {current&&<>
     <label>수주수량 ({current.order_unit}) <input type="number" min="0" step="any" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
     <label>규격 <input maxLength={500} value={spec} onChange={e=>setSpec(e.target.value)}/></label>
-    <div>{choosableProcesses(allProcesses).map(({code,name:label})=><label key={code}><input type="checkbox" checked={stages.includes(code)}
+    <div>{leafProcesses(allProcesses).map(({code,name:label})=><label key={code}><input type="checkbox" checked={stages.includes(code)}
      onChange={e=>setStages(previous=>e.target.checked?[...previous,code]:previous.filter(stage=>stage!==code))}/>{label} </label>)}</div>
     <label>변경 사유 <textarea maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
     <button type="button" disabled={!reason.trim()||!stages.length||!Number.isFinite(Number(quantity))||Number(quantity)<=0}

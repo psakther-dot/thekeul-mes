@@ -62,3 +62,13 @@
 @media print{.wq-batch,.wq-actions{display:none}}
 .wq-message:empty{min-height:0;margin:0}
 .wq .shipment-bulk .wq-remove-pill:not(:disabled){background:#b3261e!important}
+/* 2단계: 절단 하위공정 묶음, 공정 순서 바꾸기 */
+.wq-group{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
+.wq-group.is-open{padding:2px;border:1px dashed #8aa4c8;border-radius:10px;background:#f3f7fc}
+.wq .wq-chip.wq-sub,.wq .wq-stage.wq-sub{min-width:46px;font-weight:600}
+.wq .wq-chip.is-warn,.wq .wq-stage.is-warn{background:#fff4e0;border-color:#d98c00;color:#8a5a00}
+.wq-order{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;font-size:13px;font-weight:700;color:#4e5d70}
+.wq-order ol{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.wq-order li{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 8px;border:1px solid #b9c8d8;border-radius:8px;background:#fff;color:#33475b}
+.wq-order li b{color:#193e93}
+.wq-order li button{min-height:34px;min-width:34px;padding:0 6px}

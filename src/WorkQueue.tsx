@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import './workQueue.css';
 import {useBackLayer} from './backNav';
-import {useProcesses,getProcesses,choosableProcesses,processNames,sortByProcess} from './processes';
+import {useProcesses,getProcesses,choosableProcesses,childProcesses,groupCodes,processNames,insertStage,type Process} from './processes';
 
 // 작업대기: 발주서(주문서) 등록 → 품목별 작업공정 지정·중간 저장 → 작업지시(작업지시서 생성)
 // DB: supabase/migrations/20261206120000_work_queue.sql (list_mes_work_queue / get_mes_work_order / save_mes_work_plan / instruct_mes_work_order)
@@ -21,32 +21,50 @@ type Status='none'|'partial'|'done';
 
 const statusOf=(row:QueueRow):Status=>row.set_count<=0?'none':row.set_count>=row.line_count?'done':'partial';
 const statusLabel:Record<Status,string>={none:'공정 미지정',partial:'공정 지정 중',done:'공정 지정 완료'};
-const lineState=(p:Plan)=>p.none?'none':p.stages.length?'set':'unset';
+// 하위공정이 있는 공정(절단)만 지정 = 하위공정 미지정 → 'unset'(DB mes_work_plan_line_state와 같은 규칙)
+const lineState=(p:Plan)=>{if(p.none)return 'none';const g=groupCodes(getProcesses());return p.stages.length&&!p.stages.some(s=>g.has(s))?'set':'unset';};
+const needsSub=(p:Plan)=>!p.none&&p.stages.some(s=>groupCodes(getProcesses()).has(s));
 const shortDate=(date?:string|null)=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(date||'');if(!m)return date||'—';return `${m[2]}-${m[3]}(${'일월화수목금토'[new Date(Number(m[1]),Number(m[2])-1,Number(m[3])).getDay()]})`;};
 const dateTime=(v?:string|null)=>v?new Date(v).toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
-const sortStages=(list:string[])=>sortByProcess(getProcesses(),list); // 공정 마스터 표시 순서
+// 공정 순서: 품목별로 바꿀 수 있으므로 저장된 순서를 그대로 쓴다(2단계). 새 공정은 insertStage로 표시 순서상 알맞은 자리에 들어간다.
+const uniq=(list:string[])=>list.filter((c,i)=>typeof c==='string'&&list.indexOf(c)===i);
 
 function emptyPlan(item:Item):Plan{
  const unit=(item.unit||'').trim().toUpperCase();
  const t=item.template;
  const productionUnit=t?.production_unit||(units.includes(unit)?unit:'');
- return {stages:sortStages(t?.stages||[]),none:false,productionUnit,factor:productionUnit===unit?'1':t?String(t.factor):'',note:'',stageNotes:{}};
+ return {stages:uniq(t?.stages||[]),none:false,productionUnit,factor:productionUnit===unit?'1':t?String(t.factor):'',note:'',stageNotes:{}};
 }
 function normalize(raw:any,item:Item):Plan{
  const base=emptyPlan(item);
  if(!raw||typeof raw!=='object')return {...base,stages:[]};
- return {stages:sortStages(Array.isArray(raw.stages)?raw.stages:[]),none:!!raw.none,productionUnit:String(raw.productionUnit??base.productionUnit),
+ return {stages:uniq(Array.isArray(raw.stages)?raw.stages:[]),none:!!raw.none,productionUnit:String(raw.productionUnit??base.productionUnit),
   factor:String(raw.factor??base.factor),note:String(raw.note??''),stageNotes:raw.stageNotes&&typeof raw.stageNotes==='object'?{...raw.stageNotes}:{}};
 }
 // DB로 보낼 형태(빈 코멘트 제거). 작업지시 중복 클릭 시 같은 값이 가도록 항상 같은 순서로 만든다.
-const toPayload=(plans:Plan[])=>plans.map(p=>({stages:p.none?[]:sortStages(p.stages),none:p.none,productionUnit:p.productionUnit,factor:p.factor,note:p.note.trim(),
- stageNotes:Object.fromEntries(sortStages(Object.keys(p.stageNotes)).filter(k=>!p.none&&p.stages.includes(k)&&p.stageNotes[k]?.trim()).map(k=>[k,p.stageNotes[k].trim()]))}));
+const toPayload=(plans:Plan[])=>plans.map(p=>({stages:p.none?[]:p.stages,none:p.none,productionUnit:p.productionUnit,factor:p.factor,note:p.note.trim(),
+ stageNotes:Object.fromEntries(p.stages.filter(k=>k in p.stageNotes).filter(k=>!p.none&&p.stages.includes(k)&&p.stageNotes[k]?.trim()).map(k=>[k,p.stageNotes[k].trim()]))}));
+
+// 공정 버튼 묶음(품목 줄·일괄 지정 공용). 하위공정이 있는 공정(절단)은 누르면 하위공정(샤링·레이저·NCT) 버튼이 열리고, 여러 개 고를 수 있다.
+function StagePicker({all,value,onChange,open,onOpen,disabled,cls}:{all:Process[];value:string[];onChange:(next:string[])=>void;open:Set<string>;onOpen:(code:string,on:boolean)=>void;disabled?:boolean;cls:string}){
+ return <>{choosableProcesses(all).map(p=>{
+  const kids=childProcesses(all,p.code);
+  if(!kids.length){const on=value.includes(p.code);
+   return <button type="button" key={p.code} className={cls+(on?' is-on':'')} aria-pressed={on} disabled={disabled} onClick={()=>onChange(on?value.filter(s=>s!==p.code):insertStage(all,value,p.code))}>{p.name}</button>;}
+  const kidOn=kids.some(k=>value.includes(k.code));const shown=open.has(p.code)||kidOn||value.includes(p.code);
+  return <span key={p.code} className={'wq-group'+(shown?' is-open':'')}>
+   <button type="button" className={cls+(shown?' is-on':'')+(value.includes(p.code)&&!kidOn?' is-warn':'')} aria-pressed={shown} aria-expanded={shown} disabled={disabled}
+    title={shown?p.name+' 빼기':p.name+' 하위공정 고르기'} onClick={()=>{if(shown){onChange(value.filter(s=>s!==p.code&&!kids.some(k=>k.code===s)));onOpen(p.code,false);}else onOpen(p.code,true);}}>{p.name}{shown?' ▾':' ▸'}</button>
+   {shown&&kids.map(k=>{const on=value.includes(k.code);
+    return <button type="button" key={k.code} className={cls+' wq-sub'+(on?' is-on':'')} aria-pressed={on} disabled={disabled}
+     onClick={()=>onChange(on?value.filter(s=>s!==k.code):insertStage(all,value.filter(s=>s!==p.code),k.code))}>{k.name}</button>;})}
+  </span>;})}</>;
+}
 
 // isAdmin: 관리자는 고른 발주서를 완전 삭제(되살리기 불가, admin_delete_mes_orders)할 수 있다. '삭제'(작업대기에서 빼기)는 되살릴 수 있다.
 export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db:SupabaseClient;onInstructed:()=>Promise<void>;onOpenWork:(productionOrderId:string)=>void;isAdmin?:boolean}){
  // 공정 목록은 공정 마스터(DB)에서: 고르는 버튼은 사용 중인 공정만, 이름은 전체
  const allProcesses=useProcesses();
- const processes=useMemo(()=>choosableProcesses(allProcesses).map(p=>[p.code,p.name] as [string,string]),[allProcesses]);
  const stageName=useMemo(()=>processNames(allProcesses),[allProcesses]);
  const [rows,setRows]=useState<QueueRow[]>([]);
  const [loading,setLoading]=useState(true);
@@ -60,6 +78,9 @@ export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db
  const [picked,setPicked]=useState<Set<number>>(new Set());
  const [batch,setBatch]=useState<string[]>([]);
  const [openNotes,setOpenNotes]=useState<Set<number>>(new Set());
+ const [openGroups,setOpenGroups]=useState<Set<string>>(new Set()); // 하위공정 버튼을 연 품목·공정('품목번호:cut', 일괄은 'batch:cut')
+ const groupOpen=(key:string)=>new Set([...openGroups].filter(k=>k.startsWith(key+':')).map(k=>k.slice(key.length+1)));
+ const setGroupOpen=(key:string)=>(code:string,on:boolean)=>setOpenGroups(old=>{const n=new Set(old);if(on)n.add(key+':'+code);else n.delete(key+':'+code);return n;});
  const [dirty,setDirty]=useState(false);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
@@ -88,7 +109,7 @@ export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db
   const saved=d.plan&&d.plan.revision===d.revision&&Array.isArray(d.plan.lines)&&d.plan.lines.length===d.lines.length?d.plan.lines:null;
   setDetail(d);
   setPlans(d.lines.map((item,i)=>saved?normalize(saved[i],item):emptyPlan(item)));
-  setPicked(new Set());setOpenNotes(new Set());setBatch([]);setDirty(false);
+  setPicked(new Set());setOpenNotes(new Set());setOpenGroups(new Set());setBatch([]);setDirty(false);
   if(d.plan&&!saved)setMessage('발주서 내용이 바뀌어 이전에 저장한 공정을 불러오지 않았습니다. 다시 지정해 주세요.');
   else if(!saved&&d.lines.some(item=>item.template))setMessage('품목별 기본 공정(템플릿)을 불러왔습니다. 확인 후 저장하세요.');
  }
@@ -97,12 +118,14 @@ export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db
   setDetail(null);setPlans([]);setMessage('');setMissing([]);void loadList();
  }
  function update(i:number,next:Partial<Plan>){setPlans(old=>old.map((p,k)=>k===i?{...p,...next}:p));setDirty(true);setMissing(m=>m.filter(n=>n!==i));}
- function toggleStage(i:number,code:string){const p=plans[i];const on=!p.stages.includes(code);update(i,{none:false,stages:sortStages(on?[...p.stages,code]:p.stages.filter(s=>s!==code))});}
+ // 품목 공정 순서 바꾸기(세부 설정): dir -1 앞으로, +1 뒤로
+ function moveStage(i:number,k:number,dir:number){const p=plans[i];const j=k+dir;if(j<0||j>=p.stages.length)return;const next=[...p.stages];[next[k],next[j]]=[next[j],next[k]];update(i,{stages:next});}
  function applyBatch(kind:'stages'|'none'|'template'|'clear'){
   if(!picked.size){setMessage('먼저 품목을 선택하세요.');return;}
   if(kind==='stages'&&!batch.length){setMessage('일괄 적용할 공정을 고르세요.');return;}
+  if(kind==='stages'&&batch.some(s=>groupCodes(allProcesses).has(s))){setMessage('절단은 하위공정(샤링·레이저·NCT)을 골라야 합니다.');return;}
   setPlans(old=>old.map((p,i)=>{if(!picked.has(i)||!detail)return p;
-   if(kind==='stages')return {...p,none:false,stages:sortStages(batch)};
+   if(kind==='stages')return {...p,none:false,stages:[...batch]};
    if(kind==='none')return {...p,none:true,stages:[]};
    if(kind==='clear')return {...p,none:false,stages:[]};
    const t=emptyPlan(detail.lines[i]);return {...p,none:false,stages:t.stages,productionUnit:t.productionUnit,factor:t.factor};}));
@@ -125,7 +148,7 @@ export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db
  async function instruct(){
   if(!detail||lock.current)return;
   const unset=plans.map((p,i)=>lineState(p)==='unset'?i:-1).filter(i=>i>=0);
-  if(unset.length){setMissing(unset);setMessage(`공정이 지정되지 않은 품목이 ${unset.length}개 있습니다(${unset.map(i=>i+1).join(', ')}번). 공정을 고르거나 '공정 없음'으로 지정해야 작업지시할 수 있습니다.`);return;}
+  if(unset.length){setMissing(unset);const sub=unset.filter(i=>needsSub(plans[i]));setMessage((sub.length?`절단 하위공정(샤링·레이저·NCT)을 고르지 않은 품목: ${sub.map(i=>i+1).join(', ')}번. `:'')+`공정이 지정되지 않은 품목이 ${unset.length}개 있습니다(${unset.map(i=>i+1).join(', ')}번). 공정을 고르거나 '공정 없음'으로 지정해야 작업지시할 수 있습니다.`);return;}
   const noneCount=plans.filter(p=>p.none).length;
   if(!window.confirm(`${detail.order_no} 작업지시를 실행합니다.\n\n- 품목 ${plans.length}개 (공정 없음 ${noneCount}개)\n- 작업지시 후에는 작업대기에서 빠지고 작업지시서에 추가됩니다.\n- 작업지시 후 공정 변경은 관리자 '생산 승인 관리 > 변경 관리'로만 할 수 있습니다.\n\n계속할까요?`))return;
   lock.current=true;setBusy(true);setMessage('');
@@ -233,7 +256,7 @@ ${list}
   <div className="wq-batch" role="group" aria-label="선택 품목 일괄 지정">
    <button type="button" className="secondary wq-pick-all" disabled={busy} aria-pressed={allPicked} onClick={()=>setPicked(allPicked?new Set():new Set(plans.map((_,i)=>i)))}><span className="wq-box" aria-hidden="true">{allPicked?'✓':''}</span>{allPicked?'전체 해제':'전체 선택'}</button>
    <span className="wq-batch-label">선택 {picked.size}개에</span>
-   <div className="wq-chips">{processes.map(([c,l])=><button type="button" key={c} className={'wq-chip'+(batch.includes(c)?' is-on':'')} aria-pressed={batch.includes(c)} onClick={()=>setBatch(b=>b.includes(c)?b.filter(x=>x!==c):sortStages([...b,c]))}>{l}</button>)}</div>
+   <div className="wq-chips"><StagePicker all={allProcesses} value={batch} onChange={setBatch} open={groupOpen('batch')} onOpen={setGroupOpen('batch')} cls="wq-chip"/></div>
    <button type="button" disabled={busy||!picked.size||!batch.length} onClick={()=>applyBatch('stages')}>공정 일괄 적용</button>
    <button type="button" className="secondary" disabled={busy||!picked.size} onClick={()=>applyBatch('none')}>공정 없음</button>
    <button type="button" className="secondary" disabled={busy||!picked.size} onClick={()=>applyBatch('template')}>기본 공정</button>
@@ -247,16 +270,19 @@ ${list}
      <td className="wq-center"><button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${i+1}번 품목 선택`} disabled={busy} onClick={()=>setPicked(old=>{const n=new Set(old);if(n.has(i))n.delete(i);else n.add(i);return n;})}>{i+1}</button></td>
      <td><strong>{item.name}</strong><small>{[item.spec,item.thickness&&`${item.thickness}T`].filter(Boolean).join(' · ')||'—'}</small>{item.code&&<small className="wq-code">{item.code}{item.template?' · 기본공정 있음':''}</small>}</td>
      <td>{item.qty} {item.unit}{item.due&&<small>납기 {shortDate(item.due)}</small>}</td>
-     <td><div className="wq-stage-row">{processes.map(([c,l])=><button type="button" key={c} className={'wq-stage'+(p.stages.includes(c)?' is-on':'')} aria-pressed={p.stages.includes(c)} disabled={busy} onClick={()=>toggleStage(i,c)}>{l}</button>)}
+     <td><div className="wq-stage-row"><StagePicker all={allProcesses} value={p.stages} onChange={next=>update(i,{none:false,stages:next})} open={groupOpen(String(i))} onOpen={setGroupOpen(String(i))} disabled={busy} cls="wq-stage"/>
       <button type="button" className={'wq-stage wq-none'+(p.none?' is-on':'')} aria-pressed={p.none} disabled={busy} onClick={()=>update(i,{none:!p.none,stages:[]})}>공정 없음</button></div>
-      <span className={'wq-line-state wq-ls-'+st}>{st==='unset'?'미지정':st==='none'?'공정 없음(작업지시서에 표시 안 됨)':p.stages.map(s=>stageName[s]).join(' → ')}</span></td>
+      <span className={'wq-line-state wq-ls-'+st}>{st==='unset'?(needsSub(p)?'절단 하위공정(샤링·레이저·NCT)을 고르세요':'미지정'):st==='none'?'공정 없음(작업지시서에 표시 안 됨)':p.stages.map(s=>stageName[s]).join(' → ')}</span></td>
      <td><div className="wq-unit"><select aria-label={`${i+1}번 생산단위`} value={p.productionUnit} disabled={busy} onChange={e=>update(i,{productionUnit:e.target.value,factor:e.target.value===unit?'1':p.factor})}><option value="">단위</option>{units.map(u=><option key={u}>{u}</option>)}</select>
       {p.productionUnit&&p.productionUnit!==unit&&<input aria-label={`${i+1}번 환산값`} inputMode="decimal" placeholder="환산" value={p.factor} disabled={busy} onChange={e=>update(i,{factor:e.target.value})}/>}</div>
-      <button type="button" className={'secondary wq-note-btn'+(p.note||Object.values(p.stageNotes).some(Boolean)?' has-note':'')} disabled={busy} aria-expanded={openNotes.has(i)} onClick={()=>setOpenNotes(old=>{const n=new Set(old);if(n.has(i))n.delete(i);else n.add(i);return n;})}>{openNotes.has(i)?'특이사항 닫기':p.note||Object.values(p.stageNotes).some(Boolean)?'특이사항 ✎':'특이사항 +'}</button></td>
+      <button type="button" className={'secondary wq-note-btn'+(p.note||Object.values(p.stageNotes).some(Boolean)?' has-note':'')} disabled={busy} aria-expanded={openNotes.has(i)} onClick={()=>setOpenNotes(old=>{const n=new Set(old);if(n.has(i))n.delete(i);else n.add(i);return n;})}>{openNotes.has(i)?'세부 설정 닫기':p.note||Object.values(p.stageNotes).some(Boolean)?'세부 설정 ✎':'세부 설정 +'}</button></td>
     </tr>
     {openNotes.has(i)&&<tr className="wq-note-row"><td/><td colSpan={4}>
-     <label>품목 작업 특이사항<textarea rows={2} maxLength={1000} value={p.note} disabled={busy} onChange={e=>update(i,{note:e.target.value})} placeholder="예: 도면 2번 기준, 모서리 R가공"/></label>
-     {!p.none&&p.stages.length>0&&<div className="wq-stage-notes">{p.stages.map(s=><label key={s}>{stageName[s]} 코멘트<input maxLength={500} value={p.stageNotes[s]||''} disabled={busy} onChange={e=>update(i,{stageNotes:{...p.stageNotes,[s]:e.target.value}})}/></label>)}</div>}
+     {!p.none&&p.stages.length>1&&<div className="wq-order" role="group" aria-label={`${i+1}번 공정 순서`}><span>공정 순서</span><ol>{p.stages.map((s,k)=><li key={s}><b>{k+1}</b>{stageName[s]||s}
+      <button type="button" className="secondary" aria-label={`${stageName[s]} 앞으로`} disabled={busy||k===0} onClick={()=>moveStage(i,k,-1)}>◀</button>
+      <button type="button" className="secondary" aria-label={`${stageName[s]} 뒤로`} disabled={busy||k===p.stages.length-1} onClick={()=>moveStage(i,k,1)}>▶</button></li>)}</ol></div>}
+     <label>세부작업 내용 · 특이사항<textarea rows={2} maxLength={1000} value={p.note} disabled={busy} onChange={e=>update(i,{note:e.target.value})} placeholder="예: 도면 2번 기준, 모서리 R가공"/></label>
+     {!p.none&&p.stages.length>0&&<div className="wq-stage-notes">{p.stages.map(s=><label key={s}>{stageName[s]} 작업 특이사항<input maxLength={500} value={p.stageNotes[s]||''} disabled={busy} onChange={e=>update(i,{stageNotes:{...p.stageNotes,[s]:e.target.value}})}/></label>)}</div>}
     </td></tr>}</React.Fragment>;})}</tbody>
   </table></div>
   <p role="status" className="wq-message">{message}</p>
