@@ -1,17 +1,20 @@
 import React,{useEffect,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {useProcesses,getProcesses,choosableProcesses} from './processes';
 
-const choices = [['cut','절단'],['bend','절곡'],['weld','용접'],['plate','도금'],['paint','도장'],['form','포밍']];
+// 공정 목록은 공정 마스터(DB)에서
+const nameOf=(code:string)=>getProcesses().find(p=>p.code===code)?.name??code;
 type Line={id:string;line_no:number;item_name:string;order_qty:number;order_unit:string;spec:string;line_stages:{stage:string;sort_order:number}[]};
 type Plan={quantity:number;spec:string;stages:string[]};
 type Change={id:string;line_id:string;before_plan:Plan;after_plan:Plan;reason:string;approved_at:string|null;cancelled_at:string|null};
 type WorkOrder={id:string;number:string};
 
-const describe=(plan:Plan)=>[plan.quantity,plan.spec||'규격 미입력',plan.stages.map(code=>choices.find(([key])=>key===code)?.[1]??code).join(' · ')].join(' / ');
+const describe=(plan:Plan)=>[plan.quantity,plan.spec||'규격 미입력',plan.stages.map(nameOf).join(' · ')].join(' / ');
 
 export default function ProductionChangePanel({db,orders,onApproved}:{
  db:SupabaseClient;orders:WorkOrder[];onApproved:()=>Promise<void>;
 }){
+ const allProcesses=useProcesses();
  const [order,setOrder]=useState('');
  const [lines,setLines]=useState<Line[]>([]);
  const [changes,setChanges]=useState<Change[]>([]);
@@ -83,7 +86,7 @@ export default function ProductionChangePanel({db,orders,onApproved}:{
    {current&&<>
     <label>수주수량 ({current.order_unit}) <input type="number" min="0" step="any" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
     <label>규격 <input maxLength={500} value={spec} onChange={e=>setSpec(e.target.value)}/></label>
-    <div>{choices.map(([code,label])=><label key={code}><input type="checkbox" checked={stages.includes(code)}
+    <div>{choosableProcesses(allProcesses).map(({code,name:label})=><label key={code}><input type="checkbox" checked={stages.includes(code)}
      onChange={e=>setStages(previous=>e.target.checked?[...previous,code]:previous.filter(stage=>stage!==code))}/>{label} </label>)}</div>
     <label>변경 사유 <textarea maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
     <button type="button" disabled={!reason.trim()||!stages.length||!Number.isFinite(Number(quantity))||Number(quantity)<=0}

@@ -2,13 +2,13 @@
 // 저장은 edit_mes_order(관리자·생산관리·영업) 한 번으로 처리. 주문서 원본·이카운트는 바꾸지 않는다.
 import React,{useEffect,useMemo,useState} from 'react';
 import './orderEditor.css';
+import {useProcesses,choosableProcesses} from './processes';
 
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;order_remark?:string;special_note?:string;customer_contact?:string;our_contact?:string;freight_terms?:string;site_address?:string};
 type Line={id:string;line_no:number;item_name:string;spec:string;thickness:string;treatment:string;item_weight?:string;item_note?:string;order_qty:number;order_unit:string;production_unit:string;factor:number};
 type Stage={line_id:string;stage:string;sort_order:number};
 type Row={key:string;id:string|null;line_no:number|null;item_name:string;spec:string;thickness:string;treatment:string;item_weight:string;item_note:string;order_qty:string;order_unit:string;stages:string[];del:boolean};
 
-const STAGES=['cut','bend','weld','plate','paint','form'];
 const UNITS=['M','EA','SET'];
 let seq=0;
 
@@ -34,6 +34,9 @@ export default function OrderEditor({db,order,lines,stages,names,done,onCancel,o
   const lineOf=(id:string|null)=>lines.find(l=>l.id===id);
   // 공정별 이미 생산한 양(생산단위) → 발주 단위로 환산한 최소 수량
   const doneOf=(r:Row,stage:string)=>r.id?done(r.id,stage):0;
+  const allProcesses=useProcesses();
+  const STAGES=allProcesses.map(p=>p.code); // 공정 마스터 표시 순서(비활성 포함: 기존 공정 표시용)
+  const choosable=new Set(choosableProcesses(allProcesses).map(p=>p.code));
   const hasRecords=(r:Row)=>!!r.id&&STAGES.some(s=>doneOf(r,s)>0);
   const minQty=(r:Row)=>{const l=lineOf(r.id);if(!l)return 0;return Math.max(0,...r.stages.map(s=>doneOf(r,s)))*(Number(l.factor)||1);};
   const setH=(k:keyof ReturnType<typeof initHead>)=>(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>setHead(h=>({...h,[k]:e.target.value}));
@@ -104,7 +107,7 @@ export default function OrderEditor({db,order,lines,stages,names,done,onCancel,o
           <td><input aria-label={`${nm} 중량`} value={r.item_weight} disabled={r.del} onChange={e=>setR(r.key,{item_weight:e.target.value})}/></td>
           <td><select aria-label={`${nm} 단위`} value={r.order_unit} disabled={r.del||rec} title={rec?'생산 실적이 있어 단위를 바꿀 수 없습니다':''} onChange={e=>setR(r.key,{order_unit:e.target.value})}>{UNITS.map(u=><option key={u}>{u}</option>)}</select></td>
           <td><input type="number" inputMode="decimal" step="any" min={m||0} aria-label={`${nm} 수량`} className={!r.del&&r.order_qty&&Number(r.order_qty)+1e-9<m?'is-bad':''} value={r.order_qty} disabled={r.del} onChange={e=>setR(r.key,{order_qty:e.target.value})}/>{m>0&&<small className="oe-min">생산 {m.toLocaleString()} 이상</small>}</td>
-          <td><div className="oe-stages">{STAGES.map(s=>{const on=r.stages.includes(s);const locked=on&&doneOf(r,s)>0;
+          <td><div className="oe-stages">{STAGES.filter(s=>choosable.has(s)||r.stages.includes(s)).map(s=>{const on=r.stages.includes(s);const locked=on&&doneOf(r,s)>0;
             return <button type="button" key={s} aria-pressed={on} aria-label={`${nm} ${names[s]||s}`} disabled={r.del||locked} title={locked?'생산 실적이 있어 뺄 수 없습니다':''} className={locked?'is-locked':''} onClick={()=>toggleStage(r,s)}>{names[s]||s}</button>;})}</div></td>
           <td><input aria-label={`${nm} 적요`} value={r.item_note} disabled={r.del} onChange={e=>setR(r.key,{item_note:e.target.value})}/></td>
           <td className="oe-del">{r.del

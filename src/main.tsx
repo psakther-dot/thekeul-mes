@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import{createRoot}from'react-dom/client';
 import{createClient}from'@supabase/supabase-js';
 import './style.css';
@@ -16,6 +16,7 @@ import AttachmentPanel from './AttachmentPanel';
 import {buildSaleOrderPreview} from './ecountSaleOrder';
 import {useBackLayer,BackButton,closeAllLayers} from './backNav';
 import {installTouchGuard} from './touchGuard';
+import {useProcesses,loadProcesses,processNames,choosableProcesses} from './processes';
 installTouchGuard();
 import { LayoutDashboard, ClipboardList, ClipboardCheck, Truck, CalendarDays, Factory, FilePlus2, ClipboardPaste, ListChecks, NotebookText, Printer, Table2, ChevronDown, BarChart3 } from 'lucide-react';
 const runtimeConfig=(window as Window & {THEKEUL_MES_CONFIG?:{supabaseUrl?:string;supabasePublishableKey?:string}}).THEKEUL_MES_CONFIG;
@@ -29,7 +30,6 @@ const devQuickLogins:DevLogin[]=import.meta.env.DEV?String(import.meta.env.VITE_
 const devLoginKey='mes-dev-login';
 const devSavedLogin=()=>{try{const e=localStorage.getItem(devLoginKey);return devQuickLogins.find(a=>a.email===e);}catch{return undefined;}};
 async function devSignIn(a:DevLogin){if(!db)return 'DB 연결 없음';try{localStorage.setItem(devLoginKey,a.email);}catch{/* 선택 사항 */}const{error}=await db.auth.signInWithPassword({email:a.email,password:a.password});return error?error.message:'';}
-const stageNames:Record<string,string>={cut:'절단',bend:'절곡',weld:'용접',plate:'도금',paint:'도장',form:'포밍'};
 // 2026-11-23 → 11-23(월): 연도 생략, 요일 표시
 const shortDate=(date?:string|null)=>{
  const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(date||'');
@@ -45,6 +45,9 @@ type DispatchRequest={id:string;created_at:string;created_by:string;method:'vehi
 type Correction={id:string;line_id:string;stage:string;qty:number;reason:string;created_at:string;created_by:string};
 
 function App(){
+ // 공정 이름·순서는 공정 마스터(DB mes_processes)에서. 표가 없으면 기존 6개
+ const allProcesses=useProcesses();
+ const stageNames=useMemo(()=>processNames(allProcesses),[allProcesses]);
  const[ecountPreviewOrderId,setEcountPreviewOrderId]=useState('');
  const[ecountPreviewCustomerCode,setEcountPreviewCustomerCode]=useState('');
  const[ecountPreviewWarehouseCode,setEcountPreviewWarehouseCode]=useState('');
@@ -365,11 +368,14 @@ ${picked.map(o=>'- '+o.order_no+' '+(o.customer||'')).join('\n')}
  }
 
  const[approvalOrder,setApprovalOrder]=useState('');
+ // 현장 작업지시서 공정 탭: 고를 수 있는 공정 + 작업지시에 실제로 쓰인 공정(비활성·하위공정 포함)
+ const fieldStageNames=useMemo(()=>{const used=new Set(stages.map(x=>x.stage));const ok=new Set(choosableProcesses(allProcesses).map(p=>p.code));return Object.fromEntries(allProcesses.filter(p=>ok.has(p.code)||used.has(p.code)).map(p=>[p.code,p.name])) as Record<string,string>;},[allProcesses,stages]);
  const[workNotes,setWorkNotes]=useState<{line_id:string;note:string;stage_notes:Record<string,string>}[]>([]);
  const[workOpen,setWorkOpen]=useState<{id:string;stage?:string}|null>(null);
  const[tab,setTab]=useState('insights'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false);
  useEffect(()=>{if(tab!=='work')setWorkOpen(null);},[tab]);
  useEffect(()=>{if(!db)return;db.auth.getSession().then(({data})=>{setSession(data.session);const saved=import.meta.env.DEV&&!data.session&&devQuickLogins.length?devSavedLogin():undefined;if(saved)void devSignIn(saved).then(setMessage);});const{data:{subscription}}=db.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
+ useEffect(()=>{if(db&&session)void loadProcesses(db);},[session?.user.id]);
  useEffect(()=>{if(!db||!session){setProfile(null);return;}db.from('profiles').select('*').eq('user_id',session.user.id).single().then(({data,error})=>{setProfile(data||null);if(error)setMessage('계정 권한이 등록되지 않았습니다. 관리자에게 문의하세요.')})},[session?.user?.id]);
  async function refresh(){if(!db||!profile)return;const requestId=++refreshRequestId.current;
   // 작업대기에서 입력한 품목 특이사항·공정 코멘트(테이블이 없는 DB에서는 조용히 건너뜀)
@@ -881,7 +887,7 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
 </aside><div className="mes-main"><div className="mes-topbar"><div><small>THEKEUL ENG / 업무관리</small><h1>{({dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',queue:'작업대기',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주서 등록',sales_order:'주문서 입력',admin:'생산 승인 관리',ecount_admin:'이카운트 연동관리'} as any)[activeTab]}</h1></div><div className="mes-topbar-right">{import.meta.env.DEV&&devQuickLogins.length>0&&<div className="mes-dev-role mes-dev-account" title="개발 단계 전용: 테스트 계정 바꾸기"><select aria-label="접속 계정" disabled={busy} value={devQuickLogins.find(a=>a.email===session?.user?.email)?.email||''} onChange={e=>{const a=devQuickLogins.find(x=>x.email===e.target.value);if(a)void devSwitch(a);}}>{!devQuickLogins.some(a=>a.email===session?.user?.email)&&<option value="">{session?.user?.email||'계정'}</option>}{devQuickLogins.map(a=><option key={a.email} value={a.email}>{a.label} 계정</option>)}</select></div>}{import.meta.env.DEV&&realProfile?.role==='admin'&&<div className={'mes-dev-role'+(devPreview?' is-preview':'')} title="개발 단계 전용: 권한별 화면 미리보기 (DB 권한은 실제 계정 그대로)">
  <button type="button" className={'mes-dev-toggle'+(devPreview?'':' is-on')} aria-pressed={!devPreview} onClick={()=>{setDevRole(devPreview?'':'worker');setSearch('');setMessage('');}}>관리자 모드 {devPreview?'OFF':'ON'}</button>
  {devPreview&&<select aria-label="미리볼 권한" value={devRole} onChange={e=>setDevRole(e.target.value as 'sales'|'production'|'worker')}><option value="worker">작업자로 보기</option><option value="production">생산관리로 보기</option><option value="sales">영업으로 보기</option></select>}
- {devPreview&&devRole==='worker'&&<select aria-label="작업자 담당 공정" value={devStage} onChange={e=>setDevStage(e.target.value)}>{Object.entries(stageNames).map(([k,v])=><option key={k} value={k}>{v} 담당</option>)}</select>}
+ {devPreview&&devRole==='worker'&&<select aria-label="작업자 담당 공정" value={devStage} onChange={e=>setDevStage(e.target.value)}>{choosableProcesses(allProcesses).map(p=>[p.code,p.name]).map(([k,v])=><option key={k} value={k}>{v} 담당</option>)}</select>}
  {!devPreview&&<button type="button" className="mes-dev-reset" disabled={busy} title="테스트 DB 전용: 모든 생산 실적과 출고 목록 삭제" onClick={()=>void devResetProduction()}>테스트: 생산 초기화</button>}
 </div>}<span className="mes-live-dot"/> 실시간 데이터 <span className="mes-today">{new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'short'})}</span></div></div><div className="mes-content mes-tab-enter" key={activeTab}>{message&&<p className="alert" role="status">{message}</p>}
  {activeTab==='insights'&&<section className="mes-insights"><div className="row"><h2>운영 대시보드{worker&&<small className="mes-insights-scope"> · {stageNames[profile.stage||'']||'담당'} 공정 기준</small>}</h2><button type="button" className="secondary" onClick={refresh}>새로고침</button></div><p className="hint">등록된 납기일과 공정 실적을 바탕으로 계산한 참고 지표입니다. 출고 가능 여부는 최종 검수·재고 확인 전 확정값이 아닙니다.</p><div className="mes-insights-cards"><div><small>전체 발주서</small><strong>{myOrders.length}건</strong></div><div><small>납기 위험 발주서</small><strong>{myOrders.filter(o=>myRisk(o)).length}건</strong></div><div><small>생산 미완료 공정</small><strong>{myStages.filter(s=>{const l=lines.find(x=>x.id===s.line_id);return !!l&&sum(l.id,s.stage)<plan(l)}).length}건</strong></div><div><small>공정 완료 품목</small><strong>{myLines.filter(myLineDone).length}개</strong></div></div><h3>납기 위험 발주서</h3><div className="mes-insights-table"><table><thead><tr><th>발주번호</th><th>거래처 / 프로젝트</th><th>납기</th><th>공정 진행도</th><th>상태</th><th>확인</th></tr></thead><tbody>{myOrders.filter(o=>myRisk(o)).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||'')).map(o=><tr key={o.id}><td>{o.order_no}</td><td>{o.customer} / {o.project||'—'}</td><td>{o.due_date}</td><td>{myStats(o).percent}%</td><td><span className="mes-risk-tag">{myRisk(o)}</span></td><td><button type="button" className="secondary" onClick={()=>{setSearch('');setWorkOpen({id:o.id,stage:priorityGroups().find(g=>g.id===o.id)?.stages[0]?.[0]});setTab('work')}}>작업지시서</button></td></tr>)}</tbody></table>{!myOrders.some(o=>myRisk(o))&&<p className="hint">현재 납기 위험으로 분류된 발주서가 없습니다.</p>}</div><h3>생산 우선 확인 목록</h3><div className="mes-insights-table"><table><thead><tr><th>납기</th><th>발주번호</th><th>품목 (미완료)</th><th>확인</th></tr></thead><tbody>{priorityGroups().slice(0,30).map(g=><tr key={g.id}><td>{shortDate(g.order?.due_date)||'미정'}</td><td>{g.order?.order_no||'—'}</td><td>{g.items[0].item_name} {g.items[0].spec}{g.items.length>1&&<small className="mes-priority-more"> 외 {g.items.length-1}건</small>}</td><td><button type="button" className="secondary" onClick={()=>{setSearch('');setWorkOpen({id:g.id,stage:g.stages[0]?.[0]});setTab('work')}}>작업지시서</button></td></tr>)}</tbody></table>{!myLines.some(l=>myStages.some(s=>s.line_id===l.id&&sum(l.id,s.stage)<plan(l)))&&<p className="hint">현재 미완료 공정이 없습니다.</p>}</div><p className="hint">납기 위험 기준: 납기까지 2일 이하이며 등록된 공정 중 미완료 공정이 있는 발주서. 작업 우선순위는 납기일순 참고 목록이며 실제 현장 지시를 대체하지 않습니다.</p></section>}
@@ -994,7 +1000,7 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
  {activeTab==='daily'&&<ProductionDaily db={db} names={stageNames} myStage={profile.role==='worker'?profile.stage:null} isOrderComplete={id=>{const o=orders.find(x=>x.id===id);if(!o)return false;const st=orderStats(o);return st.tasks>0&&st.completed>=st.tasks;}} onOpenOrder={(id,st)=>{setSearch('');setWorkOpen({id,stage:st});setTab('work');}}/>}
  {activeTab==='queue'&&<WorkQueue db={db} isAdmin={isAdmin} onInstructed={refresh} onOpenWork={id=>{const order=Object.keys(stageNames);const st=stages.filter(x=>lines.some(l=>l.id===x.line_id&&l.order_id===id)).map(x=>x.stage).sort((a,b)=>order.indexOf(a)-order.indexOf(b))[0];setSearch('');setWorkOpen({id,stage:st});setTab('work');}}/>}
  {activeTab==='work'&&<FieldWorkOrder onDelete={isAdmin?ids=>deleteOrders(orders.filter(o=>ids.includes(o.id))):undefined} key={profile.user_id+profile.role+(profile.stage||'')} orders={orders} lines={lines} matchingLines={visible}
-  stages={stages} names={stageNames} corrections={corrections} worker={worker} assignedStage={profile.stage} workNotes={workNotes} initialOrderId={workOpen?.id} initialStage={workOpen?.stage}
+  stages={stages} names={fieldStageNames} corrections={corrections} worker={worker} assignedStage={profile.stage} workNotes={workNotes} initialOrderId={workOpen?.id} initialStage={workOpen?.stage}
   search={search} onSearch={setSearch} done={sum} remaining={remainingFor} record={saveEntry} refresh={refresh}
   correct={async(line,stage,quantity,reason)=>{
    const {error}=await db.rpc('correct_production',{p_line_id:line.id,p_stage:stage,p_qty:quantity,p_reason:reason});

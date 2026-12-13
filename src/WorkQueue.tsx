@@ -2,13 +2,12 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import './workQueue.css';
 import {useBackLayer} from './backNav';
+import {useProcesses,getProcesses,choosableProcesses,processNames,sortByProcess} from './processes';
 
 // 작업대기: 발주서(주문서) 등록 → 품목별 작업공정 지정·중간 저장 → 작업지시(작업지시서 생성)
 // DB: supabase/migrations/20261206120000_work_queue.sql (list_mes_work_queue / get_mes_work_order / save_mes_work_plan / instruct_mes_work_order)
 // 단가는 받지도 보여주지도 않는다(기존 단가 조회 권한 정책 유지).
 
-const processes:[string,string][]=[['cut','절단'],['bend','절곡'],['weld','용접'],['plate','도금'],['paint','도장'],['form','포밍']];
-const stageName=Object.fromEntries(processes) as Record<string,string>;
 const units=['M','EA','SET'];
 
 type QueueRow={id:string;order_no:string;revision:number;updated_at:string;customer:string;project:string;order_date:string;due:string;line_count:number;set_count:number;saved_at:string|null;plan_stale:boolean;removed_at?:string|null};
@@ -25,7 +24,7 @@ const statusLabel:Record<Status,string>={none:'공정 미지정',partial:'공정
 const lineState=(p:Plan)=>p.none?'none':p.stages.length?'set':'unset';
 const shortDate=(date?:string|null)=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(date||'');if(!m)return date||'—';return `${m[2]}-${m[3]}(${'일월화수목금토'[new Date(Number(m[1]),Number(m[2])-1,Number(m[3])).getDay()]})`;};
 const dateTime=(v?:string|null)=>v?new Date(v).toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
-const sortStages=(list:string[])=>processes.map(([c])=>c).filter(c=>list.includes(c));
+const sortStages=(list:string[])=>sortByProcess(getProcesses(),list); // 공정 마스터 표시 순서
 
 function emptyPlan(item:Item):Plan{
  const unit=(item.unit||'').trim().toUpperCase();
@@ -45,6 +44,10 @@ const toPayload=(plans:Plan[])=>plans.map(p=>({stages:p.none?[]:sortStages(p.sta
 
 // isAdmin: 관리자는 고른 발주서를 완전 삭제(되살리기 불가, admin_delete_mes_orders)할 수 있다. '삭제'(작업대기에서 빼기)는 되살릴 수 있다.
 export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db:SupabaseClient;onInstructed:()=>Promise<void>;onOpenWork:(productionOrderId:string)=>void;isAdmin?:boolean}){
+ // 공정 목록은 공정 마스터(DB)에서: 고르는 버튼은 사용 중인 공정만, 이름은 전체
+ const allProcesses=useProcesses();
+ const processes=useMemo(()=>choosableProcesses(allProcesses).map(p=>[p.code,p.name] as [string,string]),[allProcesses]);
+ const stageName=useMemo(()=>processNames(allProcesses),[allProcesses]);
  const [rows,setRows]=useState<QueueRow[]>([]);
  const [loading,setLoading]=useState(true);
  const [qNo,setQNo]=useState('');

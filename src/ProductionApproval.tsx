@@ -2,8 +2,9 @@ import React, {useEffect, useRef, useState} from 'react';
 import './productionApproval.css';
 import ProductionChangePanel from './ProductionChangePanel';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {useProcesses,getProcesses,choosableProcesses} from './processes';
 
-const processes = [['cut','절단'],['bend','절곡'],['weld','용접'],['plate','도금'],['paint','도장'],['form','포밍']];
+// 공정 목록은 공정 마스터(DB)에서(사용 중이고 하위공정이 아닌 것). 외주(도금·도장)는 '후처리' 묶음 머리로 표시
 const units = ['M','EA','SET'];
 type Item = {code:string; name:string; spec?:string; qty:string; unit:string; note?:string};
 type Approval = {production_order_id:string; approved_by?:string; approved_at?:string; work_note?:string; line_plan?:Plan[]};
@@ -16,11 +17,12 @@ type Template = {product_code:string; production_unit:string; factor:number; sta
 const approvalFor=(item:Order)=>Array.isArray(item.mes_production_approvals)?item.mes_production_approvals[0]:item.mes_production_approvals;
 const orderQuery='id,order_no,revision,updated_at,header,lines,mes_production_approvals(production_order_id,approved_by,approved_at,work_note,line_plan),mes_order_delete_requests(order_id)';
 const dateTime=(value?:string)=>value?new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'—';
-const withStage=(item:Plan,code:string,enabled:boolean)=>processes.map(([stage])=>stage).filter(stage=>stage===code?enabled:item.stages.includes(stage));
+const withStage=(item:Plan,code:string,enabled:boolean)=>getProcesses().map(p=>p.code).filter(stage=>stage===code?enabled:item.stages.includes(stage));
 
 export default function ProductionApproval({db, initialOrder, userId, userName, onApproved}:{
  db:SupabaseClient; initialOrder:string; userId:string; userName:string; onApproved:()=>Promise<void>;
 }) {
+ const processes=choosableProcesses(useProcesses()).map(p=>[p.code,p.name,p.kind] as [string,string,string]);
  const [orders,setOrders]=useState<Order[]>([]);
  const [selected,setSelected]=useState('');
  const [templates,setTemplates]=useState<Template[]>([]);
@@ -191,10 +193,11 @@ export default function ProductionApproval({db, initialOrder, userId, userName, 
         <th rowSpan={2} scope="col">수주수량</th><th rowSpan={2} scope="col">생산단위</th>
         <th rowSpan={2} scope="col" title="수주수량 ÷ 환산계수 = 계획 생산수량">환산계수</th>
         <th rowSpan={2} scope="col">계획 생산수량</th>
-        {processes.slice(0,3).map(([code,label])=><th key={code} rowSpan={2} scope="col">{label}</th>)}
-        <th colSpan={2} scope="colgroup">후처리</th><th rowSpan={2} scope="col">포밍</th><th rowSpan={2} scope="col">비고</th>
+        {processes.map(([code,label,kind],i)=>kind!=='outsource'?<th key={code} rowSpan={2} scope="col">{label}</th>
+          :processes[i-1]?.[2]!=='outsource'?<th key={code} colSpan={processes.filter(p=>p[2]==='outsource').length} scope="colgroup">후처리</th>:null)}
+        <th rowSpan={2} scope="col">비고</th>
        </tr>
-       <tr>{processes.slice(3,5).map(([code,label])=><th key={code} scope="col">{label}</th>)}</tr>
+       <tr>{processes.filter(p=>p[2]==='outsource').map(([code,label])=><th key={code} scope="col">{label}</th>)}</tr>
       </thead>
       <tbody>{order.lines.map((line,i)=>{
        const item=plan[i];
