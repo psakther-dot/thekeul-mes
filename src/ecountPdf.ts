@@ -146,7 +146,14 @@ export function pdfLines(toks:Tok[],vlines:(y:number)=>number[],hlines?:HLines):
 // ── 브라우저: PDF 파일 → 글자·세로 선 ──
 export type PdfOrder={header:ImportHeader;found:string[];lines:ImportLine[];pages:number[]};
 // 한 PDF에 주문서 여러 개(이카운트에서 여러 주문을 골라 한 번에 인쇄)가 들어 있을 수 있다.
-// 쪽마다 머리 정보를 읽어 발주번호·주문NO가 앞 쪽과 다르면 새 주문, 같거나 머리 정보가 없는 쪽(품목이 넘어간 쪽)은 앞 주문에 품목을 붙인다.
+// 쪽마다 머리 정보를 읽어 앞 쪽과 다른 주문이면 새 주문, 같은 주문이거나 머리 정보가 없는 쪽(품목이 넘어간 쪽)은 앞 주문에 품목을 붙인다.
+// 같은 주문인지는 주문서 NO(이카운트 주문NO)로 본다 — 이카운트에서 발주번호가 같은 다른 주문이 있었다(2026-12-13, 휘·성진전기금속 261211-120).
+// 주문서 NO가 없는 양식이면 발주번호로 본다.
+export function sameEcountOrder(a:ImportHeader,b:ImportHeader):boolean{
+ if(a.number&&b.number)return a.number===b.number;
+ if(a.po&&b.po)return a.po===b.po;
+ return false;
+}
 export async function readEcountPdf(file:Blob):Promise<PdfOrder[]>{
  const pdfjs=await import('pdfjs-dist');
  // @ts-ignore Vite가 작업용 스크립트 주소로 바꿔 준다
@@ -182,8 +189,7 @@ export async function readEcountPdf(file:Blob):Promise<PdfOrder[]>{
   }:undefined;
   const h=pdfHeader(toks,vp.width,hlines),ls=pdfLines(toks,vlines,hlines);
   const last=orders[orders.length-1];
-  const same=(k:'po'|'number')=>!!h.header[k]&&!!last?.header[k]&&h.header[k]===last.header[k];
-  const isNew=!last||(!!(h.header.po||h.header.number)&&!same('po')&&!same('number'));
+  const isNew=!last||(!!(h.header.po||h.header.number)&&!sameEcountOrder(h.header,last.header));
   if(isNew)orders.push({header:h.found.length?h.header:emptyHeader(),found:h.found,lines:ls,pages:[p]});
   else{last.lines.push(...ls);last.pages.push(p);}
  }

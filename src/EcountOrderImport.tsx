@@ -3,7 +3,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import './orderImport.css';
 import {emptyHeader,emptyLine,type ImportHeader,type ImportLine} from './ecountPaste';
 import {applyMatch,type Cand} from './ecountMatch';
-import {readEcountPdf} from './ecountPdf';
+import {readEcountPdf,sameEcountOrder} from './ecountPdf';
 
 // 발주서 등록: 이카운트 주문서를 인쇄 → "PDF로 저장"한 파일을 넣으면 읽어서 MES 발주서로 등록한다(2026-12-13부터 PDF만, 붙여넣기·캡처 글자 인식은 뺌).
 // PDF 여러 개를 한 번에 고르거나, 주문서 여러 개가 든 PDF 하나를 넣으면 발주서마다 목록에 올리고 하나씩 확인해 등록하거나 한 번에 등록한다.
@@ -132,7 +132,7 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
      if(nc)notes.push(`노란 칸 ${nc}개는 품목코드를 품목 목록에서 하나로 못 정한 칸입니다(칸을 눌러 후보 선택).`);
      ord.note=notes.join(' ');
      ord.warn=await duplicateOf(ord.header);
-     const same=(x:Ord)=>!x.done&&((!!x.header.number&&x.header.number===ord.header.number)||(!!x.header.po&&x.header.po===ord.header.po));
+     const same=(x:Ord)=>!x.done&&sameEcountOrder(x.header,ord.header);
      const dupAdded=added.findIndex(same);
      if(dupAdded>=0){added[dupAdded]=ord;msgs.push(`${src}: 같은 주문이 두 번 들어 있어 나중 것만 남겼습니다.`);continue;}
      const dupKnown=known.findIndex(same);
@@ -141,6 +141,12 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
     }
    }
    const next=[...known,...added];
+   // 발주번호가 같은 다른 주문(주문NO가 다름): MES 발주번호는 하나만 등록되므로 둘 다 막고 알린다(이카운트에서 발주번호 확인)
+   for(const x of next){
+    if(x.done||!x.header.po)continue;
+    const twin=next.find(y=>y!==x&&!y.done&&y.header.po===x.header.po&&!sameEcountOrder(x.header,y.header));
+    if(twin&&!x.warn)x.warn=`발주번호 ${x.header.po}가 다른 주문(주문NO ${twin.header.number||'-'}, ${twin.header.customer})에도 있습니다. MES는 발주번호가 같으면 하나만 등록됩니다 — 이카운트에서 발주번호를 확인하고 고쳐 주세요.`;
+   }
    setOrders(next);
    const first=added[0]??next.find(x=>x.key===cur)??next[0];
    if(first)setCur(first.key);
