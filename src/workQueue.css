@@ -38,6 +38,7 @@
 .wq .wq-chip.is-on,.wq .wq-stage.is-on{background:#193e93;border-color:#193e93;color:#fff}
 .wq .wq-stage.wq-none.is-on{background:#6b7a8d;border-color:#6b7a8d}
 .wq-stage-row{display:flex;flex-wrap:wrap;gap:4px}
+.wq-none-reason{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .wq-line-state{display:block;margin-top:4px;font-size:12px;font-weight:700}
 .wq-ls-unset{color:#b3261e}.wq-ls-none{color:#6b7a8d}.wq-ls-set{color:#16815c}
 .wq-center{text-align:center}
