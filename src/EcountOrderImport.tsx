@@ -1,9 +1,12 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import './orderImport.css';
-import {parseEcountPaste,emptyHeader,emptyLine,type ImportHeader,type ImportLine} from './ecountPaste';
+import {emptyHeader,emptyLine,type ImportHeader,type ImportLine} from './ecountPaste';
+import {applyMatch,type Cand} from './ecountMatch';
+import {readEcountPdf} from './ecountPdf';
 
-// 발주서 등록: 이카운트에 이미 등록된 주문(주문수정 화면)을 복사해 붙여넣으면 MES 발주서로 등록한다.
+// 발주서 등록: 이카운트 주문서를 인쇄 → "PDF로 저장"한 파일을 넣으면 읽어서 MES 발주서로 등록한다(2026-12-13부터 PDF만, 붙여넣기·캡처 글자 인식은 뺌).
+// PDF 여러 개를 한 번에 고르거나, 주문서 여러 개가 든 PDF 하나를 넣으면 발주서마다 목록에 올리고 하나씩 확인해 등록하거나 한 번에 등록한다.
 // 등록 후 흐름은 주문서 입력과 같다(발주서 조회 → 작업대기 → 작업지시).
 // 이카운트로는 아무것도 보내지 않는다. 같은 주문NO·발주번호는 한 번만 등록되고, 등록된 발주서는 이카운트 전송이 막힌다.
 // DB: supabase/migrations/20261210090000_ecount_order_import.sql (import_ecount_sales_order)
@@ -17,104 +20,27 @@ const headFields:[keyof ImportHeader,string,boolean?][]=[
 const lineCols:[keyof ImportLine,string][]=[['code','품목코드'],['name','품목명'],['spec','규격'],['thickness','두께'],['weight','중량'],['unit','단위'],['qty','수량'],['price','단가'],['due','납기일자'],['note','적요']];
 const units=['EA','M','SET'];
 
-export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;onDone:()=>void}){
- const [paste,setPaste]=useState('');
- const [header,setHeader]=useState<ImportHeader>(emptyHeader);
- const [lines,setLines]=useState<ImportLine[]>([]);
- // 캡처로 읽은 칸 중 확인이 필요한 칸(줄마다 칸 이름 목록). 고치면 표시가 사라진다.
- const [checks,setChecks]=useState<(keyof ImportLine)[][]>([]);
- const [notice,setNotice]=useState('');
- const [warn,setWarn]=useState('');
- const [busy,setBusy]=useState(false);
- const [done,setDone]=useState<{order_no:string}|null>(null);
-
- // 품목 표 캡처(이미지) 읽기: 이카운트 주문수정 화면 품목 칸은 복사가 안 되어 글자 인식(OCR)으로 읽는다. 머리 정보는 그대로 둔다.
- async function readImage(file:Blob){
-  if(busy)return;
-  setBusy(true);setDone(null);setNotice('캡처 읽는 중…');
-  try{
-   const {readEcountItemsFromImage}=await import('./ecountOcr');
-   const r=await readEcountItemsFromImage(file,msg=>setNotice(msg));
-   if(!r.lines.length){setNotice('캡처에서 품목을 찾지 못했습니다. 품목 표(칸 이름 줄 포함)가 보이게 캡처하거나 직접 입력하세요.');return;}
-   setLines(r.lines);setChecks(r.checks);
-   const nCheck=r.checks.reduce((s,c)=>s+c.length,0);
-   setNotice(`캡처에서 품목 ${r.lines.length}개를 읽었습니다.`+(nCheck?` 노란 칸 ${nCheck}개는 잘못 읽었을 수 있으니 이카운트 화면과 비교해 고치세요.`:'')+' 글자 인식이라 다른 칸도 틀릴 수 있으니 품목코드·수량은 꼭 확인하세요.'+(header.number?'':' 머리 정보는 주문수정 화면을 Ctrl+A → Ctrl+C 해서 붙여넣으세요.'));
-  }catch(e:any){setNotice('캡처 읽기 실패: '+(e?.message||'오류'));}
-  finally{setBusy(false);}
- }
-
- // 클립보드 내용(캡처 이미지 또는 복사한 글)을 처리한다. 입력 칸 밖에서 Ctrl+V 해도, '클립보드 붙여넣기' 버튼을 눌러도 같다.
- function takeClipboard(img:Blob|null,text:string){
-  if(busy)return false;
-  if(img){void readImage(img);return true;}
-  if(text.trim()){setPaste(text);read(text);return true;}
-  return false;
- }
- async function pasteClipboard(){
-  if(busy)return;
-  // 브라우저는 https 또는 localhost 주소에서만 버튼으로 클립보드를 읽게 해 준다(http://IP 주소로 접속하면 막힘).
-  if(!navigator.clipboard?.read){setNotice('이 주소에서는 브라우저가 버튼으로 클립보드를 읽지 못하게 막습니다. 이 화면 아무 곳이나 누르고 Ctrl+V 하세요(같은 기능입니다).');return;}
-  try{
-   const items=await navigator.clipboard.read();
-   let img:Blob|null=null,text='';
-   for(const it of items){
-    const t=it.types.find(x=>x.startsWith('image/'));
-    if(t&&!img)img=await it.getType(t);
-    else if(!text&&it.types.includes('text/plain'))text=await (await it.getType('text/plain')).text();
-   }
-   if(!takeClipboard(img,text))setNotice('클립보드가 비어 있습니다. 이카운트 화면을 복사(Ctrl+C)하거나 캡처(Win+Shift+S)한 뒤 다시 누르세요.');
-  }catch{
-   setNotice('브라우저가 클립보드 읽기를 막았습니다. 주소창 왼쪽 자물쇠 → 클립보드 "허용" 후 다시 누르거나, 화면 아무 곳이나 누르고 Ctrl+V 하세요.');
-  }
- }
- const takeRef=useRef(takeClipboard);takeRef.current=takeClipboard;
- useEffect(()=>{
-  // 입력 칸이 아닌 곳에서 Ctrl+V: 붙여넣기 칸을 누르지 않아도 바로 읽는다(입력 칸 안의 Ctrl+V는 그 칸에 그대로 들어간다).
-  const onPaste=(e:ClipboardEvent)=>{
-   const el=e.target as HTMLElement|null;
-   if(el?.closest?.('input,textarea,select,[contenteditable="true"]'))return;
-   const d=e.clipboardData;if(!d)return;
-   const img=[...d.files].find(f=>f.type.startsWith('image/'))||null;
-   if(takeRef.current(img,d.getData('text')))e.preventDefault();
-  };
-  window.addEventListener('paste',onPaste);
-  return()=>window.removeEventListener('paste',onPaste);
- },[]);
-
- async function checkDuplicate(h:ImportHeader){
-  setWarn('');
-  if(!db||(!h.number&&!h.po))return;
-  try{
-   const [a,b]=await Promise.all([
-    h.number?db.from('mes_ecount_imports').select('po_no').eq('ecount_no',h.number).maybeSingle():Promise.resolve({data:null}),
-    h.po?db.from('orders').select('order_no').eq('order_no',h.po).maybeSingle():Promise.resolve({data:null}),
-   ]);
-   if(a.data)setWarn(`이미 MES에 등록된 이카운트 주문입니다(주문NO ${h.number}, 발주번호 ${(a.data as any).po_no}).`);
-   else if(b.data)setWarn(`같은 발주번호(${h.po})의 작업지시서가 이미 있습니다.`);
-  }catch{/* 등록할 때 DB에서 다시 확인한다 */}
- }
- function read(text:string){
-  // 두 번 나눠 붙여넣기 가능: 주문수정 화면(머리 정보) + 품목 표(이카운트 주문수정 품목 칸은 복사되지 않음).
-  // 다른 주문NO가 들어오면 새 주문으로 보고 전부 바꾸고, 같은 주문이면 읽은 칸만 채운다. 품목을 못 읽었으면 기존 품목 유지.
-  const r=parseEcountPaste(text);
-  setDone(null);
-  const other=!!r.header.number&&r.header.number!==header.number;
-  const next:ImportHeader=other?r.header:Object.fromEntries((Object.keys(header) as (keyof ImportHeader)[]).map(k=>[k,r.header[k]||header[k]])) as ImportHeader;
-  const kept=lines.filter(l=>Object.values(l).some(v=>v.trim()));
-  const nextLines=r.lines.length?r.lines:other||!kept.length?[emptyLine()]:kept;
-  setHeader(next);
-  setLines(nextLines);if(r.lines.length||other)setChecks([]);
-  const miss=headFields.filter(([k,,need])=>need&&!next[k]).map(([,l])=>l);
-  const itemHint=r.lines.length?'':nextLines.some(l=>l.name.trim())?' 품목은 앞에서 읽은 것을 그대로 둡니다.':
-   ' 품목은 이카운트 주문수정 화면에서 복사되지 않습니다. 품목 표를 캡처(Win+Shift+S)해서 붙여넣거나 아래 표에 직접 입력하세요.';
-  setNotice(`머리 정보 ${r.found.length}칸, 품목 ${r.lines.length}개를 읽었습니다.`+(miss.length?` 빈 칸(${miss.join(', ')})은 직접 입력하세요.`:'')+itemHint);
-  void checkDuplicate(next);
- }
- const setH=(k:keyof ImportHeader,v:string)=>setHeader(old=>({...old,[k]:v}));
- const setL=(i:number,k:keyof ImportLine,v:string)=>{setLines(old=>old.map((l,j)=>j===i?{...l,[k]:k==='unit'?v.toUpperCase():v}:l));setChecks(old=>old.map((c,j)=>j===i?c.filter(f=>f!==k):c));};
- const used=lines.filter(l=>Object.values(l).some(v=>v.trim()));
- const problems=[
-  ...headFields.filter(([k,,need])=>need&&!header[k].trim()).map(([,l])=>l+' 없음'),
+type Fix={fixed:(keyof ImportLine)[];was:Partial<Record<keyof ImportLine,string>>};
+// 목록의 발주서 하나
+type Ord={
+ key:string;src:string;          // 파일 이름(쪽)
+ header:ImportHeader;lines:ImportLine[];
+ checks:(keyof ImportLine)[][];  // 확인이 필요한 칸(줄마다, 예: 품목 목록에서 하나로 못 정한 품목코드). 고치면 표시가 사라진다.
+ fixes:Fix[];                    // 품목 목록과 맞춰 자동으로 고친 칸(파란 칸, was = PDF에서 읽은 값)
+ cands:Cand[][];                 // 줄마다 비슷한 품목 후보
+ note:string;                    // 읽은 결과 안내
+ warn:string;                    // 중복 등 등록을 막는 문제
+ done:string;                    // 등록된 MES 발주번호
+ fail:string;                    // 등록 실패 사유
+};
+let seq=0;
+const newOrd=(src:string,header:ImportHeader=emptyHeader(),lines:ImportLine[]=[emptyLine()]):Ord=>({key:'o'+(++seq),src,header,lines,checks:lines.map(()=>[]),fixes:lines.map(()=>({fixed:[],was:{}})),cands:lines.map(()=>[]),note:'',warn:'',done:'',fail:''});
+const usedLines=(o:Ord)=>o.lines.filter(l=>Object.values(l).some(v=>v.trim()));
+// 등록 전에 채워야 할 것(비어 있으면 등록 버튼이 막힌다)
+function problemsOf(o:Ord):string[]{
+ const used=usedLines(o);
+ return [
+  ...headFields.filter(([k,,need])=>need&&!o.header[k].trim()).map(([,l])=>l+' 없음'),
   ...(used.length?[]:['품목 없음']),
   ...used.flatMap((l,i)=>[
    ...(!l.name.trim()?[`${i+1}번 품목명`]:[]),
@@ -122,51 +48,207 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
    ...(!(Number(l.qty)>0)?[`${i+1}번 수량`]:[]),
   ]),
  ];
- async function save(){
-  if(!db||busy||problems.length||warn)return;
-  if(!window.confirm(`이카운트 주문NO ${header.number} / 발주번호 ${header.po}\n${header.customer} · 품목 ${used.length}개를 MES 발주서로 등록할까요?\n\n※ 이카운트에는 다시 등록(전송)되지 않습니다.`))return;
-  setBusy(true);setNotice('등록 중…');
+}
+const nChecks=(o:Ord)=>o.checks.reduce((s,c)=>s+c.length,0);
+
+export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;onDone:()=>void}){
+ const [orders,setOrders]=useState<Ord[]>([]);
+ const [cur,setCur]=useState('');
+ const [notice,setNotice]=useState('');
+ const [busy,setBusy]=useState(false);
+ const o=orders.find(x=>x.key===cur)??null;
+ const upd=(key:string,f:(o:Ord)=>Ord)=>setOrders(old=>old.map(x=>x.key===key?f(x):x));
+
+ // 거래처·프로젝트: 코드가 이카운트 목록에 있으면 목록의 이름으로, 이름만 있으면 이름이 똑같은 것이 하나뿐일 때 코드를 채운다.
+ async function fillNames(h:ImportHeader){
+  const named:string[]=[];
+  if(!db)return named;
   try{
-   const {data,error}=await db.rpc('import_ecount_sales_order',{p_header:header,p_lines:used});
-   if(error)throw error;
-   const r=data as {id:string;order_no:string};
-   setDone({order_no:r.order_no});
-   setNotice(`발주번호 ${r.order_no} 등록 완료. 발주서 조회의 "작업지시 전 발주서"에서 작업대기로 보내면 됩니다.`);
-   setPaste('');setHeader(emptyHeader());setLines([]);setChecks([]);setWarn('');
-  }catch(e:any){setNotice('등록 실패: '+(e?.message||'연결 오류'));}
-  finally{setBusy(false);}
+   const code=h.customerCode.replace(/\s/g,'');
+   if(code){const {data}=await db.from('ecount_customers').select('cust_name').eq('cust_cd',code).maybeSingle();if(data?.cust_name){h.customer=data.cust_name;named.push('거래처');}}
+   const pc=h.projectCode.replace(/\s/g,'');
+   if(pc){const {data}=await db.from('ecount_order_master').select('name').eq('kind','project').eq('code',pc).maybeSingle();if(data?.name){h.project=data.name;named.push('프로젝트');}}
+   // 코드 없이 이름만 있으면(주문서 PDF): 이름이 똑같은 것이 하나뿐일 때만 코드를 채운다
+   if(!code&&h.customer.trim()){const {data}=await db.from('ecount_customers').select('cust_cd').eq('cust_name',h.customer.trim()).limit(2);if(data?.length===1){h.customerCode=data[0].cust_cd;named.push('거래처코드');}}
+   if(!pc&&h.project.trim()){const {data}=await db.from('ecount_order_master').select('code').eq('kind','project').eq('name',h.project.trim()).limit(2);if(data?.length===1){h.projectCode=data[0].code;named.push('프로젝트코드');}}
+  }catch{/* 목록 조회 실패 시 읽은 그대로 */}
+  return named;
  }
+
+ // 이미 MES에 있는 주문인지(같은 주문NO·같은 발주번호). 등록할 때 DB가 다시 확인한다.
+ async function duplicateOf(h:ImportHeader):Promise<string>{
+  if(!db||(!h.number&&!h.po))return '';
+  try{
+   const [a,b]=await Promise.all([
+    h.number?db.from('mes_ecount_imports').select('po_no').eq('ecount_no',h.number).maybeSingle():Promise.resolve({data:null}),
+    h.po?db.from('orders').select('order_no').eq('order_no',h.po).maybeSingle():Promise.resolve({data:null}),
+   ]);
+   if(a.data)return `이미 MES에 등록된 이카운트 주문입니다(주문NO ${h.number}, 발주번호 ${(a.data as any).po_no}).`;
+   if(b.data)return `같은 발주번호(${h.po})의 작업지시서가 이미 있습니다.`;
+  }catch{/* 등록할 때 DB에서 다시 확인한다 */}
+  return '';
+ }
+ async function recheck(key:string,h:ImportHeader){const w=await duplicateOf(h);upd(key,x=>({...x,warn:w}));}
+
+ // 주문서 PDF 읽기(여러 파일, 파일 하나에 주문서 여러 개 가능). 인쇄 양식에 품목코드·주문NO가 없으면 품목코드는 품목명으로 찾고(못 정하면 노란 칸), 주문NO는 직접 입력.
+ async function readPdfs(files:File[]){
+  if(busy||!files.length)return;
+  const pdfs=files.filter(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name));
+  const skipped=files.length-pdfs.length;
+  if(!pdfs.length){setNotice('PDF 파일만 넣을 수 있습니다. 이카운트 주문서를 인쇄 → PDF로 저장한 파일을 고르세요.');return;}
+  setBusy(true);
+  const added:Ord[]=[],msgs:string[]=[];
+  // 목록에 이미 있는(등록 안 한) 발주서와 같은 주문NO·발주번호면 새로 읽은 것으로 바꾼다
+  const known=[...orders];
+  try{
+   for(const [fi,file] of pdfs.entries()){
+    setNotice(`PDF 읽는 중… (${fi+1}/${pdfs.length}) ${file.name}`);
+    let read;
+    try{read=await readEcountPdf(file);}catch(e:any){msgs.push(`${file.name}: 읽기 실패(${e?.message||'오류'})`);continue;}
+    for(const p of read){
+     // 주문서 PDF 품목 표에는 품목별 납기일자가 없다 → 빈 줄은 머리 정보 납기일자로 채운다(사용자 요청 2026-12-13)
+     if(p.header.due)for(const l of p.lines)if(!l.due.trim())l.due=p.header.due;
+     const named=await fillNames(p.header);
+     const src=file.name+(read.length>1?` (${p.pages.length>1?p.pages[0]+'~'+p.pages[p.pages.length-1]:p.pages[0]}쪽)`:'');
+     const ord=newOrd(src,p.header,p.lines.length?p.lines:[emptyLine()]);
+     const notes=[`머리 정보 ${p.found.length}칸`+(named.length?`(${named.join('·')}은(는) 이카운트 목록에서 채움)`:'')+`, 품목 ${p.lines.length}개를 읽었습니다.`];
+     if(!p.header.number)notes.push('이카운트 주문NO는 이 PDF에 없으니 직접 입력하세요(이카운트 주문서 목록의 주문No.).');
+     if(!p.lines.length)notes.push('품목 표를 찾지 못했습니다. 아래 표에 직접 입력하세요.');
+     // 이카운트 품목 목록과 맞춰 보기: 품목코드가 없으면 품목명으로 찾는다(확실할 때만 채우고, 아니면 노란 칸 + 후보).
+     if(db&&p.lines.length){
+      setNotice(`이카운트 품목 목록과 맞춰 보는 중… ${src}`);
+      const {data,error}=await db.rpc('match_ecount_products',{p_items:p.lines.map(l=>({code:l.code,name:l.name,spec:l.spec}))});
+      if(error)notes.push('(품목 목록 대조를 못 했습니다: '+error.message+')');
+      else{
+       const by=new Map<number,Cand[]>(((data??[]) as {i:number;cands:Cand[]}[]).map(x=>[x.i,x.cands]));
+       const m=ord.lines.map((l,i)=>applyMatch(l,[],by.get(i)??[]));
+       ord.lines=m.map(x=>x.line);ord.checks=m.map(x=>x.unsure);ord.fixes=m.map(x=>({fixed:x.fixed,was:x.was}));ord.cands=m.map(x=>x.cands);
+       const nFix=m.filter(x=>x.fixed.length).length,nNone=m.filter((x,i)=>!by.get(i)?.length&&(ord.lines[i].code||ord.lines[i].name)).length;
+       if(nFix)notes.push(`품목 목록과 맞춰 ${nFix}줄을 고쳤습니다(파란 칸, 칸에 마우스를 올리면 처음 읽은 값).`);
+       if(nNone)notes.push(`${nNone}줄은 품목 목록에서 비슷한 품목을 못 찾았습니다.`);
+      }
+     }
+     const nc=nChecks(ord);
+     if(nc)notes.push(`노란 칸 ${nc}개는 품목코드를 품목 목록에서 하나로 못 정한 칸입니다(칸을 눌러 후보 선택).`);
+     ord.note=notes.join(' ');
+     ord.warn=await duplicateOf(ord.header);
+     const same=(x:Ord)=>!x.done&&((!!x.header.number&&x.header.number===ord.header.number)||(!!x.header.po&&x.header.po===ord.header.po));
+     const dupAdded=added.findIndex(same);
+     if(dupAdded>=0){added[dupAdded]=ord;msgs.push(`${src}: 같은 주문이 두 번 들어 있어 나중 것만 남겼습니다.`);continue;}
+     const dupKnown=known.findIndex(same);
+     if(dupKnown>=0){ord.key=known[dupKnown].key;known[dupKnown]=ord;msgs.push(`${src}: 목록에 있던 같은 주문을 새로 읽은 내용으로 바꿨습니다.`);continue;}
+     added.push(ord);
+    }
+   }
+   const next=[...known,...added];
+   setOrders(next);
+   const first=added[0]??next.find(x=>x.key===cur)??next[0];
+   if(first)setCur(first.key);
+   const n=added.length;
+   setNotice((n?`발주서 ${n}건을 읽었습니다. 아래 목록에서 하나씩 눌러 확인하세요.`:'새로 추가된 발주서가 없습니다.')+(skipped?` PDF가 아닌 파일 ${skipped}개는 건너뛰었습니다.`:'')+(msgs.length?' '+msgs.join(' '):''));
+  }finally{setBusy(false);}
+ }
+
+ const setH=(k:keyof ImportHeader,v:string)=>{if(o)upd(o.key,x=>({...x,header:{...x.header,[k]:v}}));};
+ const setL=(i:number,k:keyof ImportLine,v:string)=>{
+  if(!o)return;
+  const pick=k==='code'?o.cands[i]?.find(c=>c.prod_cd===v):undefined;
+  const ch:Partial<ImportLine>=pick?{name:pick.prod_des,spec:pick.size_des??'',...(['EA','M','SET'].includes((pick.unit??'').toUpperCase())?{unit:(pick.unit??'').toUpperCase()}:{})}:{};
+  const touched=[k,...Object.keys(ch)] as (keyof ImportLine)[];
+  upd(o.key,x=>({...x,
+   lines:x.lines.map((l,j)=>j===i?{...l,...ch,[k]:k==='unit'?v.toUpperCase():v}:l),
+   checks:x.checks.map((c,j)=>j===i?c.filter(f=>!touched.includes(f)):c),
+   fixes:x.fixes.map((f,j)=>j===i?{...f,fixed:f.fixed.filter(z=>!touched.includes(z))}:f),
+  }));
+ };
+ const delLine=(i:number)=>{if(o)upd(o.key,x=>({...x,lines:x.lines.filter((_,j)=>j!==i),checks:x.checks.filter((_,j)=>j!==i),fixes:x.fixes.filter((_,j)=>j!==i),cands:x.cands.filter((_,j)=>j!==i)}));};
+ const addLine=()=>{if(o)upd(o.key,x=>({...x,lines:[...x.lines,emptyLine()],checks:[...x.checks,[]],fixes:[...x.fixes,{fixed:[],was:{}}],cands:[...x.cands,[]]}));};
+ function removeOrd(key:string){
+  const rest=orders.filter(x=>x.key!==key);
+  setOrders(rest);
+  if(cur===key)setCur(rest[0]?.key??'');
+ }
+ function manual(){
+  const ord=newOrd('직접 입력');ord.note='직접 입력하세요.';
+  setOrders(old=>[...old,ord]);setCur(ord.key);setNotice('');
+ }
+
+ const ready=orders.filter(x=>!x.done&&!x.warn&&!problemsOf(x).length);
+ // 등록: 이카운트로는 보내지 않는다. 같은 주문NO·발주번호는 DB에서도 한 번만 등록된다.
+ async function save(list:Ord[]){
+  if(!db||busy||!list.length)return;
+  const msg=list.length===1
+   ?`이카운트 주문NO ${list[0].header.number} / 발주번호 ${list[0].header.po}\n${list[0].header.customer} · 품목 ${usedLines(list[0]).length}개를 MES 발주서로 등록할까요?`
+   :`발주서 ${list.length}건을 MES 발주서로 한 번에 등록할까요?\n\n`+list.map(x=>`· ${x.header.po} ${x.header.customer} (품목 ${usedLines(x).length}개)`).join('\n');
+  if(!window.confirm(msg+'\n\n※ 이카운트에는 다시 등록(전송)되지 않습니다.'))return;
+  setBusy(true);
+  let ok=0;const bad:string[]=[];
+  for(const [i,x] of list.entries()){
+   setNotice(`등록 중… (${i+1}/${list.length}) ${x.header.po}`);
+   try{
+    const {data,error}=await db.rpc('import_ecount_sales_order',{p_header:x.header,p_lines:usedLines(x)});
+    if(error)throw error;
+    const r=data as {id:string;order_no:string};
+    upd(x.key,y=>({...y,done:r.order_no,fail:''}));ok++;
+   }catch(e:any){
+    const m=e?.message||'연결 오류';
+    upd(x.key,y=>({...y,fail:m}));bad.push(`${x.header.po}: ${m}`);
+   }
+  }
+  setBusy(false);
+  setNotice((ok?`${ok}건 등록 완료. 발주서 조회의 "작업지시 전 발주서"에서 작업대기로 보내면 됩니다.`:'')+(bad.length?` 등록 실패 ${bad.length}건: ${bad.join(' / ')}`:''));
+ }
+
+ const status=(x:Ord)=>x.done?{t:'등록 완료',c:'is-done'}:x.warn?{t:'중복',c:'is-bad'}:x.fail?{t:'등록 실패',c:'is-bad'}:problemsOf(x).length?{t:'입력 필요',c:'is-need'}:nChecks(x)?{t:`확인 ${nChecks(x)}칸`,c:'is-need'}:{t:'등록 가능',c:'is-ok'};
+ const problems=o?problemsOf(o):[];
+ const anyDone=orders.some(x=>x.done);
 
  return <section className="oi" aria-label="발주서 등록">
   <div className="oi-head"><strong>발주서 등록</strong><small>이카운트에 등록된 주문을 MES 발주서로 가져옵니다 · 이카운트로는 보내지 않습니다</small></div>
   <div className="oi-paste">
-   <label htmlFor="oi-paste-box"><b>1.</b> 이카운트 <b>주문수정</b> 화면에서 <kbd>Ctrl</kbd>+<kbd>A</kbd> → <kbd>Ctrl</kbd>+<kbd>C</kbd> 후, <b>클립보드 붙여넣기</b> 버튼(또는 이 화면에서 <kbd>Ctrl</kbd>+<kbd>V</kbd>)<br/><b>2.</b> 품목은 복사가 안 되니 품목 표를 <b>캡처</b>(<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>)한 뒤 똑같이 <b>클립보드 붙여넣기</b><small>칸 이름 줄(품목코드·품목명…)까지 보이게 캡처하세요. 화면 확대는 100%가 가장 잘 읽힙니다. 읽은 품목은 꼭 눈으로 확인하세요.</small></label>
-   <textarea id="oi-paste-box" value={paste} placeholder="여기에 붙여넣기" disabled={busy}
-    onChange={e=>setPaste(e.target.value)} onPaste={e=>{const img=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'))||null;if(takeClipboard(img,e.clipboardData.getData('text')))e.preventDefault();}}/>
-   <div className="oi-actions"><button type="button" className="oi-btn" disabled={busy} onClick={()=>void pasteClipboard()}>클립보드 붙여넣기</button>
-    <button type="button" className="oi-btn oi-sub" disabled={busy||!paste.trim()} onClick={()=>read(paste)}>내용 읽기</button>
-    <button type="button" className="oi-btn oi-sub" disabled={busy} onClick={()=>{setPaste('');setHeader(emptyHeader());setLines([emptyLine()]);setChecks([]);setNotice('직접 입력하세요.');setWarn('');setDone(null);}}>직접 입력</button>
-    <label className={'oi-btn oi-sub oi-file'+(busy?' is-disabled':'')}>캡처 파일 선택<input type="file" accept="image/*" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void readImage(f);}}/></label></div>
+   <p className="oi-howto"><b>1.</b> 이카운트 주문서 <b>인쇄 → PDF로 저장</b>한 파일을 <b>PDF 파일 선택</b>으로 넣으세요(여러 개를 한 번에 골라도 되고, 주문서 여러 개를 한 PDF로 저장해도 됩니다)<small>인쇄 양식에 주문서 NO·품목코드를 넣어 두면 빈칸 없이 채워집니다. 읽은 내용은 꼭 눈으로 확인하세요.</small></p>
+   <div className="oi-actions"><label className={'oi-btn oi-file'+(busy?' is-disabled':'')}>PDF 파일 선택<input type="file" multiple accept="application/pdf,.pdf" disabled={busy} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';void readPdfs(fs);}}/></label>
+    <button type="button" className="oi-btn oi-sub" disabled={busy} onClick={manual}>직접 입력</button></div>
   </div>
-  {notice&&<p className={'oi-notice'+(done?' is-ok':'')} role="status">{notice}</p>}
-  {done&&<div className="oi-actions"><button type="button" className="oi-btn" onClick={onDone}>발주서 조회로 이동</button></div>}
-  {warn&&<p className="oi-warn" role="alert">{warn}</p>}
-  {(lines.length>0)&&<>
-   <h3 className="oi-step"><b>2.</b> 내용 확인 (틀린 칸은 고쳐서 등록)</h3>
-   <div className="oi-grid">{headFields.map(([k,label,need])=><label key={k} className={'oi-field'+(k==='special'||k==='address'||k==='remark'?' is-wide':'')+(need&&!header[k].trim()?' is-missing':'')}>
+  {notice&&<p className="oi-notice" role="status">{notice}</p>}
+  {orders.length>0&&<>
+   <h3 className="oi-step"><b>2.</b> 읽은 발주서 {orders.length}건 (눌러서 확인)</h3>
+   <div className="oi-table-wrap"><table className="oi-table oi-orders"><thead><tr><th>No.</th><th>발주번호</th><th>이카운트 주문NO</th><th>거래처</th><th>납기일자</th><th>품목</th><th>상태</th><th>파일</th><th/></tr></thead>
+    <tbody>{orders.map((x,i)=>{const st=status(x);return <tr key={x.key} className={x.key===cur?'is-cur':''} onClick={()=>setCur(x.key)}>
+     <td className="oi-no">{i+1}</td><td>{x.header.po||'-'}</td><td>{x.header.number||'-'}</td><td>{x.header.customer||'-'}</td><td>{x.header.due||'-'}</td><td>{usedLines(x).length}</td>
+     <td><span className={'oi-st '+st.c}>{st.t}</span></td><td className="oi-src">{x.src}</td>
+     <td>{!x.done&&<button type="button" className="oi-del" aria-label={`${i+1}번 발주서 목록에서 빼기`} disabled={busy} onClick={e=>{e.stopPropagation();removeOrd(x.key);}}>✕</button>}</td>
+    </tr>;})}</tbody></table></div>
+   <div className="oi-actions">
+    <button type="button" className="oi-btn oi-save" disabled={busy||!ready.length} onClick={()=>void save(ready)}>{busy?'처리 중…':`등록 가능한 발주서 모두 등록 (${ready.length}건)`}</button>
+    {anyDone&&<button type="button" className="oi-btn oi-sub" onClick={onDone}>발주서 조회로 이동</button>}
+   </div>
+  </>}
+  {o&&<>
+   <h3 className="oi-step"><b>3.</b> 내용 확인 — {o.header.po||'발주번호 없음'} {o.header.customer} <small className="oi-src">{o.src}</small></h3>
+   {o.note&&<p className="oi-notice">{o.note}</p>}
+   {o.done&&<p className="oi-notice is-ok">MES 발주번호 {o.done}로 등록되었습니다.</p>}
+   {o.fail&&<p className="oi-warn" role="alert">등록 실패: {o.fail}</p>}
+   {o.warn&&<p className="oi-warn" role="alert">{o.warn}</p>}
+   <fieldset className="oi-fs" disabled={busy||!!o.done}>
+   <div className="oi-grid">{headFields.map(([k,label,need])=><label key={k} className={'oi-field'+(k==='special'||k==='address'||k==='remark'?' is-wide':'')+(need&&!o.header[k].trim()?' is-missing':'')}>
     <span>{label}{need&&<i>*</i>}</span>
-    {k==='special'?<textarea value={header[k]} disabled={busy} onChange={e=>setH(k,e.target.value)}/>:
-     <input type={k==='date'||k==='due'?'date':'text'} value={header[k]} disabled={busy} onChange={e=>setH(k,e.target.value)} onBlur={()=>{if(k==='number'||k==='po')void checkDuplicate(header);}}/>}
+    {k==='special'?<textarea value={o.header[k]} onChange={e=>setH(k,e.target.value)}/>:
+     <input type={k==='date'||k==='due'?'date':'text'} value={o.header[k]} onChange={e=>setH(k,e.target.value)} onBlur={()=>{if(k==='number'||k==='po')void recheck(o.key,o.header);}}/>}
    </label>)}</div>
    <div className="oi-table-wrap"><table className="oi-table"><thead><tr><th>No.</th>{lineCols.map(([,l])=><th key={l}>{l}</th>)}<th/></tr></thead>
-    <tbody>{lines.map((l,i)=><tr key={i}><td className="oi-no">{i+1}</td>{lineCols.map(([k])=><td key={k} className={'oi-c-'+k+(checks[i]?.includes(k)?' oi-check':'')} title={checks[i]?.includes(k)?'잘못 읽었을 수 있습니다. 확인하세요.':undefined}>
-     {k==='unit'?<select value={units.includes(l.unit)?l.unit:''} disabled={busy} onChange={e=>setL(i,k,e.target.value)}><option value="">선택</option>{units.map(u=><option key={u}>{u}</option>)}</select>:
-      <input type={k==='due'?'date':'text'} inputMode={k==='qty'||k==='price'?'decimal':undefined} value={l[k]} disabled={busy} onChange={e=>setL(i,k,e.target.value)}/>}
-    </td>)}<td><button type="button" className="oi-del" aria-label={`${i+1}번 품목 지우기`} disabled={busy} onClick={()=>{setLines(old=>old.filter((_,j)=>j!==i));setChecks(old=>old.filter((_,j)=>j!==i));}}>✕</button></td></tr>)}</tbody></table></div>
-   <div className="oi-actions"><button type="button" className="oi-btn oi-sub" disabled={busy} onClick={()=>setLines(old=>[...old,emptyLine()])}>+ 품목 추가</button></div>
-   <h3 className="oi-step"><b>3.</b> 등록</h3>
-   {problems.length>0&&<p className="oi-warn">확인 필요: {problems.join(', ')}</p>}
-   <div className="oi-actions"><button type="button" className="oi-btn oi-save" disabled={busy||problems.length>0||!!warn} onClick={()=>void save()}>{busy?'등록 중…':'MES 발주서로 등록'}</button></div>
+    <tbody>{o.lines.map((l,i)=><tr key={i}><td className="oi-no">{i+1}</td>{lineCols.map(([k])=><td key={k} className={'oi-c-'+k+(o.checks[i]?.includes(k)?' oi-check':o.fixes[i]?.fixed.includes(k)?' oi-fixed':'')} title={o.checks[i]?.includes(k)?'확인이 필요합니다(품목코드는 칸을 눌러 후보 선택).':o.fixes[i]?.fixed.includes(k)?`이카운트 품목 목록과 맞춰 고친 값입니다. PDF에서 읽은 값: ${o.fixes[i].was[k]||'(빈칸)'}`:undefined}>
+     {k==='unit'?<select value={units.includes(l.unit)?l.unit:''} onChange={e=>setL(i,k,e.target.value)}><option value="">선택</option>{units.map(u=><option key={u}>{u}</option>)}</select>:
+      <input type={k==='due'?'date':'text'} inputMode={k==='qty'||k==='price'?'decimal':undefined} value={l[k]} onChange={e=>setL(i,k,e.target.value)}
+       list={k==='code'&&o.cands[i]?.length?`oi-cands-${o.key}-${i}`:undefined}/>}
+     {k==='code'&&o.cands[i]?.length>0&&<datalist id={`oi-cands-${o.key}-${i}`}>{o.cands[i].map(c=><option key={c.prod_cd} value={c.prod_cd}>{c.prod_des} {c.size_des??''}</option>)}</datalist>}
+    </td>)}<td><button type="button" className="oi-del" aria-label={`${i+1}번 품목 지우기`} onClick={()=>delLine(i)}>✕</button></td></tr>)}</tbody></table></div>
+   <div className="oi-actions"><button type="button" className="oi-btn oi-sub" onClick={addLine}>+ 품목 추가</button></div>
+   </fieldset>
+   {!o.done&&<>
+    {problems.length>0&&<p className="oi-warn">확인 필요: {problems.join(', ')}</p>}
+    <div className="oi-actions"><button type="button" className="oi-btn oi-save" disabled={busy||problems.length>0||!!o.warn} onClick={()=>void save([o])}>{busy?'처리 중…':'이 발주서만 등록'}</button></div>
+   </>}
   </>}
  </section>;
 }

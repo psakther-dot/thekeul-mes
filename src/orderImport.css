@@ -3,9 +3,8 @@
 .oi-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-bottom:12px}
 .oi-head strong{font-size:21px;color:#1b304e}.oi-head small{font-size:14px;color:#64748b}
 .oi-paste{display:grid;gap:8px;padding:12px;border:1px dashed #9fb6d6;border-radius:12px;background:#f7faff}
-.oi-paste label{font-size:15px;color:#33475e}
+.oi-paste .oi-howto{margin:0;font-size:15px;color:#33475e}
 .oi kbd{display:inline-block;padding:0 6px;border:1px solid #c9d3de;border-bottom-width:2px;border-radius:5px;background:#fff;font-size:13px;font-family:inherit}
-.oi-paste textarea{min-height:110px;width:100%;box-sizing:border-box;padding:10px;border:1px solid #c9d3de;border-radius:10px;font-size:14px;resize:vertical}
 .oi-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .oi .oi-btn{min-height:46px;padding:0 18px;border:0!important;border-radius:10px!important;background:#173f94!important;color:#fff!important;font-size:16px!important;font-weight:700!important;box-shadow:none!important;cursor:pointer}
 .oi .oi-btn.oi-sub{background:#e5ebf2!important;color:#21354e!important}
@@ -32,7 +31,15 @@
 .oi-table .oi-c-unit{width:80px}.oi-table .oi-c-qty,.oi-table .oi-c-price{width:80px}.oi-table .oi-c-due{width:140px}
 .oi .oi-del{min-height:34px;width:34px;padding:0;border:0!important;border-radius:8px!important;background:#fdecea!important;color:#b3261e!important;box-shadow:none!important;cursor:pointer}
 @media(max-width:850px){.oi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.oi-field.is-wide{grid-column:span 2}}
-.oi-paste label small{display:block;margin-top:4px;color:#7a4f00;font-size:13px}
+.oi-paste .oi-howto small{display:block;margin-top:4px;color:#7a4f00;font-size:13px}
 .oi .oi-file{display:inline-flex;align-items:center}.oi .oi-file input{display:none}.oi .oi-file.is-disabled{opacity:.45;pointer-events:none}
-.oi-paste label small b{color:#33475e}
+.oi-paste .oi-howto small b{color:#33475e}
 .oi-table td.oi-check input,.oi-table td.oi-check select{background:#fff3c4;border-color:#e0a800}
+.oi-table td.oi-fixed input,.oi-table td.oi-fixed select{background:#e3effd;border-color:#5b8fd6}
+/* 읽은 발주서 목록(PDF 여러 개) */
+.oi-orders tbody tr{cursor:pointer}.oi-orders tbody tr:hover td{background:#f3f7fd}.oi-orders tbody tr.is-cur td{background:#e3effd}
+.oi-orders td{padding:8px 10px;font-size:15px;white-space:nowrap}
+.oi .oi-src{color:#64748b;font-size:13px;font-weight:400}
+.oi-st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:700}
+.oi-st.is-ok{background:#e3f6e8;color:#17692f}.oi-st.is-need{background:#fff3c4;color:#7a4f00}.oi-st.is-bad{background:#fdecea;color:#b3261e}.oi-st.is-done{background:#e5ebf2;color:#33475e}
+.oi-fs{border:0;margin:0;padding:0;min-width:0}
