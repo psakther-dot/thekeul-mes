@@ -11,6 +11,8 @@ import UnissuedOrders from './UnissuedOrders';
 import ProductionDaily from './ProductionDaily';
 import OrderEditor from './OrderEditor';
 import ProcessSettings from './ProcessSettings';
+import {loadMyWorkstations} from './workstations';
+import type {FieldActors,WorkActor} from './FieldWorkOrder';
 import SalesOrderPage from './SalesOrderPage';
 import EcountOrderImport from './EcountOrderImport';
 import AttachmentPanel from './AttachmentPanel';
@@ -377,6 +379,9 @@ ${picked.map(o=>'- '+o.order_no+' '+(o.customer||'')).join('\n')}
  useEffect(()=>{if(tab!=='work')setWorkOpen(null);},[tab]);
  useEffect(()=>{if(!db)return;db.auth.getSession().then(({data})=>{setSession(data.session);const saved=import.meta.env.DEV&&!data.session&&devQuickLogins.length?devSavedLogin():undefined;if(saved)void devSignIn(saved).then(setMessage);});const{data:{subscription}}=db.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
  useEffect(()=>{if(db&&session)void loadProcesses(db);},[session?.user.id]);
+ // 4단계: 내 작업장·작업자(현장 화면의 담당공정 탭·처리자 선택)
+ const[fieldActors,setFieldActors]=useState<FieldActors>({workstations:[],workers:[]});
+ useEffect(()=>{if(db&&session)void loadMyWorkstations(db,session.user.id).then(setFieldActors);else setFieldActors({workstations:[],workers:[]});},[session?.user.id,tab]);
  useEffect(()=>{if(!db||!session){setProfile(null);return;}db.from('profiles').select('*').eq('user_id',session.user.id).single().then(({data,error})=>{setProfile(data||null);if(error)setMessage('계정 권한이 등록되지 않았습니다. 관리자에게 문의하세요.')})},[session?.user?.id]);
  async function refresh(){if(!db||!profile)return;const requestId=++refreshRequestId.current;
   // 작업대기에서 입력한 품목 특이사항·공정 코멘트(테이블이 없는 DB에서는 조용히 건너뜀)
@@ -408,7 +413,8 @@ ${picked.map(o=>'- '+o.order_no+' '+(o.customer||'')).join('\n')}
  const orderStats=(o:Order)=>{const ls=lines.filter(l=>l.order_id===o.id);const prod=ls.filter(l=>stages.some(s=>s.line_id===l.id));const tasks=stages.filter(s=>prod.some(l=>l.id===s.line_id));const completed=tasks.filter(s=>{const l=prod.find(l=>l.id===s.line_id);return !!l&&sum(l.id,s.stage)>=plan(l)}).length;return {items:ls.length,prod:prod.length,stock:ls.length-prod.length,tasks:tasks.length,completed,percent:tasks.length?Math.round(completed/tasks.length*100):0}};
  async function signIn(e:React.FormEvent){e.preventDefault();if(!db)return;setBusy(true);const{error}=await db.auth.signInWithPassword({email,password});setBusy(false);setMessage(error?error.message:'')}
  const remainingFor=(l:Line,st:string)=>Math.max(0,plan(l)-sum(l.id,st));
- async function saveEntry(l:Line,st:string,n:number){if(!db)throw new Error('데이터베이스 연결 없음');const{error}=await db.rpc('record_production',{p_line_id:l.id,p_stage:st,p_qty:n});if(error)throw new Error(error.message)}
+ // 실적 등록: 작업장·처리자가 있으면 record_production_by(함께 기록), 없으면 기존 record_production
+ async function saveEntry(l:Line,st:string,n:number,actor?:WorkActor){if(!db)throw new Error('데이터베이스 연결 없음');const{error}=actor?await db.rpc('record_production_by',{p_line_id:l.id,p_stage:st,p_qty:n,p_workstation_id:actor.workstationId,p_worker_id:actor.workerId}):await db.rpc('record_production',{p_line_id:l.id,p_stage:st,p_qty:n});if(error)throw new Error(error.message)}
  if(!db)return <main><h1>더클이엔지 생산관리</h1><p>Supabase 연결정보가 없습니다. README.md를 따라 .env 파일을 설정하세요.</p></main>;
  // 개발 서버 전용(테스트 DB): 모든 생산 실적 + 출고 목록 초기화. DB 함수는 supabase/test-only/dev_reset_production.sql(테스트 DB에만 적용).
  async function devResetProduction(){
@@ -1002,9 +1008,9 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
  {activeTab==='queue'&&<WorkQueue db={db} isAdmin={isAdmin} onInstructed={refresh} onOpenWork={id=>{const order=Object.keys(stageNames);const st=stages.filter(x=>lines.some(l=>l.id===x.line_id&&l.order_id===id)).map(x=>x.stage).sort((a,b)=>order.indexOf(a)-order.indexOf(b))[0];setSearch('');setWorkOpen({id,stage:st});setTab('work');}}/>}
  {activeTab==='work'&&<FieldWorkOrder onDelete={isAdmin?ids=>deleteOrders(orders.filter(o=>ids.includes(o.id))):undefined} key={profile.user_id+profile.role+(profile.stage||'')} orders={orders} lines={lines} matchingLines={visible}
   stages={stages} names={fieldStageNames} corrections={corrections} worker={worker} assignedStage={profile.stage} workNotes={workNotes} initialOrderId={workOpen?.id} initialStage={workOpen?.stage}
-  search={search} onSearch={setSearch} done={sum} remaining={remainingFor} record={saveEntry} refresh={refresh}
-  correct={async(line,stage,quantity,reason)=>{
-   const {error}=await db.rpc('correct_production',{p_line_id:line.id,p_stage:stage,p_qty:quantity,p_reason:reason});
+  search={search} onSearch={setSearch} done={sum} remaining={remainingFor} record={saveEntry} refresh={refresh} actors={fieldActors}
+  correct={async(line,stage,quantity,reason,actor)=>{
+   const {error}=actor?await db.rpc('correct_production_by',{p_line_id:line.id,p_stage:stage,p_qty:quantity,p_reason:reason,p_workstation_id:actor.workstationId,p_worker_id:actor.workerId}):await db.rpc('correct_production',{p_line_id:line.id,p_stage:stage,p_qty:quantity,p_reason:reason});
    if(error)throw new Error(error.message);
   }}/>} 
  {activeTab==='order_import'&&<EcountOrderImport db={db} onDone={()=>{void refresh();setTab('lookup');}}/>}

@@ -355,3 +355,12 @@ body.fw-fullscreen .field-work{border-radius:0;padding:6px!important}
 .field-work .fw-list-heading .fw-save-default:hover{background:#f3f7fc!important;color:#2457a8!important}
 @media(max-width:850px){.field-work .fw-search-box{flex-basis:100%}.field-work .fw-period{flex:1 1 auto}.field-work .fw-list-tools .fw-period input[type=date]{flex:1;width:auto;min-width:0}}
 .field-work .fw-list-heading-side{display:flex;align-items:center;gap:10px}
+/* 4단계: 처리자 선택, 담당공정 탭, 앞 공정 표시 */
+.fw-worker-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;padding:8px 10px;border:1px solid #c9d6e6;border-radius:12px;background:#f3f7fc}
+.fw-worker-bar button{min-height:44px;min-width:72px;font-weight:700}
+.fw-worker-bar select{min-height:44px}
+.fw-worker-label{font-weight:800;color:#193e93;margin-right:4px}
+.fw-worker-need{color:#b3261e;font-weight:700}
+.fw-tab-mine{font-weight:800}
+.fw-prev{display:block;color:#4e5d70}
+.fw-prev-wait{display:block;color:#a15c00;font-weight:700}
