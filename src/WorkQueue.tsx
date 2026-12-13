@@ -268,7 +268,7 @@ ${list}
    <tbody>{detail.lines.map((item,i)=>{const p=plans[i];if(!p)return null;const st=lineState(p);const unit=(item.unit||'').toUpperCase();const on=picked.has(i);
     return <React.Fragment key={i}><tr className={(on?'is-selected ':'')+(missing.includes(i)?'is-missing ':'')+'wq-state-'+st}>
      <td className="wq-center"><button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${i+1}번 품목 선택`} disabled={busy} onClick={()=>setPicked(old=>{const n=new Set(old);if(n.has(i))n.delete(i);else n.add(i);return n;})}>{i+1}</button></td>
-     <td><strong>{item.name}</strong><small>{[item.spec,item.thickness&&`${item.thickness}T`].filter(Boolean).join(' · ')||'—'}</small>{item.code&&<small className="wq-code">{item.code}{item.template?' · 기본공정 있음':''}</small>}</td>
+     <td><strong>{item.name}</strong><small>{[item.spec,item.thickness&&(/t$/i.test(item.thickness.trim())?item.thickness.trim():`${item.thickness.trim()}T`)].filter(Boolean).join(' · ')||'—'}</small>{item.code&&<small className="wq-code">{item.code}{item.template?' · 기본공정 있음':''}</small>}</td>
      <td>{item.qty} {item.unit}{item.due&&<small>납기 {shortDate(item.due)}</small>}</td>
      <td><div className="wq-stage-row"><StagePicker all={allProcesses} value={p.stages} onChange={next=>update(i,{none:false,stages:next})} open={groupOpen(String(i))} onOpen={setGroupOpen(String(i))} disabled={busy} cls="wq-stage"/>
       <button type="button" className={'wq-stage wq-none'+(p.none?' is-on':'')} aria-pressed={p.none} disabled={busy} onClick={()=>update(i,{none:!p.none,stages:[]})}>공정 없음</button></div>
