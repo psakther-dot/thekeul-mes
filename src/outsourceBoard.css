@@ -1,0 +1,29 @@
+/* 외주 반출·입고 (생산공정 개선 5단계) */
+.os .os-stages,.os .os-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.os .os-stages button,.os .os-tabs button{min-height:48px;min-width:96px;font-weight:700}
+.os .os-tabs button b{display:inline-block;margin-left:6px;padding:0 8px;border-radius:10px;background:rgba(0,0,0,.12)}
+.os-worker{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0;padding:6px 10px;border:1px solid #c9d6e6;border-radius:10px;background:#f3f7fc}
+.os-worker span{font-weight:800;color:#193e93}
+.os-worker select{min-height:44px;min-width:160px}
+.os-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.os-tools input[type=search]{flex:1;min-width:200px;min-height:44px}
+.os-vendor{display:inline-flex;gap:6px;align-items:center;font-weight:700}
+.os-vendor input{min-height:44px;min-width:160px}
+.os-readonly{color:#a15c00;font-weight:700}
+.os-scroll{overflow:auto}
+.os-table{width:100%;border-collapse:collapse}
+.os-table th,.os-table td{border-bottom:1px solid #e3e9f1;padding:8px 6px;text-align:left;vertical-align:middle}
+.os-table th{background:#f3f6fa;font-size:14px;white-space:nowrap}
+.os-table td small{display:block;color:#5b6878;font-size:13px}
+.os-table tr.is-picked td{background:#eef4ff}
+.os-check{width:44px;text-align:center}
+.os-check input{width:24px;height:24px;min-height:0;margin:0}
+.os-num{font-weight:800;font-size:17px;white-space:nowrap}
+.os-qty{width:90px;min-height:44px;font-size:18px;font-weight:700;text-align:right}
+.os-ready{color:#0a7a3d;font-weight:800}
+.os-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.os-actions button{min-height:52px;min-width:150px;font-size:17px;font-weight:800}
+.os-msg{min-height:1.4em;color:#193e93;font-weight:700}
+.os-history{margin-top:10px}
+.os-history ul{margin:6px 0;padding-left:18px;font-size:14px}
+@media(max-width:760px){.os-table{font-size:13px}.os-table th:nth-child(5),.os-table td:nth-child(5){display:none}}
