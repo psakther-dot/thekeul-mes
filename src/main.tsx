@@ -204,6 +204,30 @@ function App(){
   finally{setDispatchActionBusy(null)}
  }
 
+ // 관리자: 출고요청 내역에서 고른 출고요청을 상태와 상관없이(진행중·출고완료 포함) 삭제(DB: admin_delete_dispatch_requests). 재고·발주서 출고완료 표시는 바뀌지 않는다.
+ async function deleteDispatches(picked:DispatchRequest[]){
+  if(!db||profile?.role!=='admin'||dispatchActionBusy||!picked.length)return;
+  const label:Record<string,string>={requested:'출고요청',confirmed:'진행중',dispatched:'출고완료',rejected:'반려',cancelled:'취소'};
+  if(!window.confirm(`선택한 출고요청 ${picked.length}건을 삭제합니다.
+
+${picked.map(d=>'- '+new Date(d.created_at).toLocaleString('ko-KR')+' · '+(label[d.status]||d.status)+' · 품목 '+(d.dispatch_request_items||[]).length+'개').join('\n')}
+
+- 진행중·출고완료 상태도 지워지고 되돌릴 수 없습니다(삭제 기록은 따로 남음).
+- 발주서의 출고완료 표시와 재고는 바뀌지 않습니다.
+
+계속할까요?`))return;
+  setDispatchActionBusy('bulk');
+  try{
+   const {data,error}=await db.rpc('admin_delete_dispatch_requests',{p_ids:picked.map(d=>d.id)});
+   if(error)throw error;
+   const res=data as {done:string[];failed:{order_no:string;reason:string}[]};
+   setDispatchListSelected({});
+   setMessage((res.done.length?`출고요청 ${res.done.length}건을 삭제했습니다.`:'')+(res.failed.length?` 삭제하지 못한 출고요청: ${res.failed.map(f=>f.order_no+'('+f.reason+')').join(', ')}`:''));
+   await refresh();
+  }catch(e){setMessage('출고요청 삭제 실패: '+(e as Error).message)}
+  finally{setDispatchActionBusy(null)}
+ }
+
  const[dispatchRequestMode,setDispatchRequestMode]=useState<'new'|'add'>('new');
  const[dispatchTargetId,setDispatchTargetId]=useState('');
  const requestedQty=(id:string)=>dispatches.filter(d=>!['cancelled','rejected'].includes(d.status)).flatMap(d=>d.dispatch_request_items||[]).filter(i=>i.line_id===id).reduce((n,i)=>n+Number(i.qty),0);
@@ -259,6 +283,31 @@ ${picked.map(o=>'- '+o.order_no+' '+(o.customer||'')).join('\n')}
   }catch(e:any){setMessage('작업대기로 보내기 실패: '+(e?.message||e));}
   finally{setShipmentBusy(false);}
  }
+ // 관리자: 고른 발주서를 통째로 삭제(작업지시서·주문서 원본·생산 실적 등, DB: admin_delete_mes_orders). 이카운트로는 보내지 않는다.
+ const isAdmin=profile?.role==='admin';
+ async function deleteOrders(picked:Order[]):Promise<boolean>{
+  if(!db||!isAdmin||shipmentBusy||!picked.length)return false;
+  if(!window.confirm(`선택한 발주서 ${picked.length}건을 삭제합니다.
+
+${picked.map(o=>'- '+o.order_no+' '+(o.customer||'')).join('\n')}
+
+- 작업지시서·주문서 원본·생산 실적·작업대기 기록까지 모두 지워지고 되돌릴 수 없습니다.
+- 출고요청·재고 이동·첨부파일이 있는 발주서는 지우지 않습니다.
+- 이카운트에 들어간 주문은 이카운트에서 따로 지워야 합니다.
+
+계속할까요?`))return false;
+  setShipmentBusy(true);
+  try{
+   const {data,error}=await db.rpc('admin_delete_mes_orders',{p_sales_ids:[],p_order_ids:picked.map(o=>o.id)});
+   if(error)throw new Error(error.message);
+   const res=data as {done:string[];failed:{order_no:string;reason:string}[]};
+   setShipmentSelected({});setOpenedOrder(null);setUnissuedKey(k=>k+1);
+   setMessage((res.done.length?`삭제 ${res.done.length}건: ${res.done.join(', ')}.`:'')+(res.failed.length?` 삭제하지 못한 발주서: ${res.failed.map(f=>f.order_no+'('+f.reason+')').join(', ')}`:''));
+   await refresh();
+   return true;
+  }catch(e:any){setMessage('삭제 실패: '+(e?.message||e));return false;}
+  finally{setShipmentBusy(false);}
+ }
  async function changeShipmentStatus(target:'in_progress'|'shipped'){
   if(!db||!canChangeShipment||shipmentBusy)return;
   const ids=orders.filter(o=>shipmentSelected[o.id]).map(o=>o.id);
@@ -310,7 +359,7 @@ ${picked.map(o=>'- '+o.order_no+' '+(o.customer||'')).join('\n')}
    </div>
    {(canChangeShipment||(lookupMode&&canPlanWork))&&<div className="shipment-bulk">
     <label><input type="checkbox" checked={eligible.length>0&&count===eligible.length} disabled={shipmentBusy||eligible.length===0} onChange={e=>setShipmentSelected(prev=>({...prev,...Object.fromEntries(eligible.map(o=>[o.id,e.target.checked]))}))}/> 전체 선택 ({count}/{eligible.length})</label>
-    {canChangeShipment&&<button type="button" className={lookupMode?'shipment-status-pill shipment-bulk-pill':''} disabled={shipmentBusy||count===0||shipmentView==='all'} onClick={()=>changeShipmentStatus(shipmentView==='in_progress'?'shipped':'in_progress')}>{shipmentBusy?'처리 중…':shipmentView==='in_progress'?`선택 ${count}건 출고완료`:`선택 ${count}건 진행중 복귀`}</button>}{lookupMode&&canChangeShipment&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={!chosenCount} onClick={()=>setDispatchModal(true)}>선택 {chosenCount}품목 출고요청</button>}{lookupMode&&canPlanWork&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-to-queue" disabled={shipmentBusy||!orders.some(o=>shipmentSelected[o.id])} title="아직 작업이 시작되지 않은 발주서를 작업대기로 되돌립니다" onClick={()=>void returnToQueue()}>선택 {orders.filter(o=>shipmentSelected[o.id]).length}건 작업대기로</button>}
+    {canChangeShipment&&<button type="button" className={lookupMode?'shipment-status-pill shipment-bulk-pill':''} disabled={shipmentBusy||count===0||shipmentView==='all'} onClick={()=>changeShipmentStatus(shipmentView==='in_progress'?'shipped':'in_progress')}>{shipmentBusy?'처리 중…':shipmentView==='in_progress'?`선택 ${count}건 출고완료`:`선택 ${count}건 진행중 복귀`}</button>}{lookupMode&&canChangeShipment&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={!chosenCount} onClick={()=>setDispatchModal(true)}>선택 {chosenCount}품목 출고요청</button>}{lookupMode&&canPlanWork&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-to-queue" disabled={shipmentBusy||!orders.some(o=>shipmentSelected[o.id])} title="아직 작업이 시작되지 않은 발주서를 작업대기로 되돌립니다" onClick={()=>void returnToQueue()}>선택 {orders.filter(o=>shipmentSelected[o.id]).length}건 작업대기로</button>}{lookupMode&&isAdmin&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-admin-delete" disabled={shipmentBusy||!orders.some(o=>shipmentSelected[o.id])} title="관리자: 고른 발주서를 통째로 삭제합니다" onClick={()=>void deleteOrders(orders.filter(o=>shipmentSelected[o.id]))}>선택 {orders.filter(o=>shipmentSelected[o.id]).length}건 삭제</button>}
    </div>}
   </div>
  }
@@ -407,6 +456,8 @@ ${picked.map(o=>'- '+o.order_no+' '+(o.customer||'')).join('\n')}
 .stage-buttons{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%;margin-bottom:8px}.stage-choice{padding:12px 19px;min-width:76px;border-radius:9px;border:1px solid #aebdcd;background:#f3f6fa;color:#26384d;font-weight:700;cursor:pointer}.stage-choice:hover{background:#e4edf7}.stage-choice.stage-choice-active{background:#1769aa;color:#fff;border-color:#1769aa;box-shadow:0 0 0 2px #c9e1f5}.stage-choice:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}@media(max-width:650px){.stage-choice{flex:1 1 28%;min-width:0;padding:13px 8px}}
 
 .dispatch-actionbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px;border:1px solid #dbe3ed;border-radius:10px;margin:12px 0;background:#f4f8fd}.dispatch-actionbar label,.dispatch-order-check{display:flex;gap:8px;align-items:center}.dispatch-order-check{padding:9px 14px;font-size:13px;background:#fafcff}.dispatch-line-name{display:flex;align-items:flex-start;gap:10px}.dispatch-line-name input{width:19px;height:19px;flex:none}.dispatch-line-qty label{font-size:12px;display:flex;flex-direction:column;gap:4px}.dispatch-line-qty input{max-width:100px;padding:7px}.dispatch-manage-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:9px;margin-top:12px;padding-top:12px;border-top:1px solid #e2e8f0}.dispatch-manage-actions button{min-height:34px;padding:7px 12px}.dispatch-delete-button{background:#fff1f2!important;color:#b42318!important;border:1px solid #fda4af!important}.dispatch-cancelled-note{margin-right:auto;color:#b42318;font-size:13px;font-weight:600}.dispatch-record:has(.dispatch-cancelled-note){background:#fafafa;opacity:.85}.dispatch-record{padding:16px;margin:12px 0;border:1px solid #dbe3ed;border-radius:10px;background:#fff}.dispatch-record p{margin:8px 0}.dispatch-record-items{border-top:1px solid #e5eaf1;margin-top:12px;padding-top:8px}.dispatch-overlay{position:fixed;inset:0;background:#0f172a99;display:flex;justify-content:center;align-items:center;z-index:1000;padding:16px}.dispatch-dialog{background:#fff;color:#172a40;border-radius:14px;padding:22px;max-width:540px;width:100%;max-height:90vh;overflow-y:auto;box-sizing:border-box}.dispatch-dialog>label{display:flex;flex-direction:column;gap:6px;margin:12px 0;font-weight:600}.dispatch-dialog textarea,.dispatch-dialog select,.dispatch-dialog input{box-sizing:border-box;width:100%;padding:10px}.dispatch-dialog textarea{min-height:60px}.dispatch-methods,.dispatch-dialog-actions{display:flex;gap:8px;margin:14px 0}.dispatch-methods button{flex:1}.dispatch-dialog-actions{justify-content:flex-end}
+/* 관리자 발주서 삭제 버튼(발주서 조회·작업지시 전·작업대기·작업지시서) */
+.mes-admin-delete:not(:disabled){background:#b3261e!important;color:#fff!important;border-color:#b3261e!important}
 /* 발주서 조회 체크박스: 모든 단계에서 18px 고정, 기본 폼 스타일 덮어쓰기 */
 .order-lookup input[type="checkbox"],
 .order-lookup .shipment-order-row > input[type="checkbox"],
@@ -863,7 +914,7 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
 
  <span>전체 {orders.length.toLocaleString()}건</span>
  </div>
- {activeTab==='lookup'&&canPlanWork&&db&&<UnissuedOrders db={db} reloadKey={unissuedKey} filter={{no:lookupOrderNo,customer:lookupCustomer,project:lookupProject,item:lookupItem,from:lookupDateFrom,to:lookupDateTo}} onOpenQueue={()=>{setSearch('');setTab('queue');}}/>}
+ {activeTab==='lookup'&&canPlanWork&&db&&<UnissuedOrders db={db} reloadKey={unissuedKey} filter={{no:lookupOrderNo,customer:lookupCustomer,project:lookupProject,item:lookupItem,from:lookupDateFrom,to:lookupDateTo}} onOpenQueue={()=>{setSearch('');setTab('queue');}} isAdmin={isAdmin}/>}
  {shipmentControls(orders.filter(o=>(String(o.order_no||'').toLowerCase().includes(lookupOrderNo.trim().toLowerCase()) && String(o.customer||'').toLowerCase().includes(lookupCustomer.trim().toLowerCase()) && String(o.project||'').toLowerCase().includes(lookupProject.trim().toLowerCase()) && (!lookupDateFrom || !!o.due_date && o.due_date>=lookupDateFrom) && (!lookupDateTo || !!o.due_date && o.due_date<=lookupDateTo) && (!lookupItem.trim() || lines.some(l=>l.order_id===o.id && (String(l.item_name||'')+' '+String(l.spec||'')).toLowerCase().includes(lookupItem.trim().toLowerCase()))))),true)}
  {(()=>{const visible=orders.filter(o=>(shipmentView==='all'||shipmentStatus(o)===shipmentView)&&(String(o.order_no||'').toLowerCase().includes(lookupOrderNo.trim().toLowerCase()) && String(o.customer||'').toLowerCase().includes(lookupCustomer.trim().toLowerCase()) && String(o.project||'').toLowerCase().includes(lookupProject.trim().toLowerCase()) && (!lookupDateFrom || !!o.due_date && o.due_date>=lookupDateFrom) && (!lookupDateTo || !!o.due_date && o.due_date<=lookupDateTo) && (!lookupItem.trim() || lines.some(l=>l.order_id===o.id && (String(l.item_name||'')+' '+String(l.spec||'')).toLowerCase().includes(lookupItem.trim().toLowerCase()))))).sort((a,b)=>b.order_no.localeCompare(a.order_no));return <>
  <div className="mes-lookup-result">조회 결과 <strong>{visible.length.toLocaleString()}</strong>건 <span>· 발주번호 최신순</span></div>
@@ -921,7 +972,7 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
  <button type="button" className="secondary" onClick={()=>{setDispatchStatusFilter('all');setDispatchDateFrom('');setDispatchDateTo('')}}>초기화</button>
  <span className="dispatch-filter-count">조회 {visibleDispatches.length}건 / 전체 {dispatches.length}건</span>
  </div>
- <div className="dispatch-selection-bar"><label><input type="checkbox" checked={visibleDispatches.length>0&&visibleDispatches.every(d=>!!dispatchListSelected[d.id])} onChange={e=>setDispatchListSelected(prev=>({...prev,...Object.fromEntries(visibleDispatches.map(d=>[d.id,e.target.checked]))}))}/> 조회 결과 전체 선택</label><span>선택 {visibleDispatches.filter(d=>dispatchListSelected[d.id]).length}건</span>{canProcessDispatch&&<button type="button" disabled={!!dispatchActionBusy||!visibleDispatches.some(d=>dispatchListSelected[d.id]&&d.status==='confirmed')} title="진행중 상태인 출고요청만 출고완료 처리됩니다" onClick={()=>processDispatchBulk(visibleDispatches.filter(d=>dispatchListSelected[d.id]))}>{dispatchActionBusy==='bulk'?'처리 중…':`선택 ${visibleDispatches.filter(d=>dispatchListSelected[d.id]&&d.status==='confirmed').length}건 출고완료`}</button>}<button type="button" className="secondary" disabled={!visibleDispatches.some(d=>dispatchListSelected[d.id])} onClick={()=>setDispatchListSelected({})}>선택 해제</button></div>
+ <div className="dispatch-selection-bar"><label><input type="checkbox" checked={visibleDispatches.length>0&&visibleDispatches.every(d=>!!dispatchListSelected[d.id])} onChange={e=>setDispatchListSelected(prev=>({...prev,...Object.fromEntries(visibleDispatches.map(d=>[d.id,e.target.checked]))}))}/> 조회 결과 전체 선택</label><span>선택 {visibleDispatches.filter(d=>dispatchListSelected[d.id]).length}건</span>{canProcessDispatch&&<button type="button" disabled={!!dispatchActionBusy||!visibleDispatches.some(d=>dispatchListSelected[d.id]&&d.status==='confirmed')} title="진행중 상태인 출고요청만 출고완료 처리됩니다" onClick={()=>processDispatchBulk(visibleDispatches.filter(d=>dispatchListSelected[d.id]))}>{dispatchActionBusy==='bulk'?'처리 중…':`선택 ${visibleDispatches.filter(d=>dispatchListSelected[d.id]&&d.status==='confirmed').length}건 출고완료`}</button>}{profile?.role==='admin'&&<button type="button" className="mes-admin-delete" disabled={!!dispatchActionBusy||!visibleDispatches.some(d=>dispatchListSelected[d.id])} title="관리자: 고른 출고요청을 상태와 상관없이 삭제합니다" onClick={()=>void deleteDispatches(visibleDispatches.filter(d=>dispatchListSelected[d.id]))}>{`선택 ${visibleDispatches.filter(d=>dispatchListSelected[d.id]).length}건 삭제`}</button>}<button type="button" className="secondary" disabled={!visibleDispatches.some(d=>dispatchListSelected[d.id])} onClick={()=>setDispatchListSelected({})}>선택 해제</button></div>
  {dispatches.length===0&&<p>등록된 출고요청이 없습니다.</p>}
  {dispatches.length>0&&visibleDispatches.length===0&&<p className="hint">선택한 조건에 해당하는 출고요청이 없습니다.</p>}
  <div className="dispatch-table-heading">
@@ -941,8 +992,8 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
  {dispatchModal&&<div className="dispatch-overlay" role="presentation"><div className="dispatch-dialog" role="dialog" aria-modal="true" aria-label="출고요청 세부사항"><h2>출고요청 세부사항</h2><p className="hint">선택 {chosenCount}품목 · 요청수량은 발주서 조회에서 변경할 수 있습니다.</p><div className="dispatch-mode-choice" role="group" aria-label="출고요청 등록 방식"><button type="button" className={dispatchRequestMode==='new'?'':'secondary'} onClick={()=>setDispatchRequestMode('new')}>신규요청</button><button type="button" className={dispatchRequestMode==='add'?'':'secondary'} onClick={()=>setDispatchRequestMode('add')}>기존 요청에 추가</button></div>
 {dispatchRequestMode==='add'?<><label className="dispatch-target-label">연결할 출고요청<select value={dispatchTargetId} onChange={e=>setDispatchTargetId(e.target.value)}><option value="">기존 요청을 선택하세요</option>{dispatches.filter(d=>d.status==='requested').map(d=><option key={d.id} value={d.id}>{new Date(d.created_at).toLocaleString('ko-KR')} · {Array.from(new Set((d.dispatch_request_items||[]).map(i=>{const l=lines.find(x=>x.id===i.line_id);const o=l&&orders.find(x=>x.id===l.order_id);return o?`${o.order_no} · ${o.customer||'거래처 미등록'} - ${o.project||'프로젝트 미등록'}`:null}).filter((v):v is string=>!!v))).join(' / ')||'연결된 발주서 정보 없음'}</option>)}</select></label>{dispatchTargetId&&(()=>{const d=dispatches.find(x=>x.id===dispatchTargetId);return d?<div className="dispatch-target-preview"><strong>기존 요청 배송정보 (유지)</strong><p>출고방식: {d.method==='vehicle'?'배차출고':d.parcel_type}</p><p>배송지: {d.address}</p>{d.method==='vehicle'?<p>하차시간: {d.unload_at?new Date(d.unload_at).toLocaleString('ko-KR'):'미정'}</p>:<><p>발화주: {d.sender_info}</p><p>수화주: {d.recipient_info}</p></>}</div>:null})()}</>:<><div className="dispatch-methods"><button type="button" className={dispatchMethod==='vehicle'?'':'secondary'} onClick={()=>setDispatchMethod('vehicle')}>🚚 배차출고</button><button type="button" className={dispatchMethod==='parcel'?'':'secondary'} onClick={()=>setDispatchMethod('parcel')}>📦 택배·화물출고</button></div>{dispatchMethod==='parcel'&&<><label>출고유형<select value={dispatchParcel} onChange={e=>setDispatchParcel(e.target.value)}>{['현불택배','착불택배','현불화물','착불화물'].map(v=><option key={v}>{v}</option>)}</select></label><label>발화주 정보<textarea value={dispatchSender} onChange={e=>setDispatchSender(e.target.value)} placeholder="업체명 / 담당자 / 연락처"/></label><label>수화주 정보<textarea value={dispatchRecipient} onChange={e=>setDispatchRecipient(e.target.value)} placeholder="업체명 / 담당자 / 연락처"/></label></>}<label>배송 주소지<textarea value={dispatchAddress} onChange={e=>setDispatchAddress(e.target.value)} placeholder="배송받을 주소를 입력하세요"/></label>{dispatchMethod==='vehicle'&&<label>하차시간<input type="datetime-local" value={dispatchUnload} onChange={e=>setDispatchUnload(e.target.value)}/></label>}</>}<div className="dispatch-dialog-actions"><button className="secondary" disabled={dispatchSaving} onClick={()=>setDispatchModal(false)}>취소</button><button disabled={dispatchSaving||(dispatchRequestMode==='add'&&!dispatchTargetId)} onClick={sendDispatchRequest}>{dispatchSaving?'등록 중…':dispatchRequestMode==='add'?'기존 요청에 추가':'신규 출고요청 등록'}</button></div></div></div>}
  {activeTab==='daily'&&<ProductionDaily db={db} names={stageNames} myStage={profile.role==='worker'?profile.stage:null} isOrderComplete={id=>{const o=orders.find(x=>x.id===id);if(!o)return false;const st=orderStats(o);return st.tasks>0&&st.completed>=st.tasks;}} onOpenOrder={(id,st)=>{setSearch('');setWorkOpen({id,stage:st});setTab('work');}}/>}
- {activeTab==='queue'&&<WorkQueue db={db} onInstructed={refresh} onOpenWork={id=>{const order=Object.keys(stageNames);const st=stages.filter(x=>lines.some(l=>l.id===x.line_id&&l.order_id===id)).map(x=>x.stage).sort((a,b)=>order.indexOf(a)-order.indexOf(b))[0];setSearch('');setWorkOpen({id,stage:st});setTab('work');}}/>}
- {activeTab==='work'&&<FieldWorkOrder key={profile.user_id+profile.role+(profile.stage||'')} orders={orders} lines={lines} matchingLines={visible}
+ {activeTab==='queue'&&<WorkQueue db={db} isAdmin={isAdmin} onInstructed={refresh} onOpenWork={id=>{const order=Object.keys(stageNames);const st=stages.filter(x=>lines.some(l=>l.id===x.line_id&&l.order_id===id)).map(x=>x.stage).sort((a,b)=>order.indexOf(a)-order.indexOf(b))[0];setSearch('');setWorkOpen({id,stage:st});setTab('work');}}/>}
+ {activeTab==='work'&&<FieldWorkOrder onDelete={isAdmin?ids=>deleteOrders(orders.filter(o=>ids.includes(o.id))):undefined} key={profile.user_id+profile.role+(profile.stage||'')} orders={orders} lines={lines} matchingLines={visible}
   stages={stages} names={stageNames} corrections={corrections} worker={worker} assignedStage={profile.stage} workNotes={workNotes} initialOrderId={workOpen?.id} initialStage={workOpen?.stage}
   search={search} onSearch={setSearch} done={sum} remaining={remainingFor} record={saveEntry} refresh={refresh}
   correct={async(line,stage,quantity,reason)=>{

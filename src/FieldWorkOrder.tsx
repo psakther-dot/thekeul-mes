@@ -18,6 +18,8 @@ type Props={
  done:(id:string,stage:string)=>number;remaining:(line:Line,stage:string)=>number;
  record:(line:Line,stage:string,quantity:number)=>Promise<void>;
  correct:(line:Line,stage:string,quantity:number,reason:string)=>Promise<void>;refresh:()=>Promise<void>;
+ // 관리자만: 전체 공정 보기에서 작업지시서를 골라 통째로 삭제(true = 처리됨, 선택 해제)
+ onDelete?:(orderIds:string[])=>Promise<boolean>;
 };
 const format=(qty:number)=>qty.toLocaleString('ko-KR',{maximumFractionDigits:3});
 const round=(qty:number)=>Math.round(qty*1000)/1000;
@@ -44,7 +46,7 @@ const sorts={due:'납기 빠른순',due_desc:'납기 늦은순',customer:'거래
 type Sort=keyof typeof sorts;
 
 export default function FieldWorkOrder(props:Props){
- const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage,workNotes}=props;
+ const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage,workNotes,onDelete}=props;
  // view: 'all'=전체 공정(관리자·생산관리 등 작업자 외), 아니면 공정 코드. 작업자는 전체 공정 보기 없음.
  const [view,setView]=useState(()=>{
   if(worker&&assignedStage)return assignedStage;
@@ -160,6 +162,19 @@ export default function FieldWorkOrder(props:Props){
  const allOrdersPicked=pickableOrders.length>0&&pickedOrderRows.length===pickableOrders.length;
  const toggleOrder=(id:string)=>setPickedOrders(old=>{const next=new Set(old);const key=orderKey(id);if(next.has(key))next.delete(key);else next.add(key);return next;});
  const toggleAllOrders=()=>setPickedOrders(old=>{const next=new Set(old);for(const row of pickableOrders){if(allOrdersPicked)next.delete(orderKey(row.order.id));else next.add(orderKey(row.order.id));}return next;});
+ // 관리자 삭제용 선택(전체 공정 보기에서만, 공정 완료 선택과 따로)
+ const [delPicked,setDelPicked]=useState<Set<string>>(new Set());
+ const canDelete=!!onDelete&&all;
+ const delRows=canDelete?listRows.filter(row=>delPicked.has(row.order.id)):[];
+ const allDelPicked=canDelete&&listRows.length>0&&delRows.length===listRows.length;
+ const toggleDel=(id:string)=>setDelPicked(old=>{const next=new Set(old);if(next.has(id))next.delete(id);else next.add(id);return next;});
+ const toggleAllDel=()=>setDelPicked(allDelPicked?new Set():new Set(listRows.map(row=>row.order.id)));
+ async function deletePicked(){
+  if(!onDelete||!delRows.length||lock.current)return;
+  lock.current=true;setBusy(true);
+  try{if(await onDelete(delRows.map(row=>row.order.id)))setDelPicked(new Set());}
+  finally{lock.current=false;setBusy(false);}
+ }
  function openOrdersComplete(){
   const ids=pickedOrderRows.map(row=>row.order.id);
   if(!ids.length)return;
@@ -343,6 +358,10 @@ export default function FieldWorkOrder(props:Props){
    </div>
    <div className="fw-filters" role="group" aria-label="공정 상태">
     {(Object.keys(states) as (keyof typeof states)[]).map(key=><button key={key} type="button" className={listState===key?'':'secondary'} aria-pressed={listState===key} onClick={()=>setListState(key)}>{states[key]} {counts[key]}</button>)}
+    {canDelete&&<div className="fw-pick-actions fw-list-actions">
+     <button type="button" className="secondary fw-pick-all" disabled={busy||!listRows.length} aria-pressed={allDelPicked} onClick={toggleAllDel}><span className="fw-pick-box" aria-hidden="true">{allDelPicked?'✓':''}</span>{allDelPicked?'전체 해제':'전체 선택'}</button>
+     <button type="button" className="fw-pick-submit mes-admin-delete" disabled={busy||!delRows.length} title="관리자: 고른 작업지시서를 통째로 삭제합니다" onClick={()=>void deletePicked()}>선택 삭제<span className="fw-pick-count">{delRows.length}</span></button>
+    </div>}
     {canWrite&&!all&&<div className="fw-pick-actions fw-list-actions">
      <button type="button" className="secondary fw-pick-all" disabled={busy||!pickableOrders.length} aria-pressed={allOrdersPicked} onClick={toggleAllOrders}><span className="fw-pick-box" aria-hidden="true">{allOrdersPicked?'✓':''}</span>{allOrdersPicked?'전체 해제':'전체 선택'}</button>
      <button type="button" className="fw-pick-submit" disabled={busy||!pickedOrderRows.length} onClick={openOrdersComplete}>공정 완료<span className="fw-pick-count">{pickedOrderRows.length}</span></button>
@@ -353,8 +372,8 @@ export default function FieldWorkOrder(props:Props){
      <thead><tr>{['선택','발주번호','거래처 / 프로젝트','납기일','공정 진행률','공정 상태'].map((label,i)=><th key={label} scope="col" className={'fw-list-col-'+i}>{label}</th>)}</tr></thead>
      <tbody>{listRows.map((row,i,list)=><React.Fragment key={row.order.id}>
       {sort==='customer'&&(i===0||list[i-1].order.customer!==row.order.customer)&&<tr className="fw-group-row"><td colSpan={6}>{row.order.customer} <small>{list.filter(r=>r.order.customer===row.order.customer).length}건</small></td></tr>}
-      <tr className={canWrite&&pickedOrders.has(orderKey(row.order.id))&&completable(row.order.id).length>0?'is-selected':undefined} onClick={()=>openOrder(row.order.id)}>
-      <td className="fw-select-cell" onClick={e=>e.stopPropagation()}>{(()=>{const can=canWrite&&completable(row.order.id).length>0;const on=can&&pickedOrders.has(orderKey(row.order.id));const n=listRows.indexOf(row)+1;return <button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n}번 ${row.order.order_no} ${on?'선택 해제':'선택'}`} title={can?`${n}번 발주서 선택`:row.state==='complete'?'이미 공정 완료':'선택할 수 없음'} disabled={busy||!can} onClick={()=>toggleOrder(row.order.id)}>{n}</button>;})()}</td>
+      <tr className={(canDelete?delPicked.has(row.order.id):canWrite&&pickedOrders.has(orderKey(row.order.id))&&completable(row.order.id).length>0)?'is-selected':undefined} onClick={()=>openOrder(row.order.id)}>
+      <td className="fw-select-cell" onClick={e=>e.stopPropagation()}>{(()=>{const n0=listRows.indexOf(row)+1;if(canDelete){const on=delPicked.has(row.order.id);return <button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n0}번 ${row.order.order_no} 삭제 ${on?'선택 해제':'선택'}`} title={`${n0}번 작업지시서 선택(관리자 삭제)`} disabled={busy} onClick={()=>toggleDel(row.order.id)}>{n0}</button>;}const can=canWrite&&completable(row.order.id).length>0;const on=can&&pickedOrders.has(orderKey(row.order.id));const n=listRows.indexOf(row)+1;return <button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n}번 ${row.order.order_no} ${on?'선택 해제':'선택'}`} title={can?`${n}번 발주서 선택`:row.state==='complete'?'이미 공정 완료':'선택할 수 없음'} disabled={busy||!can} onClick={()=>toggleOrder(row.order.id)}>{n}</button>;})()}</td>
       <td className="fw-order-id"><button type="button" ref={previousOrder.current===row.order.id?listButton:undefined} className="fw-order-link" onClick={e=>{e.stopPropagation();openOrder(row.order.id);}}>{row.order.order_no}</button>
       </td>
       <td className="fw-customer"><strong>{row.order.customer}</strong><small>{row.order.project||'—'}</small></td>

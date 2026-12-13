@@ -43,7 +43,8 @@ function normalize(raw:any,item:Item):Plan{
 const toPayload=(plans:Plan[])=>plans.map(p=>({stages:p.none?[]:sortStages(p.stages),none:p.none,productionUnit:p.productionUnit,factor:p.factor,note:p.note.trim(),
  stageNotes:Object.fromEntries(sortStages(Object.keys(p.stageNotes)).filter(k=>!p.none&&p.stages.includes(k)&&p.stageNotes[k]?.trim()).map(k=>[k,p.stageNotes[k].trim()]))}));
 
-export default function WorkQueue({db,onInstructed,onOpenWork}:{db:SupabaseClient;onInstructed:()=>Promise<void>;onOpenWork:(productionOrderId:string)=>void}){
+// isAdmin: 관리자는 고른 발주서를 완전 삭제(되살리기 불가, admin_delete_mes_orders)할 수 있다. '삭제'(작업대기에서 빼기)는 되살릴 수 있다.
+export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db:SupabaseClient;onInstructed:()=>Promise<void>;onOpenWork:(productionOrderId:string)=>void;isAdmin?:boolean}){
  const [rows,setRows]=useState<QueueRow[]>([]);
  const [loading,setLoading]=useState(true);
  const [qNo,setQNo]=useState('');
@@ -194,6 +195,23 @@ ${list}
   finally{lock.current=false;setBusy(false);}
  }
 
+ async function purge(){
+  if(lock.current||!isAdmin)return;
+  const targets=listRows.filter(r=>chosen[r.id]);
+  if(!targets.length)return;
+  if(!window.confirm(`선택한 발주서 ${targets.length}건을 완전히 삭제합니다.\n\n${targets.map(r=>'- '+r.order_no+' '+(r.customer||'')).join('\n')}\n\n- 주문서 원본·작업대기·공정 지정 기록까지 모두 지워지고 되살릴 수 없습니다.\n- 이카운트에 들어간 주문은 이카운트에서 따로 지워야 합니다.\n\n계속할까요?`))return;
+  lock.current=true;setBusy(true);setMessage('');setDone(null);
+  try{
+   const {data,error}=await db.rpc('admin_delete_mes_orders',{p_sales_ids:targets.map(r=>r.id),p_order_ids:[]});
+   if(error)throw new Error(error.message);
+   const res=data as {done:string[];failed:{order_no:string;reason:string}[]};
+   setMessage((res.done.length?`완전 삭제 ${res.done.length}건: ${res.done.join(', ')}.`:'')+(res.failed.length?` 삭제하지 못한 발주서: ${res.failed.map(f=>f.order_no+'('+f.reason+')').join(', ')}`:''));
+   setChosen({});
+   await loadList();
+  }catch(e:any){setMessage('완전 삭제 실패: '+(e?.message||e));}
+  finally{lock.current=false;setBusy(false);}
+ }
+
  const counts=useMemo(()=>{const live=rows.filter(r=>!r.removed_at);return {all:live.length,none:live.filter(r=>statusOf(r)==='none').length,partial:live.filter(r=>statusOf(r)==='partial').length,done:live.filter(r=>statusOf(r)==='done').length,removed:rows.length-live.length};},[rows]);
  const has=(v:string|null|undefined,q:string)=>String(v||'').toLowerCase().includes(q.trim().toLowerCase());
  const listRows=rows.filter(r=>(filter==='removed'?!!r.removed_at:!r.removed_at&&(filter==='all'||statusOf(r)===filter))&&has(r.order_no,qNo)&&has(r.customer,qCustomer)&&has(r.project,qProject)).sort((a,b)=>b.order_no.localeCompare(a.order_no));
@@ -263,6 +281,7 @@ ${list}
      ?<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!chosenCount} onClick={()=>void removeOrRestore('restore')}>{`선택 ${chosenCount}건 되살리기`}</button>
      :<><button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!readyCount} title="공정 지정이 끝난 발주서만 작업지시됩니다" onClick={()=>void instructChosen()}>{`선택 ${readyCount}건 작업지시`}</button>
       <button type="button" className="shipment-status-pill shipment-bulk-pill wq-remove-pill" disabled={busy||!chosenCount} onClick={()=>void removeOrRestore('remove')}>{`선택 ${chosenCount}건 삭제`}</button></>}
+    {isAdmin&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-admin-delete" disabled={busy||!chosenCount} title="관리자: 되살릴 수 없게 완전히 지웁니다" onClick={()=>void purge()}>{`선택 ${chosenCount}건 완전 삭제`}</button>}
    </div>
   </div>
   <p role="status" className="wq-message">{!detail&&message}</p>
