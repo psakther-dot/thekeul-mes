@@ -1,0 +1,78 @@
+-- 운영 반영 전 사전 점검 (읽기 전용: 아무것도 바꾸지 않음) — 2026-12-13 묶음
+-- 판정: OK = 진행 가능, STOP = 반영하면 안 됨(원인 확인), INFO = 참고
+-- 기준: 2026-12-05 운영 구조 덤프 + 2026-12-06 묶음(운영 반영 완료)
+-- 함수 비교는 주석·공백을 뺀 본문 md5(운영에서 누가 따로 고쳤으면 STOP → 덮어쓰지 않음)
+
+with
+norm(name, h) as (
+  select p.proname, md5(regexp_replace(regexp_replace(replace(p.prosrc, chr(13), ''), '--[^\n]*', '', 'g'), '\s+', '', 'g'))
+  from pg_proc p join pg_namespace s on s.oid=p.pronamespace where s.nspname='public'),
+expect(name, h) as (values
+  ('approve_mes_sales_production','8e46443af7fc17d65f247eb446165001'),
+  ('can_write_stage','f569681308df5fbec3c7d20e307cd568'),
+  ('correct_production','903f747495a6a2fb7e0701cb6c821210'),
+  ('edit_mes_order','17af68ac4bcf680f04b0a15a87d468d7'),
+  ('list_production_daily','5daab878e39d15e59b055d04939b0a19'),
+  ('mes_work_plan_line_state','435b365b7e154147bfe0cdf6cfda3927'),
+  ('record_production','c23a7a342497176ae30dc5b0cffb0fac'),
+  ('request_mes_production_change','01a9d2832bbc7c2eb32293aad3ec557b')),
+newfns(name) as (values
+  ('admin_delete_dispatch_requests'),('admin_delete_mes_orders'),('cancel_outsource_ship'),('check_mes_outsource'),
+  ('check_mes_production_template_stages'),('check_mes_stage_flow'),('check_mes_work_actor'),('correct_production_by'),
+  ('import_ecount_sales_order'),('match_ecount_products'),('mes_outsource_shipped'),('mes_process_codes'),('mes_process_names'),
+  ('mes_stage_net'),('receive_outsource'),('record_production_by'),('ship_outsource')),
+six(code) as (values ('cut'),('bend'),('weld'),('plate'),('paint'),('form')),
+used(src, code) as (
+  select 'line_stages', stage from public.line_stages
+  union all select 'profiles', stage from public.profiles where stage is not null
+  union all select 'production_entries', stage from public.production_entries
+  union all select 'production_corrections', stage from public.production_corrections)
+select * from (
+  select 1 as no, '테스트 DB가 아닌지' as 항목,
+    case when exists(select from auth.users where email='admin@local.test') then '테스트 계정(admin@local.test)이 있음' else '테스트 계정 없음' end as 결과,
+    case when exists(select from auth.users where email='admin@local.test') then 'STOP' else 'OK' end as 판정
+  union all
+  select 2, '12-06 묶음이 반영된 DB인지(작업대기 표)',
+    case when to_regclass('public.mes_work_plans') is not null then '있음' else '없음' end,
+    case when to_regclass('public.mes_work_plans') is not null then 'OK' else 'STOP' end
+  union all
+  select 3, '이번 묶음이 이미 반영된 적 없는지',
+    coalesce((select string_agg(n, ', ') from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves')) v(n) where to_regclass('public.'||n) is not null), '새 표 없음'),
+    case when exists(select from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves')) v(n) where to_regclass('public.'||n) is not null) then 'STOP' else 'OK' end
+  union all
+  select 4, '바뀌는 기존 함수 8개가 알려진 운영본 그대로인지',
+    coalesce('다름/없음: '||(select string_agg(e.name, ', ') from expect e left join norm n on n.name=e.name where n.h is distinct from e.h), '모두 같음'),
+    case when exists(select from expect e left join norm n on n.name=e.name where n.h is distinct from e.h) then 'STOP' else 'OK' end
+  union all
+  select 5, '새로 만들 함수 중 이미 있는 것(있으면 새 내용으로 바뀜)',
+    coalesce((select string_agg(f.name, ', ') from newfns f where exists(select from norm n where n.name=f.name)), '없음'), 'INFO'
+  union all
+  select 6, '쓰이는 공정 코드가 기존 6개뿐인지(공정 마스터 연결 조건)',
+    coalesce('그 외: '||(select string_agg(distinct src||':'||code, ', ') from used where code not in (select code from six)), '6개뿐'),
+    case when exists(select from used where code not in (select code from six)) then 'STOP' else 'OK' end
+  union all
+  select 7, '필요한 기존 함수(is_admin, can_read, auth.uid)',
+    case when exists(select from norm where name='is_admin') and exists(select from norm where name='can_read') and to_regprocedure('auth.uid()') is not null then '모두 있음' else '없음' end,
+    case when exists(select from norm where name='is_admin') and exists(select from norm where name='can_read') and to_regprocedure('auth.uid()') is not null then 'OK' else 'STOP' end
+  union all
+  select 8, '계정 수(역할별, 작업자는 담당 공정별)',
+    coalesce((select string_agg(k||' '||c, ', ' order by k) from (select role||coalesce('('||stage||')','') k, count(*) c from public.profiles group by 1) x), '0'), 'INFO'
+  union all
+  select 9, '작업대기 저장분 중 "절단"만 지정된 품목이 있는 작업지시서(반영 후 샤링·레이저·NCT 다시 골라야 작업지시 가능)',
+    (select count(*)::text from public.mes_work_plans w where exists(select from jsonb_array_elements(case when jsonb_typeof(w.lines)='array' then w.lines else '[]'::jsonb end) l
+       where l->'stages' ? 'cut'))||'건', 'INFO'
+  union all
+  select 10, 'DB 버전', current_setting('server_version'), 'INFO'
+  union all
+  select 12, '뒤 공정 실적이 앞 공정보다 많은 품목(반영 후 이 품목은 앞 공정을 먼저 채워야 뒤 공정 추가 등록 가능)',
+    (with net as (
+       select s.line_id, s.stage, s.sort_order,
+         coalesce((select sum(qty) from public.production_entries e where e.line_id=s.line_id and e.stage=s.stage),0)
+         - coalesce((select sum(qty) from public.production_corrections c where c.line_id=s.line_id and c.stage=s.stage),0) as q
+       from public.line_stages s),
+     pair as (select n.line_id, n.q, lag(n.q) over (partition by n.line_id order by n.sort_order) as prev_q from net n)
+     select count(distinct line_id)::text from pair where prev_q is not null and q > prev_q)||'품목', 'INFO'
+  union all
+  select 11, '기존 데이터(발주서·품목·실적·실적취소 수, 반영 후 같아야 함)',
+    (select count(*) from public.orders)||' / '||(select count(*) from public.order_lines)||' / '||(select count(*) from public.production_entries)||' / '||(select count(*) from public.production_corrections), 'INFO'
+) r order by no;

@@ -124,6 +124,41 @@ begin
   return public.record_production_by(p_line_id, p_stage, p_qty, p_workstation_id, p_worker_id);
 end $$;
 
+-- 4단계 흐름 검사 보완: 앞 공정 실적 취소 때 다음 외주 공정의 반출수량(처리중 포함)보다 적게 못 줄인다
+create or replace function public.check_mes_stage_flow(p_line_id uuid, p_stage text, p_delta numeric) returns void
+    language plpgsql stable security definer
+    set search_path to ''
+    as $$
+declare
+  my_order integer;
+  other text;
+  mine numeric;
+  v numeric;
+  fmt constant text := 'FM999999990.###';
+begin
+  select sort_order into my_order from public.line_stages where line_id=p_line_id and stage=p_stage;
+  if my_order is null then return; end if;
+  mine := public.mes_stage_net(p_line_id, p_stage);
+  if p_delta > 0 then
+    select stage into other from public.line_stages where line_id=p_line_id and sort_order<my_order order by sort_order desc limit 1;
+    if other is null then return; end if;
+    v := public.mes_stage_net(p_line_id, other);
+    if mine + p_delta > v + 1e-9 then
+      raise exception '앞 공정(%)이 완료한 수량 %까지만 완료할 수 있습니다(지금 % 완료, 더 가능한 수량 %).',
+        coalesce((select name from public.mes_processes where code=other),other), trim(to_char(v,fmt)), trim(to_char(mine,fmt)), trim(to_char(greatest(v-mine,0),fmt));
+    end if;
+  else
+    select stage into other from public.line_stages where line_id=p_line_id and sort_order>my_order order by sort_order limit 1;
+    if other is null then return; end if;
+    -- 다음 공정이 외주면 반출한 수량(업체로 나간 물건)도 지켜야 한다
+    v := greatest(public.mes_stage_net(p_line_id, other), public.mes_outsource_shipped(p_line_id, other));
+    if mine + p_delta < v - 1e-9 then
+      raise exception '다음 공정(%)이 이미 %만큼 완료했거나 반출해서 그보다 적게 취소할 수 없습니다. 다음 공정부터 취소하세요.',
+        coalesce((select name from public.mes_processes where code=other),other), trim(to_char(v,fmt));
+    end if;
+  end if;
+end $$;
+
 revoke all on function public.mes_outsource_shipped(uuid, text) from public, anon;
 revoke all on function public.check_mes_outsource(uuid, text, numeric, uuid, uuid) from public, anon, authenticated;
 revoke all on function public.ship_outsource(uuid, text, numeric, text, text, uuid, uuid) from public, anon;
