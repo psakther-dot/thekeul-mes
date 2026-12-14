@@ -20,7 +20,7 @@ newfns(name) as (values
   ('admin_delete_dispatch_requests'),('admin_delete_mes_orders'),('cancel_outsource_ship'),('check_mes_outsource'),
   ('check_mes_production_template_stages'),('check_mes_stage_flow'),('check_mes_work_actor'),('correct_production_by'),
   ('import_ecount_sales_order'),('match_ecount_products'),('mes_outsource_shipped'),('mes_process_codes'),('mes_process_names'),
-  ('mes_stage_net'),('receive_outsource'),('record_production_by'),('ship_outsource')),
+  ('mes_stage_net'),('receive_outsource'),('record_production_by'),('ship_outsource'),('list_mes_none_reasons'),('list_mes_line_ready'),('set_mes_line_ready')),
 six(code) as (values ('cut'),('bend'),('weld'),('plate'),('paint'),('form')),
 used(src, code) as (
   select 'line_stages', stage from public.line_stages
@@ -37,8 +37,8 @@ select * from (
     case when to_regclass('public.mes_work_plans') is not null then 'OK' else 'STOP' end
   union all
   select 3, '이번 묶음이 이미 반영된 적 없는지',
-    coalesce((select string_agg(n, ', ') from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves')) v(n) where to_regclass('public.'||n) is not null), '새 표 없음'),
-    case when exists(select from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves')) v(n) where to_regclass('public.'||n) is not null) then 'STOP' else 'OK' end
+    coalesce((select string_agg(n, ', ') from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves'),('mes_line_ready')) v(n) where to_regclass('public.'||n) is not null), '새 표 없음'),
+    case when exists(select from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves'),('mes_line_ready')) v(n) where to_regclass('public.'||n) is not null) then 'STOP' else 'OK' end
   union all
   select 4, '바뀌는 기존 함수 8개가 알려진 운영본 그대로인지',
     coalesce('다름/없음: '||(select string_agg(e.name, ', ') from expect e left join norm n on n.name=e.name where n.h is distinct from e.h), '모두 같음'),
