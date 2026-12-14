@@ -75,3 +75,4 @@
 .wq-order li button{min-height:34px;min-width:34px;padding:0 6px}
 .wq-none-batch{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
 .wq-none-menu{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border:1px solid #c9d3de;border-radius:10px;background:#f7faff}
+.wq-reason-label{align-self:center;margin-right:2px;font-size:13px;font-weight:700;color:#64748b}

@@ -18,7 +18,7 @@ type Props={
  search:string;onSearch:(value:string)=>void;assignedStage?:string|null;worker:boolean;
  initialOrderId?:string;initialStage?:string;
  workNotes?:{line_id:string;note:string;stage_notes:Record<string,string>}[];
- // 공정 없음 품목의 구분(line_id → 구매품·재고·외주·사급). 공정 없는 품목은 공정 표에 안 나오므로 표 아래에 따로 보여준다.
+ // 품목 구분(line_id → 구매품·재고·외주·사급). 공정 있는 품목은 품목명 옆, 공정 없는 품목은 표 아래 목록에 보여준다.
  noneReasons?:Record<string,string>;
  done:(id:string,stage:string)=>number;remaining:(line:Line,stage:string)=>number;
  record:(line:Line,stage:string,quantity:number,actor?:WorkActor)=>Promise<void>;
@@ -288,7 +288,7 @@ export default function FieldWorkOrder(props:Props){
   const qtyOf=(line:Line)=>validPlan(line)?esc(format(Number(line.order_qty)/Number(line.factor))):'—';
   const head=all?['No.','품목명','두께','규격','단위','수량',...cols.map(code=>names[code])]:['No.','품목명','두께','규격','단위','수량','적요'];
   const body=list.map(line=>{
-   const base='<td class="c">'+line.line_no+'</td><td><b>'+esc(line.item_name)+'</b>'+(line.treatment?'<br><small>'+esc(line.treatment)+'</small>':'')+noteOf(line)+'</td><td class="c">'+esc(line.thickness||'—')+'</td><td>'+esc(line.spec||'—')+'</td><td class="c">'+esc(line.production_unit||'—')+'</td><td class="r">'+qtyOf(line)+'</td>';
+   const base='<td class="c">'+line.line_no+'</td><td><b>'+esc(line.item_name)+'</b>'+(noneReasons?.[line.id]?' ['+esc(noneReasons[line.id])+']':'')+(line.treatment?'<br><small>'+esc(line.treatment)+'</small>':'')+noteOf(line)+'</td><td class="c">'+esc(line.thickness||'—')+'</td><td>'+esc(line.spec||'—')+'</td><td class="c">'+esc(line.production_unit||'—')+'</td><td class="r">'+qtyOf(line)+'</td>';
    if(all)return '<tr>'+base+cols.map(code=>{if(!stagesOf(line).includes(code))return '<td class="c none">—</td>';const d=round(done(line.id,code));return doneAt(line,code)?'<td class="c ok">완료</td>':'<td class="r">'+(d>0?esc(format(d)):'')+'</td>';}).join('')+'</tr>';
    return '<tr>'+base+'<td>'+esc(line.item_note||'')+'</td></tr>';
   }).join('');
@@ -465,7 +465,7 @@ export default function FieldWorkOrder(props:Props){
       const ready=validPlan(line);const finished=lineAllDone(line);
       return <tr key={line.id} className={finished?'fw-finished':lineStarted(line)?'fw-partial':''}>
        <td><span className="fw-all-no">{line.line_no}</span></td>
-       <td><strong>{line.item_name}</strong><small>{line.thickness?line.thickness+' · ':''}{line.treatment||'—'}</small>{(()=>{const wn=workNotes?.find(n=>n.line_id===line.id);return wn?.note?<span className="fw-work-note"><em>특이 {wn.note}</em></span>:null;})()}</td>
+       <td><strong>{line.item_name}</strong>{noneReasons?.[line.id]&&<span className="fw-none-tag" title="품목 구분">{noneReasons[line.id]}</span>}<small>{line.thickness?line.thickness+' · ':''}{line.treatment||'—'}</small>{(()=>{const wn=workNotes?.find(n=>n.line_id===line.id);return wn?.note?<span className="fw-work-note"><em>특이 {wn.note}</em></span>:null;})()}</td>
        <td>{line.spec}</td>
        <td>{ready?format(Number(line.order_qty)/Number(line.factor)):'—'}<small>{line.production_unit||''}</small></td>
        {cols.map(code=>{
@@ -493,7 +493,7 @@ export default function FieldWorkOrder(props:Props){
       const makeAction=(kind:Action['kind'],quantity:number):Action=>({kind,orderId:order.id,stage,entries:[{line,quantity}]});
       const hasHistory=corrections.some(row=>row.line_id===line.id&&row.stage===stage);
       return <tr key={line.id} className={checked?'fw-selected':finished?'fw-finished':doneQty>0?'fw-partial':''}>
-       <td><button type="button" className="fw-number-check" role="checkbox" aria-checked={checked} aria-label={line.line_no+'번 품목 선택'} disabled={busy||!canWrite||!ready||finished} onClick={()=>toggle(line)}>{line.line_no}</button></td><td><strong>{line.item_name}</strong><small>{line.treatment||'—'}</small>{(()=>{const wn=workNotes?.find(n=>n.line_id===line.id);const sn=wn?.stage_notes?.[stage];return wn&&(wn.note||sn)?<span className="fw-work-note">{wn.note&&<em>특이 {wn.note}</em>}{sn&&<em>{names[stage]} {sn}</em>}</span>:null;})()}</td>
+       <td><button type="button" className="fw-number-check" role="checkbox" aria-checked={checked} aria-label={line.line_no+'번 품목 선택'} disabled={busy||!canWrite||!ready||finished} onClick={()=>toggle(line)}>{line.line_no}</button></td><td><strong>{line.item_name}</strong>{noneReasons?.[line.id]&&<span className="fw-none-tag" title="품목 구분">{noneReasons[line.id]}</span>}<small>{line.treatment||'—'}</small>{(()=>{const wn=workNotes?.find(n=>n.line_id===line.id);const sn=wn?.stage_notes?.[stage];return wn&&(wn.note||sn)?<span className="fw-work-note">{wn.note&&<em>특이 {wn.note}</em>}{sn&&<em>{names[stage]} {sn}</em>}</span>:null;})()}</td>
        <td>{line.thickness||'—'}</td><td>{line.spec}</td><td>{line.production_unit||'—'}</td>
        <td>{ready?format(Number(line.order_qty)/Number(line.factor)):'—'}{(line.order_unit!==line.production_unit||Number(line.factor)!==1)&&<small>수주 {format(Number(line.order_qty))} {line.order_unit}</small>}</td>
        <td>{line.item_note||'—'}</td><td className="fw-paper-done">{format(doneQty)}</td><td>{ready?format(remainingQty):'—'}{prev&&ready&&!finished&&<small className={wait?'fw-prev-wait':'fw-prev'}>앞 {names[prev]||prev} {format(round(done(line.id,prev)))}{wait?' · 대기':''}</small>}</td>
