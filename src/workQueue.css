@@ -73,3 +73,5 @@
 .wq-order li{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 8px;border:1px solid #b9c8d8;border-radius:8px;background:#fff;color:#33475b}
 .wq-order li b{color:#193e93}
 .wq-order li button{min-height:34px;min-width:34px;padding:0 6px}
+.wq-none-batch{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.wq-none-menu{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border:1px solid #c9d3de;border-radius:10px;background:#f7faff}

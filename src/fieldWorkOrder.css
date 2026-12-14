@@ -364,3 +364,11 @@ body.fw-fullscreen .field-work{border-radius:0;padding:6px!important}
 .fw-tab-mine{font-weight:800}
 .fw-prev{display:block;color:#4e5d70}
 .fw-prev-wait{display:block;color:#a15c00;font-weight:700}
+/* 공정 없음 품목(공정 표에 안 나오는 품목) 목록 */
+.fw-none-lines{margin:10px 0;padding:10px 12px;border:1px dashed #b7c3d1;border-radius:10px;background:#f8fafc;font-size:15px;color:#33475e}
+.fw-none-lines ul{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:4px}
+.fw-none-lines li b{display:inline-block;min-width:26px;color:#52647d}
+.fw-none-lines li small{color:#64748b}
+.fw-none-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#e3edf9;color:#173f94;font-size:13px;font-weight:700}
+.fw-none-tag.is-empty{background:#eef1f4;color:#6b7785;font-weight:500}
+.fw-none-lines summary{cursor:pointer}

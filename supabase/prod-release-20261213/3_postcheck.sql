@@ -14,14 +14,15 @@ fns(n, sig) as (values
   ('correct_production','correct_production(uuid,text,numeric,text)'),
   ('ship_outsource','ship_outsource(uuid,text,numeric,text,text,uuid,uuid)'),
   ('cancel_outsource_ship','cancel_outsource_ship(uuid,text,numeric,text,uuid,uuid)'),
-  ('receive_outsource','receive_outsource(uuid,text,numeric,uuid,uuid)')),
+  ('receive_outsource','receive_outsource(uuid,text,numeric,uuid,uuid)'),
+  ('list_mes_none_reasons','list_mes_none_reasons()')),
 f as (select n, coalesce(to_regprocedure('public.'||sig),
         (select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname=n limit 1)) as oid from fns),
 tbls(n) as (values
   ('mes_ecount_imports'),('mes_order_deletion_audit'),('mes_processes'),('mes_workstations'),('mes_workstation_processes'),
   ('mes_workstation_users'),('mes_workers'),('mes_workstation_workers'),('mes_outsource_moves'))
 select * from (
-  select 1 as no, '새·바뀐 함수 19개' as 항목,
+  select 1 as no, '새·바뀐 함수 20개' as 항목,
     coalesce('없음: '||(select string_agg(n, ', ') from f where oid is null), '모두 있음') as 결과,
     case when exists(select from f where oid is null) then 'FAIL' else 'OK' end as 판정
   union all

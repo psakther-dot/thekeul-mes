@@ -18,6 +18,8 @@ type Props={
  search:string;onSearch:(value:string)=>void;assignedStage?:string|null;worker:boolean;
  initialOrderId?:string;initialStage?:string;
  workNotes?:{line_id:string;note:string;stage_notes:Record<string,string>}[];
+ // 공정 없음 품목의 구분(line_id → 구매품·재고·외주·사급). 공정 없는 품목은 공정 표에 안 나오므로 표 아래에 따로 보여준다.
+ noneReasons?:Record<string,string>;
  done:(id:string,stage:string)=>number;remaining:(line:Line,stage:string)=>number;
  record:(line:Line,stage:string,quantity:number,actor?:WorkActor)=>Promise<void>;
  correct:(line:Line,stage:string,quantity:number,reason:string,actor?:WorkActor)=>Promise<void>;refresh:()=>Promise<void>;
@@ -52,7 +54,7 @@ const sorts={due:'납기 빠른순',due_desc:'납기 늦은순',customer:'거래
 type Sort=keyof typeof sorts;
 
 export default function FieldWorkOrder(props:Props){
- const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage,workNotes,onDelete}=props;
+ const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage,workNotes,noneReasons,onDelete}=props;
  const actors=props.actors??{workstations:[],workers:[]};
  // 담당공정: 내가 속한 작업장들의 공정(표시 순서). 없으면 작업자 계정의 기존 담당 공정
  const myStages=Object.keys(names).filter(code=>actors.workstations.some(w=>w.processes.includes(code)));
@@ -501,6 +503,9 @@ export default function FieldWorkOrder(props:Props){
      })}{!shown.length&&<tr><td colSpan={10}>표시할 품목이 없습니다.</td></tr>}</tbody>
     </table>
    </div>}
+   {(()=>{const none=lines.filter(line=>line.order_id===order.id&&!lineStageMap.has(line.id)).sort((a,b)=>a.line_no-b.line_no);
+    return none.length>0&&<details className="fw-none-lines" open={none.length<=5}><summary><strong>공정 없음 품목 {none.length}개</strong><small> · 작업 없이 출고(구매품·재고 등){none.length>5?' · 눌러서 펼치기':''}</small></summary>
+     <ul>{none.map(line=><li key={line.id}><b>{line.line_no}</b> {line.item_name}{line.spec?<small> {line.spec}</small>:null} · {format(Number(line.order_qty))} {line.order_unit}<span className={'fw-none-tag'+(noneReasons?.[line.id]?'':' is-empty')}>{noneReasons?.[line.id]||'구분 없음'}</span></li>)}</ul></details>;})()}
    <div className="fw-paper-footer"><button type="button" className="secondary" disabled={!lastHere||busy||!canWrite} onClick={()=>{if(lastHere)open(lastHere);}}>마지막 등록 취소</button><small>수량·완료·잔여는 생산단위 기준</small></div>
   </div>}
   <p role="status">{status}</p>
