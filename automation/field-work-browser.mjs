@@ -9,9 +9,9 @@ const lines=orders.flatMap((order,index)=>Array.from({length:[21,70,120][index]}
  id:order.id+'-'+(i+1),order_id:order.id,line_no:i+1,item_name:'CABLE DUCT',spec:'W100*H100',thickness:'1.6T',treatment:'GI+회색',
  item_note:i===0?'236장':'45도',order_qty:i===0?708:20,order_unit:i===0?'M':'EA',production_unit:i===0?'장':'EA',factor:i===0?3:1,
 })));
-const stages=lines.flatMap(line=>['cut',...(line.line_no%2?[]:['weld'])].map(stage=>({line_id:line.id,stage})));
-const entries=lines.filter(l=>l.order_id==='order-21').map(l=>({line_id:l.id,stage:'cut',qty:l.line_no===1?236:20})),corrections=[];
-const initialCount=entries.length;
+// 2026-12-14 개발 방향 변경: 공정 등록 폐지. 기존 작업지시서 화면 양식 그대로, 실적 등록 대신 출하팀(관리자) 완료 체크를 검증한다.
+const ready=new Map(lines.filter(l=>l.order_id==='order-21').map(l=>[l.id,{line_id:l.id,ready_at:new Date().toISOString(),ready_by_name:'검증'}]));
+const calls=[];
 const boot=`
 window.THEKEUL_MES_CONFIG={supabaseUrl:location.origin,supabasePublishableKey:'fixture-key'};
 localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:'fixture',refresh_token:'fixture',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:${JSON.stringify(uid)},email:'fixture@example.test'}}));
@@ -22,14 +22,14 @@ const scenario=`
  const check=(condition,context)=>{if(!condition)throw Error(context);};
  const wait=async fn=>{for(let i=0;i<120;i++){if(fn())return;await new Promise(r=>setTimeout(r,40));}throw Error('시간 초과 '+fn);};
  const button=(text)=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
- const register=(n)=>find('[aria-label="'+n+'번 실적 등록"]').click();
- const confirm=()=>find('.fw-dialog button[type=submit]').click();
  const choose=n=>find('[aria-label="'+n+'번 품목 선택"]').click();
+ window.confirm=()=>true;
  await wait(()=>button('작업지시서'));
  button('작업지시서').click();
  await wait(()=>document.querySelectorAll('.fw-list tbody tr').length===3);
  check(!find('.fw-detail-table'),'초기 목록 전용');
- check(find('.fw-list tbody tr:last-child').textContent.includes('공정완료'),'공정 완료 및 미완료 우선 정렬');
+ check(!find('.fw-stages'),'공정 탭 숨김');
+ check(find('.fw-list tbody tr:last-child').textContent.includes('완료'),'완료 발주서 뒤로 정렬');
  button('TEST-21').click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===21);
  check(find('.fw-note').textContent.includes('층별 포장'),'공통 특이사항');
  check(find('.fw-scroll tbody tr').textContent.includes('708 M'),'수주 수량');
@@ -43,32 +43,14 @@ const scenario=`
  check(scroll.scrollWidth<=scroll.clientWidth+1,'가로 스크롤');
  const head=scroll.querySelector('th'), y=head.getBoundingClientRect().y;
  scroll.scrollTop=300;check(Math.abs(y-head.getBoundingClientRect().y)<2,'고정 헤더');
- choose(71);register(70);await wait(()=>find('dialog').open);
- button('전량').click();await wait(()=>find('.fw-dialog input').value==='20');button('+10').click();
- check(find('.fw-dialog input').value==='20','전량 상한');
- const invalidInput=find('.fw-dialog input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(invalidInput,'21'); invalidInput.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,40));confirm();await wait(()=>find('.fw-dialog [role=alert]'));
- button('닫기').click();await wait(()=>!find('dialog').open);register(70);await wait(()=>find('dialog').open);
- button('+5').click();await wait(()=>find('.fw-dialog input').value==='5');confirm();await wait(()=>!find('dialog').open);
- check(scroll.scrollTop===300,'등록 후 스크롤');
- check(find('[aria-label="71번 품목 선택"]').getAttribute('aria-checked')==='true','선택 유지');
- choose(72);await wait(()=>find('[aria-label="72번 품목 선택"]').getAttribute('aria-checked')==='true');check(find('.fw-pick-submit').textContent==='등록하기2','선택 수');find('.fw-pick-submit').click();await wait(()=>find('dialog').open);confirm();
- await wait(()=>!find('dialog').open);await wait(()=>!find('[aria-label="72번 실적 등록"]'));
- button('미완료').click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===118);
- button('마지막 등록 취소').click();await wait(()=>find('dialog').open);
- const reason=find('.fw-dialog label:last-of-type input');
- Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(reason,'검증 취소');
- reason.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,40));confirm();
- await wait(()=>!find('dialog').open);
- await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===119);
- register(73);await wait(()=>find('dialog').open);button('전량').click();await wait(()=>find('.fw-dialog input').value==='20');confirm();confirm();
- await wait(()=>!find('[aria-label="73번 실적 등록"]'));
+ find('[aria-label="70번 완료 체크"]').click();
+ await wait(()=>find('[aria-label="70번 완료 취소"]'));
+ choose(71);choose(72);await wait(()=>find('.fw-pick-submit').textContent==='완료 체크2');
+ find('.fw-pick-submit').click();await wait(()=>find('[aria-label="72번 완료 취소"]'));
+ find('[aria-label="70번 완료 취소"]').click();await wait(()=>find('[aria-label="70번 완료 체크"]'));
+ check(find('.fw-paper-summary').textContent.includes('완료 2'),'완료 수');
  button('← 뒤로').click();await wait(()=>button('TEST-120'));
- const row=button('TEST-120').closest('tr');
- check(row.textContent.includes('1%')&&row.textContent.includes('작업중'),'취소 반영 진행률');
- button('용접').click();await wait(()=>find('.fw-list tbody tr:last-child')?.textContent.includes('작업대기'));
- button('TEST-120').click();await wait(()=>find('.field-work').textContent.includes('조회 전용'));
- await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===60);
- check(!find('[aria-label="70번 실적 등록"]'),'타 공정 등록 차단');
+ check(button('TEST-120').closest('tr').textContent.includes('2/120'),'목록 완료율');
  document.body.dataset.fieldTest='pass';
 })().catch(e=>{document.body.dataset.fieldTest='fail';document.body.dataset.fieldError=e.message;});
 `;
@@ -83,15 +65,14 @@ const server=createServer(async(req,res)=>{
    res.setHeader('Content-Type','text/javascript');return res.end(name==='boot.js'?boot:scenario);
   }
   if(url.pathname.startsWith('/rest/v1/')){
-   if(name==='record_production'||name==='correct_production'){
+   if(name==='set_mes_lines_ready'){
     let raw='';for await(const buf of req)raw+=buf;
-    const row=JSON.parse(raw);
-    const entry={line_id:row.p_line_id,stage:row.p_stage,qty:row.p_qty};
-    if(name==='correct_production')corrections.push({...entry,id:'correction-1',reason:row.p_reason,created_at:new Date().toISOString(),created_by:uid});
-    else entries.push(entry);
-    return body(null);
+    const row=JSON.parse(raw);calls.push({ids:row.p_line_ids.length,ready:row.p_ready});
+    for(const id of row.p_line_ids){if(row.p_ready){if(!ready.has(id))ready.set(id,{line_id:id,ready_at:new Date().toISOString(),ready_by_name:'검증'});}else ready.delete(id);}
+    return body(row.p_line_ids.length);
    }
-   return body(({profiles:{user_id:uid,role:'worker',display_name:'현장 검증',stage:'cut'},orders,order_lines:lines,line_stages:stages,production_entries:entries,production_corrections:corrections})[name]??[]);
+   if(name==='list_mes_line_ready')return body([...ready.values()]);
+   return body(({profiles:{user_id:uid,role:'admin',display_name:'출하 검증',stage:null},orders,order_lines:lines})[name]??[]);
   }
   if(!/^\/(assets\/[\w.-]+|mes-config\.js)$/.test(url.pathname)){res.statusCode=404;return res.end();}
   res.setHeader('Content-Type',name.endsWith('.css')?'text/css':'text/javascript');
@@ -108,9 +89,8 @@ try{
   child.on('error',reject);child.on('close',code=>{clearTimeout(timeout);if(code!==0)reject(Error('Chrome exit '+code));else resolve(html);});
  });
  assert.match(output,/data-field-test="pass"/,output.match(/data-field-error="[^"]+"/)?.[0]??output.slice(-1200));
- assert.deepEqual(entries.slice(initialCount).map(row=>row.qty),[5,20,20,20]);
- assert.deepEqual(corrections.map(row=>row.qty),[20]);
- entries.length=initialCount;corrections.length=0;
+ assert.deepEqual(calls,[{ids:1,ready:true},{ids:2,ready:true},{ids:1,ready:false}]);
+ calls.length=0;for(const id of [...ready.keys()])if(!id.startsWith('order-21-'))ready.delete(id);
  }
  await mkdir('field-preview',{recursive:true});
  for(const [name,viewport] of [['tablet','768,1024'],['desktop','1440,900']]){
@@ -119,5 +99,5 @@ try{
    child.stderr.resume();child.stdout.resume();child.on('error',reject);child.on('close',code=>code===0?resolve():reject(Error('Screenshot exit '+code)));
   });
  }
- console.log('PASS: portrait tablet and desktop Chrome, 21/70/120 rows, units, sticky header, partial and batch, preserved scroll/selection, read-only alternate stage');
+ console.log('PASS: portrait tablet and desktop Chrome, 21/70/120 rows, units, sticky header, line/selected completion check and cancel, list completion rate');
 }finally{server.close();}

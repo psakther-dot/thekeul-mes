@@ -20,7 +20,7 @@ newfns(name) as (values
   ('admin_delete_dispatch_requests'),('admin_delete_mes_orders'),('cancel_outsource_ship'),('check_mes_outsource'),
   ('check_mes_production_template_stages'),('check_mes_stage_flow'),('check_mes_work_actor'),('correct_production_by'),
   ('import_ecount_sales_order'),('match_ecount_products'),('mes_outsource_shipped'),('mes_process_codes'),('mes_process_names'),
-  ('mes_stage_net'),('receive_outsource'),('record_production_by'),('ship_outsource'),('list_mes_none_reasons'),('list_mes_line_ready'),('set_mes_line_ready')),
+  ('mes_stage_net'),('receive_outsource'),('record_production_by'),('ship_outsource'),('list_mes_none_reasons'),('list_mes_line_ready'),('set_mes_line_ready'),('set_mes_lines_ready')),
 six(code) as (values ('cut'),('bend'),('weld'),('plate'),('paint'),('form')),
 used(src, code) as (
   select 'line_stages', stage from public.line_stages

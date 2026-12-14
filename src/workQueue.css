@@ -76,3 +76,5 @@
 .wq-none-batch{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
 .wq-none-menu{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border:1px solid #c9d3de;border-radius:10px;background:#f7faff}
 .wq-reason-label{align-self:center;margin-right:2px;font-size:13px;font-weight:700;color:#64748b}
+
+.wq-reason-select{padding:7px 10px;border:1px solid #cfd8e3;border-radius:8px;font-size:14px;min-width:120px}

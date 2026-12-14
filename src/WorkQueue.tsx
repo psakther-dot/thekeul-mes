@@ -30,6 +30,11 @@ const dateTime=(v?:string|null)=>v?new Date(v).toLocaleString('ko-KR',{month:'2-
 // 품목 구분(구매품·재고·외주·사급): 공정 없음 품목뿐 아니라 공정이 있는 품목도 고를 수 있다(예: 재고 + 도장).
 // 작업대기 계획 JSON의 noneReason에 저장(예전 이름 그대로), 작업지시서·발주서 조회는 DB list_mes_none_reasons로 읽는다.
 const noneReasons=['구매품','재고','외주','사급'];
+// 2026-12-14 개발 방향 변경: 공정 등록 폐지. 작업대기에서는 발주서 내용(수량·규격)만 확인하고 공정 지정 없이 작업지시한다.
+// 모든 품목은 '공정 없음'으로 작업지시되고(구분·특이사항은 그대로 저장), 완료는 작업지시서에서 출하팀이 체크한다.
+// 공정 지정 화면을 다시 쓰려면 STAGE_MODE를 true로 바꾸면 된다(코드·DB 함수는 그대로 둠).
+const STAGE_MODE=false;
+const simplePlan=(p:Plan,item:Item):Plan=>{const unit=(item.unit||'').trim().toUpperCase();return {...p,none:true,stages:[],stageNotes:{},...(units.includes(unit)?{productionUnit:unit,factor:'1'}:{})};};
 const uniq=(list:string[])=>list.filter((c,i)=>typeof c==='string'&&list.indexOf(c)===i);
 
 function emptyPlan(item:Item):Plan{
@@ -154,6 +159,19 @@ export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db
  }
  async function instruct(){
   if(!detail||lock.current)return;
+  if(!STAGE_MODE){
+   if(dirty&&!window.confirm('저장하지 않은 변경(구분·특이사항)이 있습니다. 그대로 작업지시에 반영됩니다. 계속할까요?'))return;
+   if(!window.confirm(`${detail.order_no} 작업지시를 실행합니다.\n\n- 품목 ${plans.length}개\n- 작업지시 후에는 작업대기에서 빠지고 작업지시서에 추가됩니다.\n- 수량·규격 수정은 작업지시 전에 발주서 조회 > 수정에서 하세요.\n\n계속할까요?`))return;
+   const payload=toPayload(plans.map((p,i)=>simplePlan(p,detail.lines[i])));
+   lock.current=true;setBusy(true);setMessage('');
+   try{
+    const {data,error}=await db.rpc('instruct_mes_work_order',{p_order_id:detail.id,p_revision:detail.revision,p_lines:payload});
+    if(error)throw new Error(error.message);
+    setDirty(false);await onInstructed();setDone({orderNo:detail.order_no,id:String(data)});setDetail(null);setPlans([]);await loadList();
+   }catch(e:any){setMessage('작업지시 실패: '+(e?.message||e)+' (작업대기 상태는 그대로입니다)');}
+   finally{lock.current=false;setBusy(false);}
+   return;
+  }
   const unset=plans.map((p,i)=>lineState(p)==='unset'?i:-1).filter(i=>i>=0);
   if(unset.length){setMissing(unset);const sub=unset.filter(i=>needsSub(plans[i]));setMessage((sub.length?`절단 하위공정(샤링·레이저·NCT)을 고르지 않은 품목: ${sub.map(i=>i+1).join(', ')}번. `:'')+`공정이 지정되지 않은 품목이 ${unset.length}개 있습니다(${unset.map(i=>i+1).join(', ')}번). 공정을 고르거나 '공정 없음'으로 지정해야 작업지시할 수 있습니다.`);return;}
   const noneCount=plans.filter(p=>p.none).length;
@@ -175,11 +193,11 @@ export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db
  async function instructChosen(){
   if(lock.current)return;
   const picked=listRows.filter(r=>chosen[r.id]);
-  const targets=picked.filter(r=>statusOf(r)==='done'&&!r.plan_stale);
+  const targets=STAGE_MODE?picked.filter(r=>statusOf(r)==='done'&&!r.plan_stale):picked.filter(r=>!r.removed_at);
   if(!targets.length){setMessage('선택한 발주서 중 공정 지정이 끝난 발주서가 없습니다. 공정 지정 완료된 발주서만 작업지시할 수 있습니다.');return;}
   if(!window.confirm((picked.length>targets.length?`※ 공정 지정이 덜 끝난 ${picked.length-targets.length}건은 빼고 진행합니다.
 
-`:'')+`선택한 발주서 ${targets.length}건을 저장된 공정대로 작업지시합니다.\n\n${targets.map(r=>'- '+r.order_no+' '+(r.customer||'')).join('\n')}\n\n작업지시 후에는 작업대기에서 빠지고 작업지시서에 추가됩니다. 계속할까요?`))return;
+`:'')+`선택한 발주서 ${targets.length}건을 ${STAGE_MODE?'저장된 공정대로 ':''}작업지시합니다.\n\n${targets.map(r=>'- '+r.order_no+' '+(r.customer||'')).join('\n')}\n\n작업지시 후에는 작업대기에서 빠지고 작업지시서에 추가됩니다. 계속할까요?`))return;
   lock.current=true;setBusy(true);setMessage('');setDone(null);
   const ok:string[]=[],fail:string[]=[];let lastId='';
   try{
@@ -188,8 +206,9 @@ export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db
     const d=data as Detail|null;
     if(error||!d){fail.push(`${r.order_no}(불러오기 실패)`);continue;}
     const saved=d.plan&&d.plan.revision===d.revision&&Array.isArray(d.plan.lines)&&d.plan.lines.length===d.lines.length?d.plan.lines:null;
-    if(!saved||saved.some((x,i)=>lineState(normalize(x,d.lines[i]))==='unset')){fail.push(`${r.order_no}(공정 미지정 품목 있음)`);continue;}
-    const res=await db.rpc('instruct_mes_work_order',{p_order_id:r.id,p_revision:d.revision,p_lines:saved});
+    if(STAGE_MODE&&(!saved||saved.some((x,i)=>lineState(normalize(x,d.lines[i]))==='unset'))){fail.push(`${r.order_no}(공정 미지정 품목 있음)`);continue;}
+    const linesToSend=STAGE_MODE?saved:toPayload(d.lines.map((item,i)=>simplePlan(saved?normalize(saved[i],item):emptyPlan(item),item)));
+    const res=await db.rpc('instruct_mes_work_order',{p_order_id:r.id,p_revision:d.revision,p_lines:linesToSend});
     if(res.error)fail.push(`${r.order_no}(${res.error.message})`);else{ok.push(r.order_no);lastId=String(res.data);}
    }
    if(ok.length)await onInstructed();
@@ -249,63 +268,65 @@ ${list}
  const has=(v:string|null|undefined,q:string)=>String(v||'').toLowerCase().includes(q.trim().toLowerCase());
  const listRows=rows.filter(r=>(filter==='removed'?!!r.removed_at:!r.removed_at&&(filter==='all'||statusOf(r)===filter))&&has(r.order_no,qNo)&&has(r.customer,qCustomer)&&has(r.project,qProject)).sort((a,b)=>b.order_no.localeCompare(a.order_no));
  const chosenCount=listRows.filter(r=>chosen[r.id]).length;
- const readyCount=listRows.filter(r=>chosen[r.id]&&statusOf(r)==='done'&&!r.plan_stale).length;
+ const readyCount=STAGE_MODE?listRows.filter(r=>chosen[r.id]&&statusOf(r)==='done'&&!r.plan_stale).length:listRows.filter(r=>chosen[r.id]&&!r.removed_at).length;
  const setCount=plans.filter(p=>lineState(p)!=='unset').length;
  const allPicked=plans.length>0&&picked.size===plans.length;
 
- if(detail)return <section className="wq wq-detail" aria-label="작업공정 지정">
+ if(detail)return <section className="wq wq-detail" aria-label={STAGE_MODE?'작업공정 지정':'작업지시 전 품목 확인'}>
   <div className="wq-detail-head">
    <button type="button" className="secondary" disabled={busy} onClick={closeDetail}>← 작업대기 목록</button>
    <div><h2>{detail.order_no}</h2><p>{detail.header.customer||'—'} · {detail.header.project||'현장명 없음'}</p></div>
-   <dl><div><dt>발주일</dt><dd>{shortDate(detail.header.date)}</dd></div><div><dt>납기일</dt><dd>{shortDate(detail.header.due)}</dd></div><div><dt>품목</dt><dd>{detail.lines.length}개</dd></div><div><dt>공정 지정</dt><dd className={setCount===plans.length?'is-done':''}>{setCount}/{plans.length}</dd></div></dl>
+   <dl><div><dt>발주일</dt><dd>{shortDate(detail.header.date)}</dd></div><div><dt>납기일</dt><dd>{shortDate(detail.header.due)}</dd></div><div><dt>품목</dt><dd>{detail.lines.length}개</dd></div>{STAGE_MODE&&<div><dt>공정 지정</dt><dd className={setCount===plans.length?'is-done':''}>{setCount}/{plans.length}</dd></div>}</dl>
   </div>
+  {!STAGE_MODE&&<p className="hint wq-simple-hint">품목·수량·규격을 확인하고 작업지시하세요. 수량·규격을 고쳐야 하면 작업지시 전에 <b>발주서 조회 → 발주번호 → 수정</b>에서 고칩니다. 구분(구매품·재고·외주·사급)과 특이사항은 필요할 때만 적습니다.</p>}
   {detail.plan&&<p className="wq-saved">마지막 저장 {dateTime(detail.plan.saved_at)}{detail.plan.saved_by?` · ${detail.plan.saved_by}`:''}{dirty&&<b> · 저장 안 된 변경 있음</b>}</p>}
   <div className="wq-batch" role="group" aria-label="선택 품목 일괄 지정">
    <button type="button" className="secondary wq-pick-all" disabled={busy} aria-pressed={allPicked} onClick={()=>setPicked(allPicked?new Set():new Set(plans.map((_,i)=>i)))}><span className="wq-box" aria-hidden="true">{allPicked?'✓':''}</span>{allPicked?'전체 해제':'전체 선택'}</button>
    <span className="wq-batch-label">선택 {picked.size}개에</span>
-   <div className="wq-chips"><StagePicker all={allProcesses} value={batch} onChange={setBatch} open={groupOpen('batch')} onOpen={setGroupOpen('batch')} cls="wq-chip"/></div>
+   {STAGE_MODE&&<><div className="wq-chips"><StagePicker all={allProcesses} value={batch} onChange={setBatch} open={groupOpen('batch')} onOpen={setGroupOpen('batch')} cls="wq-chip"/></div>
    <button type="button" disabled={busy||!picked.size||!batch.length} onClick={()=>applyBatch('stages')}>공정 일괄 적용</button>
    <span className="wq-none-batch"><button type="button" className="secondary" disabled={busy||!picked.size} aria-expanded={noneMenu} onClick={()=>setNoneMenu(v=>!v)}>공정 없음 ▾</button>
-    {noneMenu&&picked.size>0&&<span className="wq-none-menu" role="group" aria-label="일괄 공정 없음 구분">{noneReasons.map(r=><button type="button" key={r} className="secondary" disabled={busy} onClick={()=>applyBatch('none',r)}>{r}</button>)}<button type="button" className="secondary" disabled={busy} onClick={()=>applyBatch('none')}>구분 그대로</button></span>}</span>
+    {noneMenu&&picked.size>0&&<span className="wq-none-menu" role="group" aria-label="일괄 공정 없음 구분">{noneReasons.map(r=><button type="button" key={r} className="secondary" disabled={busy} onClick={()=>applyBatch('none',r)}>{r}</button>)}<button type="button" className="secondary" disabled={busy} onClick={()=>applyBatch('none')}>구분 그대로</button></span>}</span></>}
    <span className="wq-none-batch"><button type="button" className="secondary" disabled={busy||!picked.size} aria-expanded={reasonMenu} onClick={()=>setReasonMenu(v=>!v)}>구분 ▾</button>
     {reasonMenu&&picked.size>0&&<span className="wq-none-menu" role="group" aria-label="일괄 구분(공정은 그대로)">{noneReasons.map(r=><button type="button" key={r} className="secondary" disabled={busy} onClick={()=>applyBatch('reason',r)}>{r}</button>)}<button type="button" className="secondary" disabled={busy} onClick={()=>applyBatch('reason','')}>구분 해제</button></span>}</span>
-   <button type="button" className="secondary" disabled={busy||!picked.size} onClick={()=>applyBatch('template')}>기본 공정</button>
-   <button type="button" className="secondary" disabled={busy||!picked.size} onClick={()=>applyBatch('clear')}>지정 해제</button>
+   {STAGE_MODE&&<><button type="button" className="secondary" disabled={busy||!picked.size} onClick={()=>applyBatch('template')}>기본 공정</button>
+   <button type="button" className="secondary" disabled={busy||!picked.size} onClick={()=>applyBatch('clear')}>지정 해제</button></>}
   </div>
   <div className="wq-table-wrap"><table className="wq-lines">
    <colgroup><col style={{width:'50px'}}/><col style={{width:'22%'}}/><col style={{width:'9%'}}/><col/><col style={{width:'132px'}}/></colgroup>
-   <thead><tr><th>선택</th><th>품목 / 규격</th><th>수량</th><th>작업공정</th><th>생산단위 · 특이사항</th></tr></thead>
+   <thead><tr><th>선택</th><th>품목 / 규격</th><th>수량</th><th>{STAGE_MODE?'작업공정':'구분'}</th><th>{STAGE_MODE?'생산단위 · 특이사항':'특이사항'}</th></tr></thead>
    <tbody>{detail.lines.map((item,i)=>{const p=plans[i];if(!p)return null;const st=lineState(p);const unit=(item.unit||'').toUpperCase();const on=picked.has(i);
     return <React.Fragment key={i}><tr className={(on?'is-selected ':'')+(missing.includes(i)?'is-missing ':'')+'wq-state-'+st}>
      <td className="wq-center"><button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${i+1}번 품목 선택`} disabled={busy} onClick={()=>setPicked(old=>{const n=new Set(old);if(n.has(i))n.delete(i);else n.add(i);return n;})}>{i+1}</button></td>
      <td><strong>{item.name}</strong><small>{[item.spec,item.thickness&&(/t$/i.test(item.thickness.trim())?item.thickness.trim():`${item.thickness.trim()}T`)].filter(Boolean).join(' · ')||'—'}</small>{item.code&&<small className="wq-code">{item.code}{item.template?' · 기본공정 있음':''}</small>}</td>
      <td>{item.qty} {item.unit}{item.due&&<small>납기 {shortDate(item.due)}</small>}</td>
-     <td><div className="wq-stage-row"><StagePicker all={allProcesses} value={p.stages} onChange={next=>update(i,{none:false,stages:next})} open={groupOpen(String(i))} onOpen={setGroupOpen(String(i))} disabled={busy} cls="wq-stage"/>
-      <button type="button" className={'wq-stage wq-none'+(p.none?' is-on':'')} aria-pressed={p.none} disabled={busy} onClick={()=>update(i,{none:!p.none,stages:[]})}>공정 없음</button></div>
-      {<div className="wq-none-reason" role="group" aria-label={`${i+1}번 품목 구분`}><span className="wq-reason-label">구분</span>{noneReasons.map(r=><button type="button" key={r} className={'wq-stage'+(p.noneReason===r?' is-on':'')} aria-pressed={p.noneReason===r} disabled={busy} onClick={()=>update(i,{noneReason:p.noneReason===r?'':r})}>{r}</button>)}</div>}
-      <span className={'wq-line-state wq-ls-'+st}>{st==='unset'?(p.noneReason?p.noneReason+' · ':'')+(needsSub(p)?'절단 하위공정(샤링·레이저·NCT)을 고르세요':'미지정'):st==='none'?(p.noneReason?'공정 없음 · '+p.noneReason:'공정 없음(구분을 고를 수 있음)')+' — 작업지시서 아래 공정 없음 품목에 표시':(p.noneReason?p.noneReason+' · ':'')+p.stages.map(s=>stageName[s]).join(' → ')}</span></td>
-     <td><div className="wq-unit"><select aria-label={`${i+1}번 생산단위`} value={p.productionUnit} disabled={busy} onChange={e=>update(i,{productionUnit:e.target.value,factor:e.target.value===unit?'1':p.factor})}><option value="">단위</option>{units.map(u=><option key={u}>{u}</option>)}</select>
-      {p.productionUnit&&p.productionUnit!==unit&&<input aria-label={`${i+1}번 환산값`} inputMode="decimal" placeholder="환산" value={p.factor} disabled={busy} onChange={e=>update(i,{factor:e.target.value})}/>}</div>
-      <button type="button" className={'secondary wq-note-btn'+(p.note||Object.values(p.stageNotes).some(Boolean)?' has-note':'')} disabled={busy} aria-expanded={openNotes.has(i)} onClick={()=>setOpenNotes(old=>{const n=new Set(old);if(n.has(i))n.delete(i);else n.add(i);return n;})}>{openNotes.has(i)?'세부 설정 닫기':p.note||Object.values(p.stageNotes).some(Boolean)?'세부 설정 ✎':'세부 설정 +'}</button></td>
+     <td>{STAGE_MODE&&<div className="wq-stage-row"><StagePicker all={allProcesses} value={p.stages} onChange={next=>update(i,{none:false,stages:next})} open={groupOpen(String(i))} onOpen={setGroupOpen(String(i))} disabled={busy} cls="wq-stage"/>
+      <button type="button" className={'wq-stage wq-none'+(p.none?' is-on':'')} aria-pressed={p.none} disabled={busy} onClick={()=>update(i,{none:!p.none,stages:[]})}>공정 없음</button></div>}
+      {!STAGE_MODE&&<select className="wq-reason-select" aria-label={`${i+1}번 품목 구분`} value={p.noneReason} disabled={busy} onChange={e=>update(i,{noneReason:e.target.value})}><option value="">구분 없음</option>{noneReasons.map(r=><option key={r}>{r}</option>)}</select>}
+      {STAGE_MODE&&<div className="wq-none-reason" role="group" aria-label={`${i+1}번 품목 구분`}><span className="wq-reason-label">구분</span>{noneReasons.map(r=><button type="button" key={r} className={'wq-stage'+(p.noneReason===r?' is-on':'')} aria-pressed={p.noneReason===r} disabled={busy} onClick={()=>update(i,{noneReason:p.noneReason===r?'':r})}>{r}</button>)}</div>}
+      {STAGE_MODE&&<span className={'wq-line-state wq-ls-'+st}>{st==='unset'?(p.noneReason?p.noneReason+' · ':'')+(needsSub(p)?'절단 하위공정(샤링·레이저·NCT)을 고르세요':'미지정'):st==='none'?(p.noneReason?'공정 없음 · '+p.noneReason:'공정 없음(구분을 고를 수 있음)')+' — 작업지시서 아래 공정 없음 품목에 표시':(p.noneReason?p.noneReason+' · ':'')+p.stages.map(s=>stageName[s]).join(' → ')}</span>}</td>
+     <td>{STAGE_MODE&&<div className="wq-unit"><select aria-label={`${i+1}번 생산단위`} value={p.productionUnit} disabled={busy} onChange={e=>update(i,{productionUnit:e.target.value,factor:e.target.value===unit?'1':p.factor})}><option value="">단위</option>{units.map(u=><option key={u}>{u}</option>)}</select>
+      {p.productionUnit&&p.productionUnit!==unit&&<input aria-label={`${i+1}번 환산값`} inputMode="decimal" placeholder="환산" value={p.factor} disabled={busy} onChange={e=>update(i,{factor:e.target.value})}/>}</div>}
+      <button type="button" className={'secondary wq-note-btn'+(p.note||Object.values(p.stageNotes).some(Boolean)?' has-note':'')} disabled={busy} aria-expanded={openNotes.has(i)} onClick={()=>setOpenNotes(old=>{const n=new Set(old);if(n.has(i))n.delete(i);else n.add(i);return n;})}>{STAGE_MODE?(openNotes.has(i)?'세부 설정 닫기':p.note||Object.values(p.stageNotes).some(Boolean)?'세부 설정 ✎':'세부 설정 +'):(openNotes.has(i)?'특이사항 닫기':p.note?'특이사항 ✎':'특이사항 +')}</button></td>
     </tr>
     {openNotes.has(i)&&<tr className="wq-note-row"><td/><td colSpan={4}>
-     {!p.none&&p.stages.length>1&&<div className="wq-order" role="group" aria-label={`${i+1}번 공정 순서`}><span>공정 순서</span><ol>{p.stages.map((s,k)=><li key={s}><b>{k+1}</b>{stageName[s]||s}
+     {STAGE_MODE&&!p.none&&p.stages.length>1&&<div className="wq-order" role="group" aria-label={`${i+1}번 공정 순서`}><span>공정 순서</span><ol>{p.stages.map((s,k)=><li key={s}><b>{k+1}</b>{stageName[s]||s}
       <button type="button" className="secondary" aria-label={`${stageName[s]} 앞으로`} disabled={busy||k===0} onClick={()=>moveStage(i,k,-1)}>◀</button>
       <button type="button" className="secondary" aria-label={`${stageName[s]} 뒤로`} disabled={busy||k===p.stages.length-1} onClick={()=>moveStage(i,k,1)}>▶</button></li>)}</ol></div>}
      <label>세부작업 내용 · 특이사항<textarea rows={2} maxLength={1000} value={p.note} disabled={busy} onChange={e=>update(i,{note:e.target.value})} placeholder="예: 도면 2번 기준, 모서리 R가공"/></label>
-     {!p.none&&p.stages.length>0&&<div className="wq-stage-notes">{p.stages.map(s=><label key={s}>{stageName[s]} 작업 특이사항<input maxLength={500} value={p.stageNotes[s]||''} disabled={busy} onChange={e=>update(i,{stageNotes:{...p.stageNotes,[s]:e.target.value}})}/></label>)}</div>}
+     {STAGE_MODE&&!p.none&&p.stages.length>0&&<div className="wq-stage-notes">{p.stages.map(s=><label key={s}>{stageName[s]} 작업 특이사항<input maxLength={500} value={p.stageNotes[s]||''} disabled={busy} onChange={e=>update(i,{stageNotes:{...p.stageNotes,[s]:e.target.value}})}/></label>)}</div>}
     </td></tr>}</React.Fragment>;})}</tbody>
   </table></div>
   <p role="status" className="wq-message">{message}</p>
   <div className="wq-actions">
    <button type="button" className="secondary wq-save" disabled={busy} onClick={()=>void save()}>저장</button>
-   <button type="button" className="wq-instruct" disabled={busy} onClick={()=>void instruct()}>작업지시 <span>{setCount}/{plans.length}</span></button>
+   <button type="button" className="wq-instruct" disabled={busy} onClick={()=>void instruct()}>작업지시 <span>{STAGE_MODE?`${setCount}/${plans.length}`:`${plans.length}품목`}</span></button>
   </div>
  </section>;
 
  return <section className="wq order-lookup mes-lookup-section" aria-label="작업대기">
   <div className="row"><h2>작업대기</h2><button type="button" className="secondary" disabled={loading||busy} onClick={()=>void loadList()}>새로고침</button></div>
-  <p className="hint">발주서 조회에서 작업대기로 보낸 발주서입니다. 발주번호를 누르면 품목별 작업공정을 지정·저장할 수 있고, 공정 지정이 끝난 발주서는 선택해서 바로 작업지시할 수 있습니다.</p>
+  <p className="hint">발주서 조회에서 작업대기로 보낸 발주서입니다. {STAGE_MODE?'발주번호를 누르면 품목별 작업공정을 지정·저장할 수 있고, 공정 지정이 끝난 발주서는 선택해서 바로 작업지시할 수 있습니다.':'발주번호를 누르면 품목·수량·규격을 확인할 수 있습니다. 확인이 끝난 발주서는 번호를 골라 바로 작업지시합니다(공정 지정 없음).'}</p>
   {done&&<div className="wq-done" role="status"><span><b>{done.orderNo}</b> 작업지시 완료 — 작업지시서에 추가되었습니다.</span><button type="button" onClick={()=>onOpenWork(done.id)}>작업지시서 보기</button></div>}
   <div className="mes-lookup-tools">
    <input aria-label="발주번호 검색" placeholder="발주번호 검색" value={qNo} onChange={e=>setQNo(e.target.value)}/>
@@ -314,12 +335,12 @@ ${list}
    <span>전체 {counts.all.toLocaleString()}건</span>
   </div>
   <div className="shipment-toolbar">
-   <div className="shipment-subtabs" role="group" aria-label="공정 지정 상태">{(['all','none','partial','done','removed'] as const).map(k=><button type="button" key={k} className={'shipment-status-pill'+(filter===k?' active':'')} aria-pressed={filter===k} onClick={()=>{setFilter(k);setChosen({});}}>{k==='all'?'전체':k==='removed'?'삭제됨':statusLabel[k].replace('공정 ','')} <span className="shipment-pill-count">{counts[k]}</span></button>)}</div>
+   <div className="shipment-subtabs" role="group" aria-label="공정 지정 상태">{(STAGE_MODE?['all','none','partial','done','removed'] as const:['all','removed'] as const).map(k=><button type="button" key={k} className={'shipment-status-pill'+(filter===k?' active':'')} aria-pressed={filter===k} onClick={()=>{setFilter(k);setChosen({});}}>{k==='all'?'전체':k==='removed'?'삭제됨':statusLabel[k].replace('공정 ','')} <span className="shipment-pill-count">{counts[k]}</span></button>)}</div>
    <div className="shipment-bulk">
     <label><input type="checkbox" checked={listRows.length>0&&chosenCount===listRows.length} disabled={busy||!listRows.length} onChange={e=>setChosen(old=>({...old,...Object.fromEntries(listRows.map(r=>[r.id,e.target.checked]))}))}/> 전체 선택 ({chosenCount}/{listRows.length})</label>
     {filter==='removed'
      ?<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!chosenCount} onClick={()=>void removeOrRestore('restore')}>{`선택 ${chosenCount}건 되살리기`}</button>
-     :<><button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!readyCount} title="공정 지정이 끝난 발주서만 작업지시됩니다" onClick={()=>void instructChosen()}>{`선택 ${readyCount}건 작업지시`}</button>
+     :<><button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!readyCount} title={STAGE_MODE?'공정 지정이 끝난 발주서만 작업지시됩니다':'고른 발주서를 작업지시합니다'} onClick={()=>void instructChosen()}>{`선택 ${readyCount}건 작업지시`}</button>
       <button type="button" className="shipment-status-pill shipment-bulk-pill wq-remove-pill" disabled={busy||!chosenCount} onClick={()=>void removeOrRestore('remove')}>{`선택 ${chosenCount}건 삭제`}</button></>}
     {isAdmin&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-admin-delete" disabled={busy||!chosenCount} title="관리자: 되살릴 수 없게 완전히 지웁니다" onClick={()=>void purge()}>{`선택 ${chosenCount}건 완전 삭제`}</button>}
    </div>
@@ -328,11 +349,11 @@ ${list}
   <div className="mes-lookup-result">조회 결과 <strong>{listRows.length.toLocaleString()}</strong>건 <span>· 발주번호 최신순</span></div>
   <div className="mes-lookup-scroll"><table className="mes-lookup-table wq-queue-table">
    <colgroup><col style={{width:'62px'}}/><col style={{width:'108px'}}/><col style={{width:'130px'}}/><col style={{width:'180px'}}/><col/><col style={{width:'80px'}}/></colgroup>
-   <thead><tr><th className="mes-lookup-col-check">선택</th><th>발주번호</th><th>공정 지정</th><th>거래처명</th><th>프로젝트명</th><th>납기일자</th></tr></thead>
+   <thead><tr><th className="mes-lookup-col-check">선택</th><th>발주번호</th><th>{STAGE_MODE?'공정 지정':'상태'}</th><th>거래처명</th><th>프로젝트명</th><th>납기일자</th></tr></thead>
    <tbody>{listRows.map((r,index)=>{const st=statusOf(r);const on=!!chosen[r.id];return <tr key={r.id} className={'mes-lookup-row'+(on?' is-selected':'')}>
     <td><button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${index+1}번 ${r.order_no} 발주서 ${on?'선택 해제':'선택'}`} title={`${index+1}번 발주서 선택`} disabled={busy} onClick={()=>setChosen(old=>({...old,[r.id]:!old[r.id]}))}>{index+1}</button></td>
-    <td><button type="button" className="mes-lookup-link" title="작업공정 지정 열기" disabled={busy||!!r.removed_at} onClick={()=>void openDetail(r.id)}>{r.order_no}</button></td>
-    <td><span className={'wq-badge wq-badge-'+st}>{statusLabel[st].replace('공정 ','')}{st==='partial'?` ${r.set_count}/${r.line_count}`:''}</span>{r.plan_stale&&<small className="wq-warn">발주서 변경됨 · 재지정 필요</small>}{r.removed_at&&<small className="wq-warn">삭제됨 {dateTime(r.removed_at)}</small>}</td>
+    <td><button type="button" className="mes-lookup-link" title={STAGE_MODE?'작업공정 지정 열기':'품목 확인 열기'} disabled={busy||!!r.removed_at} onClick={()=>void openDetail(r.id)}>{r.order_no}</button></td>
+    <td>{STAGE_MODE?<span className={'wq-badge wq-badge-'+st}>{statusLabel[st].replace('공정 ','')}{st==='partial'?` ${r.set_count}/${r.line_count}`:''}</span>:<span className="wq-badge wq-badge-none">작업지시 대기 · {r.line_count}품목</span>}{STAGE_MODE&&r.plan_stale&&<small className="wq-warn">발주서 변경됨 · 재지정 필요</small>}{r.removed_at&&<small className="wq-warn">삭제됨 {dateTime(r.removed_at)}</small>}</td>
     <td className="mes-lookup-customer">{r.customer||'거래처 미등록'}</td><td>{r.project||'—'}</td><td className="mes-lookup-nowrap mes-lookup-due" title={r.due||''}>{shortDate(r.due)}</td>
    </tr>;})}</tbody>
   </table>

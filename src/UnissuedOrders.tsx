@@ -72,7 +72,7 @@ export default function UnissuedOrders({db,filter,reloadKey,onOpenQueue,isAdmin=
  return <div className="mes-unissued" aria-label="작업지시 전 발주서">
   <div className="mes-unissued-head">
    <strong>작업지시 전 발주서 <span>{visible.length}건</span></strong>
-   <small>선택해서 작업대기로 보내면 작업대기 메뉴에서 공정을 지정하고 작업지시합니다.</small>
+   <small>선택해서 작업대기로 보내면 작업대기 메뉴에서 수량·규격을 확인하고 작업지시합니다.</small>
   </div>
   <div className="shipment-bulk mes-unissued-bulk">
    <label><input type="checkbox" checked={choosable.length>0&&pickedAll.length===choosable.length} disabled={busy||!choosable.length} onChange={e=>setChosen(old=>({...old,...Object.fromEntries(choosable.map(r=>[r.id,e.target.checked]))}))}/> 전체 선택 ({pickedAll.length}/{choosable.length})</label>
