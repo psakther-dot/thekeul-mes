@@ -54,8 +54,10 @@ function Keypad({value,onChange,disabled}:{value:string;onChange:(next:string)=>
  </div>;
 }
 const sortKey='mes-workorder-sort';
-const sorts={due:'납기 빠른순',due_desc:'납기 늦은순',customer:'거래처별'};
+// 납기 빠른순/늦은순은 둘 중 하나, 거래처별은 따로 켜고 끄는 묶음(함께 고를 수 있음, 2026-12-15 사용자 요청)
+const sorts={due:'납기 빠른순',due_desc:'납기 늦은순'};
 type Sort=keyof typeof sorts;
+const groupKey='mes-workorder-group-customer';
 
 export default function FieldWorkOrder(props:Props){
  const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage,workNotes,noneReasons,onDelete,doneMode}=props;
@@ -122,6 +124,9 @@ export default function FieldWorkOrder(props:Props){
   return 'due';
  });
  const setSort=(next:Sort)=>{setSortState(next);try{localStorage.setItem(sortKey,next);}catch{/* Optional preference. */}};
+ // 거래처별 묶기(예전 저장값 'customer'도 켜진 것으로 본다)
+ const [byCustomer,setByCustomerState]=useState(()=>{try{return localStorage.getItem(groupKey)==='1'||localStorage.getItem(sortKey)==='customer';}catch{return false;}});
+ const setByCustomer=(on:boolean)=>{setByCustomerState(on);try{localStorage.setItem(groupKey,on?'1':'0');if(localStorage.getItem(sortKey)==='customer')localStorage.setItem(sortKey,'due');}catch{/* Optional preference. */}};
  const [customer,setCustomer]=useState('');
  const listRef=useRef<HTMLDivElement>(null);
  const listPosition=useRef(0);
@@ -194,7 +199,7 @@ export default function FieldWorkOrder(props:Props){
  const byDue=(a:{order:Order},b:{order:Order})=>due(sort==='due_desc'?b:a).localeCompare(due(sort==='due_desc'?a:b));
  const doneLast=(a:{state:WorkState},b:{state:WorkState})=>Number(a.state==='complete')-Number(b.state==='complete');
  const rows=baseRows.filter(row=>!activeCustomer||row.order.customer===activeCustomer).sort((a,b)=>
-  (sort==='customer'?a.order.customer.localeCompare(b.order.customer,'ko'):0)||doneLast(a,b)||byDue(a,b)||
+  (byCustomer?a.order.customer.localeCompare(b.order.customer,'ko'):0)||doneLast(a,b)||byDue(a,b)||
   a.order.order_no.localeCompare(b.order.order_no));
  const counts={all:rows.length,waiting:0,working:0,complete:0};
  for(const row of rows)counts[row.state]++;
@@ -413,7 +418,7 @@ export default function FieldWorkOrder(props:Props){
    </div>
    <div className="fw-sortbar">
     <div className="fw-sort" role="group" aria-label="정렬 방법"><span className="fw-sort-label">정렬</span>
-     {(Object.keys(sorts) as Sort[]).map(key=><button key={key} type="button" className={sort===key?'':'secondary'} aria-pressed={sort===key} onClick={()=>setSort(key)}>{sorts[key]}</button>)}
+     {(Object.keys(sorts) as Sort[]).map(key=><button key={key} type="button" className={sort===key?'':'secondary'} aria-pressed={sort===key} onClick={()=>setSort(key)}>{sorts[key]}</button>)}<button type="button" className={'fw-sort-group'+(byCustomer?'':' secondary')} aria-pressed={byCustomer} title="거래처별로 묶어서 보기(납기순과 함께 쓸 수 있음)" onClick={()=>setByCustomer(!byCustomer)}>거래처별</button>
     </div>
     <label className="fw-customer-pick"><span>거래처</span>
      <select value={activeCustomer} onChange={e=>setCustomer(e.target.value)} aria-label="거래처 선택">
@@ -438,7 +443,7 @@ export default function FieldWorkOrder(props:Props){
     <table className="mes-lookup-table" aria-label="작업지시서 목록"><colgroup>{['52px','19%','30%','15%','22%',''].map((w,i)=><col key={i} style={w?{width:w}:undefined}/>)}</colgroup>
      <thead><tr>{['선택','발주번호','거래처 / 프로젝트','납기일',dm?'완료율':'공정 진행률',dm?'상태':'공정 상태'].map((label,i)=><th key={label} scope="col" className={'fw-list-col-'+i}>{label}</th>)}</tr></thead>
      <tbody>{listRows.map((row,i,list)=><React.Fragment key={row.order.id}>
-      {sort==='customer'&&(i===0||list[i-1].order.customer!==row.order.customer)&&<tr className="fw-group-row"><td colSpan={6}>{row.order.customer} <small>{list.filter(r=>r.order.customer===row.order.customer).length}건</small></td></tr>}
+      {byCustomer&&(i===0||list[i-1].order.customer!==row.order.customer)&&<tr className="fw-group-row"><td colSpan={6}>{row.order.customer} <small>{list.filter(r=>r.order.customer===row.order.customer).length}건</small></td></tr>}
       <tr className={(canDelete?delPicked.has(row.order.id):canWrite&&pickedOrders.has(orderKey(row.order.id))&&completable(row.order.id).length>0)?'is-selected':undefined} onClick={()=>openOrder(row.order.id)}>
       <td className="fw-select-cell" onClick={e=>e.stopPropagation()}>{(()=>{const n0=listRows.indexOf(row)+1;if(canDelete){const on=delPicked.has(row.order.id);return <button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n0}번 ${row.order.order_no} 삭제 ${on?'선택 해제':'선택'}`} title={`${n0}번 작업지시서 선택(관리자 삭제)`} disabled={busy} onClick={()=>toggleDel(row.order.id)}>{n0}</button>;}const can=canWrite&&completable(row.order.id).length>0;const on=can&&pickedOrders.has(orderKey(row.order.id));const n=listRows.indexOf(row)+1;return <button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n}번 ${row.order.order_no} ${on?'선택 해제':'선택'}`} title={can?`${n}번 발주서 선택`:row.state==='complete'?(dm?'이미 완료':'이미 공정 완료'):'선택할 수 없음'} disabled={busy||!can} onClick={()=>toggleOrder(row.order.id)}>{n}</button>;})()}</td>
       <td className="fw-order-id"><button type="button" ref={previousOrder.current===row.order.id?listButton:undefined} className="fw-order-link" onClick={e=>{e.stopPropagation();openOrder(row.order.id);}}>{row.order.order_no}</button>
