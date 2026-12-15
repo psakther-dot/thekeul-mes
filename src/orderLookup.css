@@ -171,7 +171,7 @@
 /* 팝업 안 출고요청(2026-12-15): 체크해도 줄 높이가 변하지 않게 수량 칸 안에서 바로 입력 */
 .order-lookup:not(#_) .mes-lookup-detail .mes-line-qty-input{width:100%;min-width:0;height:28px!important;min-height:0!important;padding:0 6px!important;border:1px solid #9db8ff;border-radius:6px;background:#f5f8ff;font:inherit;font-size:13px;font-weight:700;text-align:right;color:var(--ol-ink);outline:none}
 .order-lookup:not(#_) .mes-lookup-detail .mes-line-qty-input:focus{border-color:var(--ol-blue);box-shadow:0 0 0 3px rgba(47,107,255,.14)}
-.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line:has(input[type=checkbox]:checked){background:#eef4ff}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line:has(.mes-line-select.is-selected){background:#eef4ff}
 .order-lookup:not(#_) .mes-lookup-dispatch-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--ol-blue);background:var(--ol-blue);color:#fff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 2px 6px rgba(47,107,255,.25)}
 .order-lookup:not(#_) .mes-lookup-dispatch-btn:hover:not(:disabled){background:var(--ol-blue-d)}
 .order-lookup:not(#_) .mes-lookup-dispatch-btn:disabled{background:#fff;border-color:var(--ol-line);color:#94a3b8;box-shadow:none;cursor:default}
@@ -180,3 +180,14 @@
 /* 출고요청 창이 발주서 상세 팝업(z-index 2000) 위에 뜨도록 */
 .dispatch-overlay{z-index:2100!important}
 .order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line>span:has(.mes-line-qty-input){padding-top:7px!important;padding-bottom:7px!important}
+
+/* 팝업 품목 선택(2026-12-15): 체크박스 대신 목록과 같은 번호 상자. 번호가 선택칸에 들어가므로 따로 있던 "번호" 칸은 숨김 */
+.order-lookup:not(#_) .mes-ecount-details:not(.mes-field-details) .mes-lookup-line>span:nth-child(2){display:none!important}
+.order-lookup:not(#_) .mes-ecount-details:not(.mes-field-details) .mes-lookup-line>span:first-child{justify-content:center;padding-left:6px!important;padding-right:0!important}
+@media(min-width:1251px){.order-lookup:not(#_) .mes-ecount-details:not(.mes-field-details) .mes-lookup-line{grid-template-columns:52px 104px minmax(150px,2fr) minmax(115px,1.45fr) 62px 56px 46px 60px 55px 75px 58px 91px minmax(90px,1fr) 56px}}
+@media(max-width:1250px){.order-lookup:not(#_) .mes-ecount-details:not(.mes-field-details) .mes-lookup-line{grid-template-columns:44px 65px minmax(120px,2fr) minmax(95px,1.4fr) 48px 44px 34px 46px 42px 55px 46px 78px minmax(65px,1fr) 56px}}
+.order-lookup:not(#_) .mes-lookup-detail .mes-line-select{cursor:pointer}
+.order-lookup:not(#_) .mes-lookup-detail .mes-line-select:disabled{cursor:not-allowed}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line>span:has(.mes-line-qty-input){padding-left:3px!important;padding-right:4px!important}
+.order-lookup:not(#_) .mes-lookup-detail .mes-line-qty-input{padding:0 4px!important;-moz-appearance:textfield}
+.order-lookup:not(#_) .mes-lookup-detail .mes-line-qty-input::-webkit-inner-spin-button{display:none}
