@@ -85,3 +85,8 @@
 .order-lookup:not(#_) .mes-lookup-bottom-actions .mes-lookup-action-btn{height:36px;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--ol-line);background:#fff;color:#334155;font-size:13.5px;font-weight:600}
 .order-lookup:not(#_) .mes-lookup-bottom-actions .mes-lookup-action-btn:hover:not(:disabled){background:#f6f8fc;border-color:#cdd6e3;color:#1d2433}
 .order-lookup:not(#_) .mes-lookup-action-count{color:var(--ol-sub);font-size:13px}
+
+/* 작업지시 전 발주서도 같은 목록에 섞어 보여 준다(2026-12-15) */
+.order-lookup:not(#_) .mes-lookup-unissued-no{font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ol-ink)}
+.order-lookup:not(#_) .mes-lookup-row-unissued .mes-unissued-state{display:inline-block;padding:2px 8px;font-size:11.5px;white-space:nowrap;background:#eef1f6;color:#5d667a}
+.order-lookup:not(#_) .mes-lookup-row-unissued .mes-unissued-state.is-queued{background:#fff1dc;color:#b45309}
