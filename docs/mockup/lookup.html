@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>발주서 조회 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#f4f6fa;color:#1d2433;font-size:14px;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+button,input{font:inherit;letter-spacing:inherit}
+.app{display:flex;min-height:100vh}
+aside{width:220px;background:#fff;border-right:1px solid #e6e9f0;padding:18px 12px;flex-shrink:0}
+.brand{display:flex;gap:10px;align-items:center;margin:0 6px 22px}.logo{width:32px;height:32px;border-radius:9px;background:#2f6bff;color:#fff;font-weight:800;display:grid;place-items:center;font-size:13px}
+.brand b{font-size:15px}
+nav a{display:block;padding:10px 14px;border-radius:9px;color:#3b4456;text-decoration:none;margin-bottom:3px}
+nav a.on{background:#edf3ff;color:#2f6bff;font-weight:700}
+main{flex:1;padding:22px 28px 90px;min-width:0}
+.crumb{color:#8a93a6;font-size:12px}.title{font-size:24px;font-weight:800;margin:2px 0 18px}
+.card{background:#fff;border:1px solid #e6ecf4;border-radius:14px;padding:20px 22px;box-shadow:0 3px 18px rgba(27,56,97,.035);margin-bottom:16px}
+.head{display:flex;align-items:center;gap:12px}.head h2{font-size:18px;font-weight:800}
+.hint{color:#64748b;font-size:13px;margin:6px 0 16px}
+
+/* 버튼 */
+.btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:9px;border:1px solid #dfe5ee;background:#fff;color:#334155;font-size:13.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s;white-space:nowrap}
+.btn:hover{background:#f6f8fc;border-color:#cdd6e3}
+.btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2}
+.btn.primary{background:#2f6bff;border-color:#2f6bff;color:#fff;box-shadow:0 2px 6px rgba(47,107,255,.25)}
+.btn.primary:hover{background:#245ce6}
+.btn.danger{color:#dc2626;border-color:#f3d0d0}.btn.danger:hover{background:#fef2f2}
+.btn.ghost{border-color:transparent;background:transparent;color:#2f6bff}.btn.ghost:hover{background:#edf3ff}
+.btn:disabled{opacity:.45;cursor:default;box-shadow:none}
+.btn .cnt{background:rgba(255,255,255,.22);border-radius:10px;padding:0 7px;font-size:12px}
+.btn:not(.primary) .cnt{background:#eef2f8;color:#475569}
+.ml{margin-left:auto}
+
+/* 검색 */
+.search{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.field{position:relative;flex:1;min-width:150px}
+.field svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;stroke:#94a3b8;fill:none;stroke-width:2}
+.field input{width:100%;height:38px;border:1px solid #dfe5ee;border-radius:9px;padding:0 12px 0 33px;font-size:13.5px;color:#1d2433;background:#fff;outline:none;transition:border-color .15s,box-shadow .15s}
+.field input::placeholder{color:#a3adbd}
+.field input:focus{border-color:#2f6bff;box-shadow:0 0 0 3px rgba(47,107,255,.14)}
+.iconbtn{width:38px;height:38px;border:1px solid #dfe5ee;border-radius:9px;background:#fff;display:grid;place-items:center;cursor:pointer}
+.iconbtn svg{width:17px;height:17px;stroke:#475569;fill:none;stroke-width:2}
+.total{color:#64748b;font-size:13px;margin-left:6px}.total b{color:#1d2433}
+
+/* 작업지시 전 */
+.pending{border:1px solid #f6dfb5;background:#fffaf0;border-radius:12px;padding:14px 16px;margin-top:16px}
+.pending .ph{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pending h3{font-size:15px;font-weight:800;color:#92400e}.pending h3 b{color:#d97706}
+.pending p{color:#a16207;font-size:12.5px}
+.toolbar{display:flex;gap:8px;align-items:center;margin:12px 0;flex-wrap:wrap}
+.chk{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#334155;font-weight:600;margin-right:4px}
+.chk input{width:16px;height:16px;accent-color:#2f6bff}
+
+/* 표 */
+.tbl{border:1px solid #e9edf3;border-radius:10px;overflow:hidden;background:#fff}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:12.5px;text-align:left;padding:11px 12px;border-bottom:1px solid #e9edf3;white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid #f1f4f8;color:#1d2433;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr{transition:background .12s;cursor:pointer}tbody tr:hover{background:#f7faff}
+tbody tr.sel{background:#eef4ff}
+.no{width:28px;height:28px;border:1px solid #dfe5ee;border-radius:7px;display:grid;place-items:center;font-size:12px;color:#64748b;background:#fff}
+tr.sel .no{background:#2f6bff;border-color:#2f6bff;color:#fff}
+.ono{font-weight:700;font-variant-numeric:tabular-nums}
+.cust{font-weight:600}
+.muted{color:#64748b}
+.due{font-variant-numeric:tabular-nums;white-space:nowrap}.due.late{color:#dc2626;font-weight:700}
+.pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;white-space:nowrap}
+.p-wait{background:#fff1dc;color:#b45309}.p-done{background:#dcfce7;color:#15803d}
+.prog{display:flex;align-items:center;gap:8px;min-width:110px}
+.prog .bar{flex:1;height:6px;background:#e8ecf3;border-radius:4px;overflow:hidden}.prog i{display:block;height:100%;background:#2f6bff;border-radius:4px}
+.prog span{font-size:12px;font-weight:700;color:#334155;width:34px;text-align:right}
+.prog.full i{background:#22a06b}.prog.full span{color:#15803d}
+.item small{color:#94a3b8;margin-left:4px}
+
+/* 상태 탭 */
+.tabs{display:inline-flex;background:#f1f4f9;border-radius:10px;padding:4px;gap:2px}
+.tabs button{border:0;background:transparent;height:32px;padding:0 14px;border-radius:7px;font-size:13.5px;font-weight:600;color:#64748b;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.tabs button.on{background:#fff;color:#1d2433;box-shadow:0 1px 3px rgba(20,30,60,.1)}
+.tabs button em{font-style:normal;font-size:12px;background:#e3e8f0;color:#475569;border-radius:10px;padding:0 7px}
+.tabs button.on em{background:#2f6bff;color:#fff}
+.sub{color:#64748b;font-size:12.5px;margin:12px 0 8px}
+
+/* 아래 고정 바 */
+.dock{position:fixed;left:220px;right:0;bottom:0;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-top:1px solid #e6e9f0;padding:12px 28px;display:flex;gap:8px;align-items:center}
+.dock .sel{color:#64748b;font-size:13px;margin-left:auto;margin-right:8px}.dock .sel b{color:#2f6bff}
+.note{position:fixed;right:20px;top:14px;background:#1d2433;color:#fff;font-size:12px;padding:6px 10px;border-radius:8px;opacity:.85}
+</style>
+</head>
+<body>
+<span class="note">시안 미리보기 · 예시 데이터 · 버튼 동작 없음</span>
+<div class="app">
+<aside>
+  <div class="brand"><div class="logo">TK</div><b>THEKEUL MES</b></div>
+  <nav><a href="#">운영 대시보드</a><a class="on" href="#">발주서 조회</a><a href="#">발주서 등록</a><a href="#">작업대기</a><a href="#">작업지시서</a><a href="#">출고관리</a></nav>
+</aside>
+<main>
+  <div class="crumb">THEKEUL ENG / 업무관리</div>
+  <div class="title">발주서 조회</div>
+
+  <div class="card">
+    <div class="head"><h2>발주서 조회</h2>
+      <button class="btn ml"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>새로고침</button></div>
+    <p class="hint">이카운트 주문서조회처럼 발주서를 한눈에 비교할 수 있습니다. 행을 누르면 품목별 상세와 부분출고 선택이 펼쳐집니다.</p>
+
+    <div class="search">
+      <button class="iconbtn" title="기간검색"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button>
+      <label class="field"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input placeholder="발주번호 검색"></label>
+      <label class="field"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input placeholder="거래처 검색"></label>
+      <label class="field"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input placeholder="프로젝트 검색"></label>
+      <label class="field"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input placeholder="품목 검색"></label>
+      <span class="total">전체 <b>14</b>건</span>
+    </div>
+
+    <div class="pending">
+      <div class="ph"><h3>작업지시 전 발주서 <b>22건</b></h3><p>선택해서 작업대기로 보내면 작업대기 메뉴에서 수량·규격을 확인하고 작업지시합니다.</p></div>
+      <div class="toolbar">
+        <label class="chk"><input type="checkbox">전체 선택 (1/22)</label>
+        <button class="btn primary">선택 <span class="cnt">1</span>건 작업대기로</button>
+        <button class="btn danger">선택 1건 삭제</button>
+        <button class="btn ghost ml">작업대기 보기 ›</button>
+      </div>
+      <div class="tbl"><table>
+        <thead><tr><th style="width:56px">선택</th><th>발주번호</th><th>상태</th><th>거래처명</th><th>프로젝트명</th><th>납기일자</th><th>품목명(요약)</th></tr></thead>
+        <tbody>
+          <tr class="sel"><td><span class="no">1</span></td><td class="ono">261210-110</td><td><span class="pill p-wait">작업대기 중</span></td><td class="cust">주식회사 보광테크</td><td class="muted">신아전기(고양삼송 데이터센터)</td><td class="due late">12-14(월)</td><td class="item">HANGER CHANNEL(H.D.G) [40*40*L950]<small>외 1건</small></td></tr>
+          <tr><td><span class="no">2</span></td><td class="ono">261210-105</td><td><span class="pill p-wait">작업대기 중</span></td><td class="cust">(주) 대림전기</td><td class="muted">(주)대림전기</td><td class="due">12-15(화)</td><td class="item">A-HANGER-NUT [W40*H40]<small>외 10건</small></td></tr>
+          <tr><td><span class="no">3</span></td><td class="ono">261210-099</td><td><span class="pill p-wait">작업대기 중</span></td><td class="cust">(주)태화이엔지</td><td class="muted">(주)피스코이엔씨-트레이더스 원주점</td><td class="due">12-22(화)</td><td class="item">CABLE DUCT(GI+LTY ELLOW) [W400*H150]<small>외 10건</small></td></tr>
+        </tbody></table></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="tabs"><button class="on">전체 <em>14</em></button><button>진행중 <em>14</em></button><button>완료 <em>0</em></button></div>
+    </div>
+    <div class="toolbar">
+      <label class="chk"><input type="checkbox">전체 선택 (0/14)</label>
+      <button class="btn" disabled>선택 0건 출고완료</button>
+      <button class="btn primary" disabled>선택 0품목 출고요청</button>
+      <button class="btn" disabled>선택 0건 작업대기로</button>
+      <button class="btn danger" disabled>선택 0건 삭제</button>
+    </div>
+    <p class="sub">조회 결과 14건 · 발주번호 최신순</p>
+    <div class="tbl"><table>
+      <thead><tr><th style="width:56px">선택</th><th>발주번호</th><th>진행도</th><th>거래처명</th><th>프로젝트명</th><th>납기일자</th><th>품목명(요약)</th></tr></thead>
+      <tbody>
+        <tr><td><span class="no">1</span></td><td class="ono">261211-122</td><td><div class="prog"><span class="bar"><i style="width:25%"></i></span><span>25%</span></div></td><td class="cust">신솔전기</td><td class="muted">유안이엔씨-성남 금토동 현장</td><td class="due">12-15(화)</td><td class="item">관통슬리브(GI) [W300*150*D200]<small>외 3건</small></td></tr>
+        <tr><td><span class="no">2</span></td><td class="ono">261211-118</td><td><div class="prog"><span class="bar"><i style="width:0"></i></span><span>0%</span></div></td><td class="cust">신성산업전기(주)</td><td class="muted">신성산업전기(주)</td><td class="due">12-22(화)</td><td class="item">CABLE TRAY (P/M) [W600*H100]<small>외 15건</small></td></tr>
+        <tr><td><span class="no">3</span></td><td class="ono">261211-117</td><td><div class="prog full"><span class="bar"><i style="width:100%"></i></span><span>100%</span></div></td><td class="cust">(주) 대림전기</td><td class="muted">(주)대림전기</td><td class="due">12-16(수)</td><td class="item">C/T COVER(H.D.G) [W300F]<small>외 7건</small></td></tr>
+        <tr><td><span class="no">4</span></td><td class="ono">261210-108</td><td><div class="prog"><span class="bar"><i style="width:0"></i></span><span>0%</span></div></td><td class="cust">(주)대한트레이산업</td><td class="muted">—</td><td class="due late">12-14(월)</td><td class="item">파이프 스텐션(H.D.G) [2"*500L]<small>외 2건</small></td></tr>
+        <tr><td><span class="no">5</span></td><td class="ono">261210-107</td><td><div class="prog full"><span class="bar"><i style="width:100%"></i></span><span>100%</span></div></td><td class="cust">주식회사 보광테크</td><td class="muted">백산이앤지(금강홍수통제소)</td><td class="due late">12-14(월)</td><td class="item">C/T COVER(GI) -알미늄 트레이용 [W300F]<small>외 1건</small></td></tr>
+        <tr><td><span class="no">6</span></td><td class="ono">261210-102</td><td><div class="prog"><span class="bar"><i style="width:33%"></i></span><span>33%</span></div></td><td class="cust">성진전기금속</td><td class="muted">성진전기금속</td><td class="due">12-16(수)</td><td class="item">CABLE TRAY(아이보리) [W300*H100]<small>외 2건</small></td></tr>
+      </tbody></table></div>
+  </div>
+</main>
+</div>
+<div class="dock">
+  <button class="btn" style="background:#1d2433;border-color:#1d2433;color:#fff">← 뒤로</button>
+  <span class="sel">선택 <b>0</b>건</span>
+  <button class="btn">진행상태 변경</button>
+  <button class="btn"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>인쇄</button>
+  <button class="btn"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 13l6 6M15 13l-6 6"/></svg>Excel</button>
+</div>
+</body>
+</html>

@@ -1,0 +1,87 @@
+/* 발주서 조회 화면 다듬기(2026-12-15, 시안 docs/mockup/lookup.html)
+   배치·기능은 그대로 두고 글씨체·버튼·검색칸·표·상태 탭 모양만 바꾼다.
+   main.tsx 안의 기존 스타일(일부 !important)보다 우선하도록 .order-lookup:not(#_) 로 시작한다. */
+.order-lookup:not(#_){--ol-blue:#2f6bff;--ol-blue-d:#245ce6;--ol-line:#dfe5ee;--ol-ink:#1d2433;--ol-sub:#64748b;
+  font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;color:var(--ol-ink)}
+.order-lookup:not(#_) button,.order-lookup:not(#_) input,.order-lookup:not(#_) select,.order-lookup:not(#_) textarea{font-family:inherit;letter-spacing:inherit}
+.order-lookup:not(#_)>.row h2{font-size:18px;font-weight:800;color:var(--ol-ink)}
+.order-lookup:not(#_)>.hint{color:var(--ol-sub);font-size:13px}
+
+/* 새로고침·작업대기 보기 같은 보조 버튼 */
+.order-lookup:not(#_)>.row>button.secondary,.order-lookup:not(#_) .mes-unissued-open{display:inline-flex;align-items:center;gap:6px;height:36px;min-height:36px;padding:0 14px;border-radius:9px;
+  border:1px solid var(--ol-line)!important;background:#fff!important;color:#334155!important;font-size:13.5px;font-weight:600;box-shadow:none;transition:background .15s,border-color .15s}
+.order-lookup:not(#_)>.row>button.secondary:hover,.order-lookup:not(#_) .mes-unissued-open:hover{background:#f6f8fc!important;border-color:#cdd6e3!important;filter:none}
+.order-lookup:not(#_) .mes-unissued-open{border-color:transparent!important;background:transparent!important;color:var(--ol-blue)!important}
+.order-lookup:not(#_) .mes-unissued-open:hover{background:#edf3ff!important;border-color:transparent!important}
+
+/* 검색칸 */
+.order-lookup:not(#_) .mes-lookup-multifilter>input{height:38px;border:1px solid var(--ol-line);border-radius:9px;padding:0 12px 0 34px;font-size:13.5px;color:var(--ol-ink);background:#fff no-repeat 11px 50%/15px
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  outline:none;transition:border-color .15s,box-shadow .15s}
+.order-lookup:not(#_) .mes-lookup-multifilter>input::placeholder{color:#a3adbd}
+.order-lookup:not(#_) .mes-lookup-multifilter>input:focus{border-color:var(--ol-blue);box-shadow:0 0 0 3px rgba(47,107,255,.14)}
+.order-lookup:not(#_) .mes-lookup-period-trigger{border-radius:9px;border-color:var(--ol-line)}
+.order-lookup:not(#_) .mes-lookup-period-label{color:var(--ol-sub);font-weight:600}
+
+/* 작업지시 전 발주서 상자 */
+.order-lookup:not(#_) .mes-unissued{border-color:#f6dfb5;background:#fffaf0;border-radius:12px}
+.order-lookup:not(#_) .mes-unissued-head strong{font-size:15px;font-weight:800;color:#92400e}
+.order-lookup:not(#_) .mes-unissued-head strong span{color:#d97706}
+.order-lookup:not(#_) .mes-unissued-head small{color:#a16207;font-size:12.5px}
+
+/* 선택 일괄 버튼(작업대기로·출고요청·출고완료·삭제) */
+.order-lookup:not(#_) .shipment-bulk label{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#334155}
+.order-lookup:not(#_) .shipment-bulk input[type=checkbox]{width:16px;height:16px;accent-color:var(--ol-blue)}
+.order-lookup:not(#_) .shipment-bulk .shipment-bulk-pill{display:inline-flex;align-items:center;height:36px;min-height:36px;padding:0 14px;border-radius:9px!important;font-size:13.5px;font-weight:600;
+  border:1px solid var(--ol-line)!important;background:#fff!important;color:#334155!important;box-shadow:none;transition:background .15s,border-color .15s,box-shadow .15s}
+.order-lookup:not(#_) .shipment-bulk .shipment-bulk-pill:not(:disabled){background:var(--ol-blue)!important;border-color:var(--ol-blue)!important;color:#fff!important;box-shadow:0 2px 6px rgba(47,107,255,.25)}
+.order-lookup:not(#_) .shipment-bulk .shipment-bulk-pill:not(:disabled):hover{background:var(--ol-blue-d)!important;filter:none}
+.order-lookup:not(#_) .shipment-bulk .shipment-bulk-pill.mes-to-queue:not(:disabled){background:#fff!important;border-color:#bcd0f5!important;color:var(--ol-blue)!important;box-shadow:none}
+.order-lookup:not(#_) .shipment-bulk .shipment-bulk-pill.mes-to-queue:not(:disabled):hover{background:#edf3ff!important}
+.order-lookup:not(#_) .shipment-bulk .shipment-bulk-pill.mes-admin-delete{color:#dc2626!important;border-color:#f3d0d0!important}
+.order-lookup:not(#_) .shipment-bulk .shipment-bulk-pill.mes-admin-delete:not(:disabled){background:#fff!important;box-shadow:none}
+.order-lookup:not(#_) .shipment-bulk .shipment-bulk-pill.mes-admin-delete:not(:disabled):hover{background:#fef2f2!important}
+.order-lookup:not(#_) .shipment-bulk .shipment-bulk-pill:disabled{opacity:.45}
+
+/* 상태 탭(전체·진행중·완료) */
+.order-lookup:not(#_) .shipment-subtabs{display:inline-flex;background:#f1f4f9;border-radius:10px;padding:4px;gap:2px;border:0}
+.order-lookup:not(#_) .shipment-subtabs .shipment-status-pill{display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 14px;border:0!important;border-radius:7px!important;
+  background:transparent!important;color:var(--ol-sub)!important;font-size:13.5px;font-weight:600;box-shadow:none}
+.order-lookup:not(#_) .shipment-subtabs .shipment-status-pill:hover:not(.active){background:#e8edf5!important;color:#334155!important}
+.order-lookup:not(#_) .shipment-subtabs .shipment-status-pill.active{background:#fff!important;color:var(--ol-ink)!important;box-shadow:0 1px 3px rgba(20,30,60,.12)}
+.order-lookup:not(#_) .shipment-subtabs .shipment-pill-count{font-size:12px;background:#e3e8f0;color:#475569;border-radius:10px;padding:0 7px;opacity:1;min-width:0}
+.order-lookup:not(#_) .shipment-subtabs .shipment-status-pill.active .shipment-pill-count{background:var(--ol-blue);color:#fff}
+
+.order-lookup:not(#_) .mes-lookup-result{color:var(--ol-sub);font-size:12.5px}
+.order-lookup:not(#_) .mes-lookup-result strong{color:var(--ol-ink)}
+
+/* 표 */
+.order-lookup:not(#_) .mes-lookup-scroll{border:1px solid #e9edf3;border-radius:10px;background:#fff}
+.order-lookup:not(#_) .mes-lookup-table{font-size:13px}
+.order-lookup:not(#_) .mes-lookup-table th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:12.5px;border-right:0;border-bottom:1px solid #e9edf3}
+.order-lookup:not(#_) .mes-lookup-table td{border-right:0;border-bottom-color:#f1f4f8;color:var(--ol-ink)}
+.order-lookup:not(#_) .mes-lookup-row{transition:background .12s}
+.order-lookup:not(#_) .mes-lookup-row:hover{background:#f7faff}
+.order-lookup:not(#_) .mes-lookup-row:has(.mes-order-number-select.is-selected){background:#eef4ff}
+.order-lookup:not(#_) .mes-order-number-select{border-radius:7px;border:1px solid var(--ol-line);background:#fff;color:var(--ol-sub);font-weight:600}
+.order-lookup:not(#_) .mes-lookup-table .mes-order-number-select.is-selected{background:var(--ol-blue)!important;border-color:var(--ol-blue)!important;color:#fff!important}
+.order-lookup:not(#_) .mes-lookup-link,.order-lookup:not(#_) .mes-unissued-no{font-weight:700;font-variant-numeric:tabular-nums}
+.order-lookup:not(#_) .mes-lookup-customer{font-weight:600}
+.order-lookup:not(#_) .mes-lookup-due{font-variant-numeric:tabular-nums}
+.order-lookup:not(#_) .mes-unissued-state{border-radius:20px;font-weight:700}
+.order-lookup:not(#_) .mes-unissued-state.is-queued{background:#fff1dc;color:#b45309}
+
+/* 진행도 막대 */
+.order-lookup:not(#_) .mes-lookup-link{color:var(--ol-ink)!important;font-size:13px!important;font-weight:700!important;text-decoration:none}
+.order-lookup:not(#_) .mes-lookup-link:hover{color:var(--ol-blue)!important;text-decoration:underline}
+.order-lookup:not(#_) .mes-lookup-progress{display:flex;align-items:center;gap:6px}
+.order-lookup:not(#_) .mes-lookup-progress-track{flex:1 1 auto;min-width:20px;max-width:none;height:6px;background:#e8ecf3;border-radius:4px;overflow:hidden;border:0}
+.order-lookup:not(#_) .mes-lookup-progress-track>div{background:var(--ol-blue);border-radius:4px}
+.order-lookup:not(#_) .mes-lookup-progress-track[aria-valuenow="100"]>div{background:#22a06b}
+.order-lookup:not(#_) .mes-lookup-progress strong{font-size:12px;font-weight:700;color:#334155}
+.order-lookup:not(#_) .mes-lookup-progress:has([aria-valuenow="100"]) strong{color:#15803d}
+
+/* 아래 버튼줄(진행상태 변경·인쇄·Excel) */
+.order-lookup:not(#_) .mes-lookup-bottom-actions .mes-lookup-action-btn{height:36px;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--ol-line);background:#fff;color:#334155;font-size:13.5px;font-weight:600}
+.order-lookup:not(#_) .mes-lookup-bottom-actions .mes-lookup-action-btn:hover:not(:disabled){background:#f6f8fc;border-color:#cdd6e3;color:#1d2433}
+.order-lookup:not(#_) .mes-lookup-action-count{color:var(--ol-sub);font-size:13px}

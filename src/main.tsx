@@ -18,6 +18,7 @@ import {loadMyWorkstations} from './workstations';
 import OutsourceBoard from './OutsourceBoard';
 import ProductionStatus from './ProductionStatus';
 import InsightsBoard from './InsightsBoard';
+import './orderLookup.css';
 import type {FieldActors,WorkActor} from './FieldWorkOrder';
 import SalesOrderPage from './SalesOrderPage';
 import EcountOrderImport from './EcountOrderImport';
