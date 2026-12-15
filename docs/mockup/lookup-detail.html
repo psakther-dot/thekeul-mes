@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>발주서 상세 팝업 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:rgba(15,23,42,.45);color:#1d2433;font-size:14px;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:36px 24px}
+button,input{font:inherit;letter-spacing:inherit}
+.modal{width:100%;max-width:1480px;background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.25);overflow:hidden}
+
+/* 머리 */
+.mh{display:flex;align-items:center;gap:14px;padding:20px 24px 18px;border-bottom:1px solid #eef1f6}
+.no{font-size:13px;font-weight:700;color:#2f6bff;background:#edf3ff;border-radius:7px;padding:4px 10px;font-variant-numeric:tabular-nums}
+.mh h2{font-size:20px;font-weight:800}.mh h2 span{color:#64748b;font-weight:600}
+.due{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#dc2626;background:#fee2e2;border-radius:20px;padding:4px 11px}
+.right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:9px;border:1px solid #dfe5ee;background:#fff;color:#334155;font-size:13.5px;font-weight:600;cursor:pointer}
+.btn:hover{background:#f6f8fc}
+.btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2}
+.btn.primary{background:#2f6bff;border-color:#2f6bff;color:#fff;box-shadow:0 2px 6px rgba(47,107,255,.25)}
+.close{width:38px;height:38px;border-radius:50%;border:0;background:#f1f4f9;display:grid;place-items:center;cursor:pointer;margin-left:4px}
+.close:hover{background:#e3e8f0}.close svg{width:18px;height:18px;stroke:#334155;stroke-width:2.2}
+
+.body{padding:20px 24px 24px;display:flex;flex-direction:column;gap:18px}
+
+/* 기본 정보: 카드형 정보 묶음 */
+.info{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#e9edf3;border:1px solid #e9edf3;border-radius:12px;overflow:hidden}
+.info>div{background:#fff;padding:12px 16px;min-width:0}
+.info .w2{grid-column:span 2}.info .w4{grid-column:1/-1}
+.info small{display:block;font-size:12px;font-weight:600;color:#8a93a6;margin-bottom:4px}
+.info b{font-size:14.5px;font-weight:700}
+.info span{font-size:14px;color:#1d2433}
+.info .muted{color:#a3adbd}
+.info .note{background:#fffaf0}.info .note small{color:#b45309}
+.info .note span{color:#92400e;font-weight:600}
+
+/* 품목 */
+.sec{display:flex;align-items:center;gap:10px}
+.sec h3{font-size:16px;font-weight:800}.sec h3 em{font-style:normal;color:#2f6bff;margin-left:4px}
+.sec .sum{color:#64748b;font-size:13px}
+.chk{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#334155;margin-left:auto}
+.chk input,td input{width:16px;height:16px;accent-color:#2f6bff}
+.tbl{border:1px solid #e9edf3;border-radius:12px;overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:12.5px;text-align:left;padding:11px 12px;border-bottom:1px solid #e9edf3;white-space:nowrap}
+td{padding:12px;border-bottom:1px solid #f1f4f8;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#f7faff}
+.c{text-align:center}.r{text-align:right;font-variant-numeric:tabular-nums}
+.dim{color:#c0c7d2}
+.item b{display:block;font-weight:700;font-size:13.5px}
+.tag{display:inline-block;margin-top:4px;font-size:11.5px;font-weight:700;border-radius:5px;padding:1px 7px}
+.tag.wait{background:#eef1f6;color:#5d667a}.tag.done{background:#dcfce7;color:#15803d}
+.kind{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:5px;font-size:11.5px;background:#fff1e0;color:#b45309;font-weight:600}
+.prog{display:flex;align-items:center;gap:6px;min-width:76px}
+.prog .bar{flex:1;height:6px;background:#e8ecf3;border-radius:4px;overflow:hidden}.prog i{display:block;height:100%;background:#2f6bff}
+.prog span{font-size:12px;font-weight:700;color:#334155;width:32px;text-align:right}
+.prog.full i{background:#22a06b}.prog.full span{color:#15803d}
+.spec{font-variant-numeric:tabular-nums;color:#334155}
+.qty{font-weight:700}
+tfoot td{background:#fafbfd;font-weight:700;border-top:1px solid #e9edf3}
+
+/* 첨부 */
+.attach{display:flex;align-items:center;gap:10px;border:1px dashed #d5dce7;border-radius:12px;padding:12px 16px;color:#64748b;font-size:13px}
+.attach svg{width:18px;height:18px;stroke:#94a3b8;fill:none;stroke-width:2}
+.badge{position:fixed;right:20px;top:12px;background:#1d2433;color:#fff;font-size:12px;padding:6px 10px;border-radius:8px;opacity:.85}
+</style>
+</head>
+<body>
+<span class="badge">시안 미리보기 · 버튼 동작 없음</span>
+<div class="modal">
+  <div class="mh">
+    <span class="no">261211-122</span>
+    <h2>신솔전기 <span>· 유안이엔씨-성남 금토동 현장</span></h2>
+    <span class="due"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>납기 12-15(화) · 오늘</span>
+    <div class="right">
+      <button class="btn"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15v-4M12 15V7M17 15v-7"/></svg>진행도 상세보기</button>
+      <button class="btn primary"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>수정</button>
+      <button class="close" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="info">
+      <div class="w2"><small>거래처명</small><b>신솔전기</b></div>
+      <div><small>납기일자</small><b>2026-12-15</b></div>
+      <div><small>운임부담</small><span>신솔청구</span></div>
+      <div class="w2"><small>프로젝트</small><span>유안이엔씨-성남 금토동 현장</span></div>
+      <div><small>거래처 담당자</small><span>장근창 대표님</span></div>
+      <div><small>당사 담당자</small><span>김태완 부장 010-8956-4675</span></div>
+      <div class="w2"><small>현장주소</small><span>경기도 성남시 수정구 금토동 288-1</span></div>
+      <div class="w2"><small>비고</small><span class="muted">없음</span></div>
+      <div class="w4 note"><small>특이사항</small><span class="muted" style="color:#c4a46a">없음</span></div>
+    </div>
+
+    <div>
+      <div class="sec" style="margin-bottom:10px"><h3>품목<em>4</em></h3><span class="sum">· 완료 0 / 4 · 합계 수량 6 EA</span>
+        <label class="chk"><input type="checkbox">이 발주서 전체 품목 선택</label></div>
+      <div class="tbl"><table>
+        <thead><tr><th class="c" style="width:44px">선택</th><th class="c" style="width:44px">번호</th><th style="width:110px">진행도</th><th>품목명</th><th>규격</th><th>두께</th><th class="r">중량</th><th>단위</th><th class="r">수량</th><th class="r">단가</th><th class="r">공급가액</th><th class="r">부가세</th><th>납기일자</th><th>적요</th><th class="c">도면</th></tr></thead>
+        <tbody>
+          <tr><td class="c"><input type="checkbox"></td><td class="c">1</td><td><div class="prog"><span class="bar"><i style="width:0"></i></span><span>0%</span></div></td><td class="item"><b>관통슬리브(GI)</b><span class="tag wait">미완료</span></td><td class="spec">W300*150*D200</td><td>2.0T</td><td class="r dim">—</td><td>EA</td><td class="r qty">1</td><td class="r dim">—</td><td class="r dim">—</td><td class="r dim">—</td><td>12-15(화)</td><td class="dim">—</td><td class="c dim">—</td></tr>
+          <tr><td class="c"><input type="checkbox"></td><td class="c">2</td><td><div class="prog"><span class="bar"><i style="width:0"></i></span><span>0%</span></div></td><td class="item"><b>관통슬리브(GI)<span class="kind">재고</span></b><span class="tag wait">미완료</span></td><td class="spec">W400*150*D200</td><td>2.0T</td><td class="r dim">—</td><td>EA</td><td class="r qty">2</td><td class="r dim">—</td><td class="r dim">—</td><td class="r dim">—</td><td>12-15(화)</td><td class="dim">—</td><td class="c dim">—</td></tr>
+          <tr><td class="c"><input type="checkbox"></td><td class="c">3</td><td><div class="prog full"><span class="bar"><i style="width:100%"></i></span><span>100%</span></div></td><td class="item"><b>관통슬리브(GI)</b><span class="tag done">완료 · 로컬관리자</span></td><td class="spec">W400*150*D350</td><td>2.0T</td><td class="r dim">—</td><td>EA</td><td class="r qty">1</td><td class="r dim">—</td><td class="r dim">—</td><td class="r dim">—</td><td>12-15(화)</td><td class="dim">—</td><td class="c dim">—</td></tr>
+          <tr><td class="c"><input type="checkbox"></td><td class="c">4</td><td><div class="prog"><span class="bar"><i style="width:0"></i></span><span>0%</span></div></td><td class="item"><b>관통슬리브(GI)</b><span class="tag wait">미완료</span></td><td class="spec">W700*400*D200</td><td>2.0T</td><td class="r dim">—</td><td>EA</td><td class="r qty">2</td><td class="r dim">—</td><td class="r dim">—</td><td class="r dim">—</td><td>12-15(화)</td><td class="dim">—</td><td class="c dim">—</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="attach"><svg viewBox="0 0 24 24"><path d="m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg>발주서 공통 도면·사진 — 등록된 파일이 없습니다</div>
+  </div>
+</div>
+</body>
+</html>

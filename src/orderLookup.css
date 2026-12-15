@@ -90,3 +90,80 @@
 .order-lookup:not(#_) .mes-lookup-unissued-no{font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ol-ink)}
 .order-lookup:not(#_) .mes-lookup-row-unissued .mes-unissued-state{display:inline-block;padding:2px 8px;font-size:11.5px;white-space:nowrap;background:#eef1f6;color:#5d667a}
 .order-lookup:not(#_) .mes-lookup-row-unissued .mes-unissued-state.is-queued{background:#fff1dc;color:#b45309}
+
+/* 발주서 상세 팝업(2026-12-15, 시안 docs/mockup/lookup-detail.html) */
+.order-lookup:not(#_) .mes-lookup-detail{border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.25);padding:0 24px 22px;font-family:inherit}
+.order-lookup:not(#_) .mes-lookup-detail-head{padding:18px 70px 16px 24px!important;margin:0 -24px 18px!important;border-bottom:1px solid #eef1f6;color:var(--ol-ink)}
+.order-lookup:not(#_) .mes-lookup-detail-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.order-lookup:not(#_) .mes-lookup-detail-no{font-size:13px;font-weight:700;color:var(--ol-blue);background:#edf3ff;border-radius:7px;padding:4px 10px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.order-lookup:not(#_) .mes-lookup-detail-title strong{font-size:20px;font-weight:800;color:var(--ol-ink)}
+.order-lookup:not(#_) .mes-lookup-detail-project{color:var(--ol-sub);font-weight:600}
+.order-lookup:not(#_) .mes-lookup-detail-due{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;border-radius:20px;padding:4px 11px;background:#eef1f6;color:#475569;white-space:nowrap}
+.order-lookup:not(#_) .mes-lookup-detail-due.is-soon{background:#fff1dc;color:#b45309}
+.order-lookup:not(#_) .mes-lookup-detail-due.is-late{background:#fee2e2;color:#dc2626}
+.order-lookup:not(#_) .mes-lookup-stage-toggle,.order-lookup:not(#_) .mes-lookup-edit-btn{display:inline-flex!important;align-items:center;gap:6px;height:36px!important;min-height:36px!important;padding:0 14px!important;border-radius:9px!important;font-size:13.5px!important;font-weight:600!important;white-space:nowrap}
+.order-lookup:not(#_) .mes-lookup-stage-toggle{border:1px solid var(--ol-line)!important;background:#fff!important;color:#334155!important}
+.order-lookup:not(#_) .mes-lookup-stage-toggle:hover{background:#f6f8fc!important}
+.order-lookup:not(#_) .mes-lookup-edit-btn{border:1px solid var(--ol-blue)!important;background:var(--ol-blue)!important;color:#fff!important;box-shadow:0 2px 6px rgba(47,107,255,.25)}
+.order-lookup:not(#_) .mes-lookup-edit-btn:hover{background:var(--ol-blue-d)!important}
+.order-lookup:not(#_) .mes-lookup-modal-close{border-radius:50%!important;border:0!important;background:#f1f4f9!important;color:#334155!important}
+.order-lookup:not(#_) .mes-lookup-modal-close:hover{background:#e3e8f0!important}
+
+/* 기본 정보 칸 */
+.order-lookup:not(#_) .mes-lookup-order-info-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#e9edf3;border:1px solid #e9edf3;border-radius:12px;overflow:hidden;margin-bottom:20px}
+.order-lookup:not(#_) .mes-lookup-order-info-grid>div{background:#fff;padding:11px 16px;min-width:0;overflow-wrap:anywhere}
+.order-lookup:not(#_) .mes-lookup-order-info-grid .w2{grid-column:span 2}.order-lookup:not(#_) .mes-lookup-order-info-grid .w4{grid-column:1/-1}
+.order-lookup:not(#_) .mes-lookup-order-info-grid small{display:block;font-size:12px;font-weight:600;color:#8a93a6;margin-bottom:3px}
+.order-lookup:not(#_) .mes-lookup-order-info-grid b{font-size:14.5px;font-weight:700}
+.order-lookup:not(#_) .mes-lookup-order-info-grid span{font-size:14px;white-space:pre-wrap}
+.order-lookup:not(#_) .mes-lookup-order-info-grid .is-empty{color:#b3bccb}
+.order-lookup:not(#_) .mes-lookup-order-info-grid .is-note{background:#fffaf0}
+.order-lookup:not(#_) .mes-lookup-order-info-grid .is-note small{color:#b45309}
+.order-lookup:not(#_) .mes-lookup-order-info-grid .is-note span:not(.is-empty){color:#92400e;font-weight:600}
+.order-lookup:not(#_) .mes-lookup-order-info-grid .is-note .is-empty{color:#d4b98a}
+
+/* 품목 요약줄 */
+.order-lookup:not(#_) .mes-lookup-items-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.order-lookup:not(#_) .mes-lookup-items-head h4{margin:0;font-size:16px;font-weight:800;color:var(--ol-ink)}
+.order-lookup:not(#_) .mes-lookup-items-head h4 em{font-style:normal;color:var(--ol-blue);margin-left:5px}
+.order-lookup:not(#_) .mes-lookup-items-head>span{color:var(--ol-sub);font-size:13px}
+.order-lookup:not(#_) .mes-lookup-items-head .mes-lookup-select-all{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#334155}
+.order-lookup:not(#_) .mes-lookup-items-head .mes-lookup-select-all input{width:16px;height:16px;accent-color:var(--ol-blue)}
+
+/* 품목 표 */
+.order-lookup:not(#_) .mes-lookup-detail-table{border:1px solid #e9edf3;border-radius:12px;margin-bottom:16px}
+.order-lookup:not(#_) .mes-ecount-details .mes-lookup-line>span{border-right:0!important;font-size:13px}
+.order-lookup:not(#_) .mes-ecount-details .mes-lookup-line{border-bottom:1px solid #f1f4f8}
+.order-lookup:not(#_) .mes-ecount-details .mes-lookup-line:not(.mes-lookup-line-heading):hover{background:#f7faff}
+.order-lookup:not(#_) .mes-ecount-details .mes-lookup-line-heading{background:#f7f9fc;color:#5b6b82;border-bottom:1px solid #e9edf3}
+.order-lookup:not(#_) .mes-ecount-details .mes-lookup-line-heading>span{font-size:12.5px;font-weight:700}
+.order-lookup:not(#_) .mes-ecount-details .mes-lookup-line>span:nth-child(9){font-weight:700;justify-content:flex-end}
+.order-lookup:not(#_) .mes-ecount-details .mes-lookup-line-heading>span:nth-child(9){justify-content:center}
+.order-lookup:not(#_) .mes-ecount-details .mes-lookup-line input[type=checkbox]{width:16px;height:16px;accent-color:var(--ol-blue)}
+.order-lookup:not(#_) .mes-lookup-line-name strong{font-size:13.5px!important;font-weight:700}
+.order-lookup:not(#_) .mes-lookup-line-name small.mes-ready-tag,.order-lookup:not(#_) .mes-lookup-line-name small.mes-wait-tag{display:inline-block;margin:4px 0 0;font-size:11.5px;font-weight:700;border-radius:5px;padding:1px 7px}
+.order-lookup:not(#_) .mes-lookup-line-name small.mes-wait-tag{background:#eef1f6;color:#5d667a}
+.order-lookup:not(#_) .mes-lookup-line-name small.mes-ready-tag{background:#dcfce7;color:#15803d}
+.order-lookup:not(#_) .mes-lookup-kind{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:5px;font-size:11.5px;background:#fff1e0;color:#b45309;font-weight:600;vertical-align:1px}
+.order-lookup:not(#_) .mes-line-progress{display:flex;align-items:center;gap:6px;width:100%}
+.order-lookup:not(#_) .mes-line-progress-track{flex:1;height:6px;background:#e8ecf3;border-radius:4px;overflow:hidden}
+.order-lookup:not(#_) .mes-line-progress-track>span{background:var(--ol-blue);border-radius:4px}
+.order-lookup:not(#_) .mes-line-progress-percent{font-size:12px;font-weight:700;color:#334155}
+.order-lookup:not(#_) .mes-line-progress:has(.mes-line-progress-track>span[style*="100%"]) .mes-line-progress-track>span{background:#22a06b}
+.order-lookup:not(#_) .mes-line-progress:has(.mes-line-progress-track>span[style*="100%"]) .mes-line-progress-percent{color:#15803d}
+@media(max-width:900px){.order-lookup:not(#_) .mes-lookup-order-info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.order-lookup:not(#_) .mes-lookup-detail{padding:0 12px 16px}.order-lookup:not(#_) .mes-lookup-detail-head{margin:0 -12px 14px;padding-left:12px}}
+/* 기존 팝업 스타일(칸 세로줄·진한 머리줄, 일부 !important)보다 우선 — 시안과 맞춤 */
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line>span+span{border-left:0!important}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line-heading{background:#f7f9fc!important;color:#5b6b82!important;font-size:12.5px!important;border-bottom:1px solid #e9edf3!important}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line-heading>span{justify-content:flex-start;padding-left:10px}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line-heading>span:nth-child(-n+2){justify-content:center;padding-left:5px}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line-heading>span:nth-child(9){justify-content:flex-end;padding-right:10px}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line:not(.mes-lookup-line-heading)>span{padding-left:10px}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line:not(.mes-lookup-line-heading)>span:nth-child(-n+2){justify-content:center;padding-left:5px}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line:not(.mes-lookup-line-heading)>span:nth-child(9){padding-right:12px}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line:not(.mes-lookup-line-heading):hover{background:#f7faff}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line-name small.mes-ready-tag,.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line-name small.mes-wait-tag{display:table;margin-top:4px}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-detail-table{border-color:#e9edf3}
+@media(min-width:1251px){.order-lookup:not(#_) .mes-ecount-details:not(.mes-field-details) .mes-lookup-line{grid-template-columns:40px 40px 104px minmax(150px,2fr) minmax(115px,1.45fr) 62px 56px 46px 60px 55px 75px 58px 91px minmax(90px,1fr) 56px}}
+/* 품목 상태 배지(완료 · 처리자 / 미완료)는 진행도 막대와 겹쳐서 숨김(2026-12-15 사용자 요청) */
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line-name small.mes-ready-tag,.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line-name small.mes-wait-tag{display:none}
