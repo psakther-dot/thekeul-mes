@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>대시보드 시안 (미리보기 전용)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:#f4f6fa;color:#1d2433;font-size:14px}
+.app{display:flex;min-height:100vh}
+aside{width:232px;background:#fff;border-right:1px solid #e6e9f0;padding:20px 14px;flex-shrink:0}
+.brand{display:flex;gap:10px;align-items:center;margin:0 6px 26px}
+.logo{width:34px;height:34px;border-radius:10px;background:#2f6bff;color:#fff;font-weight:800;display:grid;place-items:center;font-size:14px}
+.brand b{display:block;font-size:16px}.brand small{color:#8a93a6;font-size:11px}
+nav a{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:10px;color:#3b4456;text-decoration:none;font-size:15px;margin-bottom:4px}
+nav a.on{background:#2f6bff;color:#fff;font-weight:600}
+nav a:not(.on):hover{background:#f1f4fa}
+nav svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9}
+nav .more{color:#8a93a6;font-size:13px}
+main{flex:1;padding:22px 26px;min-width:0}
+.top{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+.top h1{font-size:24px}.top .date{color:#5d667a}
+.top .right{margin-left:auto;display:flex;gap:14px;align-items:center}
+.sel{border:1px solid #dfe3eb;background:#fff;border-radius:8px;padding:8px 14px;color:#3b4456}
+.avatar{width:36px;height:36px;border-radius:50%;background:#e9edf5;display:grid;place-items:center;font-weight:700;color:#5d667a}
+.bell{position:relative;width:22px;height:22px;stroke:#5d667a;fill:none;stroke-width:1.9}
+.dot{position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:#ef4444}
+.card{background:#fff;border:1px solid #e9ecf2;border-radius:14px;padding:18px 20px;box-shadow:0 1px 2px rgba(20,30,60,.04)}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:14px}
+.kpi{display:flex;gap:14px;align-items:center}
+.kpi svg{width:30px;height:30px;stroke:#2f6bff;fill:none;stroke-width:1.7;flex-shrink:0}
+.kpi .t{color:#3b4456;font-size:14px;font-weight:600}
+.kpi .v{font-size:26px;font-weight:800}.kpi .v small{font-size:13px;font-weight:500;margin-left:3px;color:#5d667a}
+.kpi.red svg{stroke:#ef4444}.kpi.red .v,.kpi.red .v small{color:#ef4444}.kpi .t em{font-style:normal;color:#ef4444;font-size:12px}
+.kpi.green svg{stroke:#16a34a}
+.row{display:grid;gap:14px;margin-bottom:14px}
+.r1{grid-template-columns:1.55fr 1fr 1fr}.r2{grid-template-columns:1.3fr 1fr}.r3{grid-template-columns:1.2fr 1fr}
+.h{display:flex;align-items:center;margin-bottom:14px}.h h2{font-size:17px}.h h2 small{font-size:13px;font-weight:500;color:#5d667a}
+.h .link{margin-left:auto;color:#5d667a;font-size:12.5px}
+.flow{display:flex;align-items:center;gap:6px}
+.step{flex:1;border:1px solid #eef0f5;border-radius:12px;padding:14px 8px;text-align:center}
+.step.on{background:#edf3ff;border-color:#d6e3ff}
+.step svg{width:30px;height:30px;stroke:#5b6b8c;fill:none;stroke-width:1.5}
+.step .n{font-weight:700;margin-top:6px}.step .c{font-size:20px;font-weight:800;margin:4px 0 8px}.step .c small{font-size:12px;font-weight:500}
+.bar{height:6px;background:#e8ecf3;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:#2f6bff;border-radius:4px}
+.step .p{display:flex;gap:6px;align-items:center;font-size:11.5px;color:#5d667a;padding:0 6px}.step .p .bar{flex:1}
+.arrow{color:#2f6bff;font-size:18px}
+.alerts li{list-style:none;display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #f1f3f7;font-size:13.5px}
+.alerts li:last-child{border:0}.alerts .ic{width:18px;height:18px;flex-shrink:0;fill:none;stroke-width:2}
+.alerts b.red{color:#ef4444}
+.donut{display:flex;align-items:center;gap:18px}
+.legend div{display:flex;align-items:center;gap:8px;font-size:13px;margin:7px 0}.legend i{width:9px;height:9px;border-radius:50%}
+.legend span{margin-left:auto;padding-left:12px;color:#3b4456}
+.legend div,.step .n,.step .p{white-space:nowrap}.donut svg{flex-shrink:0;width:120px;height:120px}
+.step{min-width:0}.step .n{font-size:13.5px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:#f5f7fb;color:#3b4456;font-weight:600;text-align:left;padding:9px 10px;border-bottom:1px solid #e6e9f0}
+td{padding:9px 10px;border-bottom:1px solid #f1f3f7;white-space:nowrap}
+td.num,th.num{text-align:right}
+.tag{display:inline-block;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600}
+.t-done{background:#dcfce7;color:#15803d}.t-part{background:#e0e7ff;color:#3b4fd8}.t-wait{background:#eef1f6;color:#5d667a}.t-late{background:#fee2e2;color:#dc2626}
+.kind{display:inline-block;padding:2px 8px;border-radius:5px;font-size:12px;background:#fff1e0;color:#b45309}
+.rows .r{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:13px}.rows .r b{width:64px;font-weight:500}
+.rows .r .bar{flex:1;height:10px}.rows .r span{width:90px;text-align:right;color:#3b4456}.rows .r em{width:44px;text-align:right;font-style:normal;color:#2f6bff;font-weight:700}
+.note{margin-top:6px;color:#8a93a6;font-size:12px;text-align:center}
+.chartlegend{display:flex;gap:14px;margin-left:auto;font-size:12.5px}.chartlegend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brand"><div class="logo">TK</div><div><b>더클이엔지 MES</b><small>케이블트레이 제조관리시스템</small></div></div>
+  <nav>
+    <a class="on" href="#"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15v-4M12 15V7M17 15v-7"/></svg>운영 대시보드</a>
+    <a href="#"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>발주서 조회</a>
+    <a href="#"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v3h6V3"/><path d="M12 10v6M9 13h6"/></svg>발주서 등록</a>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>작업대기</a>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M3 21V9l6 4V9l6 4V5h6v16z"/></svg>작업지시서</a>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M1 5h13v11H1zM14 9h4l4 4v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg>출고관리</a>
+    <a href="#" class="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>더보기</a>
+  </nav>
+</aside>
+<main>
+  <div class="top">
+    <h1>운영 대시보드</h1><span class="date">2026.12.15 (화)</span>
+    <div class="right"><span class="sel">전체 거래처 ▾</span><span style="position:relative"><svg class="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg><i class="dot"></i></span><span class="avatar">관</span></div>
+  </div>
+
+  <div class="kpis">
+    <div class="card kpi"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><div><div class="t">진행 발주서</div><div class="v">42<small>건</small></div></div></div>
+    <div class="card kpi"><svg viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg><div><div class="t">작업대기</div><div class="v">9<small>건</small></div></div></div>
+    <div class="card kpi red"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><div><div class="t">납기임박 <em>(3일 이내)</em></div><div class="v">8<small>건</small></div></div></div>
+    <div class="card kpi"><svg viewBox="0 0 24 24"><path d="M3 21V9l6 4V9l6 4V5h6v16z"/></svg><div><div class="t">작업지시 중</div><div class="v">21<small>건</small></div></div></div>
+    <div class="card kpi green"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><div><div class="t">완료 (출고 가능)</div><div class="v">7<small>건</small></div></div></div>
+    <div class="card kpi"><svg viewBox="0 0 24 24"><path d="M1 5h13v11H1zM14 9h4l4 4v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><div><div class="t">출고요청</div><div class="v">5<small>건</small></div></div></div>
+  </div>
+
+  <div class="row r1">
+    <div class="card">
+      <div class="h"><h2>업무 진행 흐름</h2><span class="link">오늘 기준 ▾</span></div>
+      <div class="flow">
+        <div class="step on"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><div class="n">발주 등록</div><div class="c">4 <small>건</small></div><div class="p"><div class="bar"><i style="width:100%"></i></div>오늘</div></div>
+        <span class="arrow">›</span>
+        <div class="step"><svg viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg><div class="n">작업대기</div><div class="c">9 <small>건</small></div><div class="p"><div class="bar"><i style="width:30%"></i></div>확인 전</div></div>
+        <span class="arrow">›</span>
+        <div class="step"><svg viewBox="0 0 24 24"><path d="M3 21V9l6 4V9l6 4V5h6v16z"/></svg><div class="n">작업지시</div><div class="c">21 <small>건</small></div><div class="p"><div class="bar"><i style="width:56%"></i></div>56%</div></div>
+        <span class="arrow">›</span>
+        <div class="step"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><div class="n">완료 체크</div><div class="c">7 <small>건</small></div><div class="p"><div class="bar"><i style="width:75%"></i></div>75%</div></div>
+        <span class="arrow">›</span>
+        <div class="step"><svg viewBox="0 0 24 24"><path d="M1 5h13v11H1zM14 9h4l4 4v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><div class="n">출고</div><div class="c">5 <small>건</small></div><div class="p"><div class="bar"><i style="width:90%"></i></div>90%</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="h"><h2>주요 알림</h2><span class="link">전체보기 ›</span></div>
+      <ul class="alerts">
+        <li><svg class="ic" viewBox="0 0 24 24" stroke="#ef4444"><path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17v.5"/></svg>납기임박 : 261210-108 외 7건 <b class="red">(D-1)</b></li>
+        <li><svg class="ic" viewBox="0 0 24 24" stroke="#5d667a"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M3 6h2M3 12h2M3 18h2"/></svg>작업대기 확인 필요 : 9건</li>
+        <li><svg class="ic" viewBox="0 0 24 24" stroke="#2f6bff"><path d="M1 5h13v11H1zM14 9h4l4 4v3h-8"/></svg>미완료 품목 있는 출고요청 : 2건</li>
+        <li><svg class="ic" viewBox="0 0 24 24" stroke="#16a34a"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>출고 준비완료 : 7건</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="h"><h2>발주서별 진행현황</h2></div>
+      <div class="donut">
+        <svg width="140" height="140" viewBox="0 0 42 42">
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#e8ecf3" stroke-width="6"/>
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#22a06b" stroke-width="6" stroke-dasharray="28 72" stroke-dashoffset="25"/>
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#2f6bff" stroke-width="6" stroke-dasharray="36 64" stroke-dashoffset="-3"/>
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#9db8ff" stroke-width="6" stroke-dasharray="21 79" stroke-dashoffset="-39"/>
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#ef4444" stroke-width="6" stroke-dasharray="10 90" stroke-dashoffset="-60"/>
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="#cfd5e0" stroke-width="6" stroke-dasharray="5 95" stroke-dashoffset="-70"/>
+          <text x="21" y="19.5" text-anchor="middle" font-size="3.4" fill="#5d667a">전체</text>
+          <text x="21" y="25" text-anchor="middle" font-size="6" font-weight="800" fill="#1d2433">42건</text>
+        </svg>
+        <div class="legend">
+          <div><i style="background:#22a06b"></i>완료<span>12건 (28%)</span></div>
+          <div><i style="background:#2f6bff"></i>일부 완료<span>15건 (36%)</span></div>
+          <div><i style="background:#9db8ff"></i>작업대기<span>9건 (21%)</span></div>
+          <div><i style="background:#ef4444"></i>납기 지연<span>4건 (10%)</span></div>
+          <div><i style="background:#cfd5e0"></i>기타<span>2건 (5%)</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row r2">
+    <div class="card">
+      <div class="h"><h2>최근 작업지시</h2><span class="link">전체보기 ›</span></div>
+      <table>
+        <tr><th>발주번호</th><th>거래처 / 현장</th><th>품목</th><th>규격</th><th class="num">수량</th><th>납기</th><th>상태</th></tr>
+        <tr><td>261211-122</td><td>신솔전기 / 금토동 현장</td><td>케이블트레이 <span class="kind">재고</span></td><td>W300×H100×T1.6</td><td class="num">120 EA</td><td>12-15</td><td><span class="tag t-part">일부 완료</span></td></tr>
+        <tr><td>261210-108</td><td>(주)대한트레이산업</td><td>케이블트레이</td><td>W400×H100×T2.0</td><td class="num">60 EA</td><td>12-14</td><td><span class="tag t-late">납기 지연</span></td></tr>
+        <tr><td>261210-102</td><td>성진전기금속</td><td>커버 <span class="kind">구매품</span></td><td>W300×T1.2</td><td class="num">200 EA</td><td>12-16</td><td><span class="tag t-done">완료</span></td></tr>
+        <tr><td>261212-131</td><td>다목테크 / 전북 임실군</td><td>행거</td><td>H100×L500</td><td class="num">400 EA</td><td>12-18</td><td><span class="tag t-wait">미완료</span></td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <div class="h"><h2>품목 구분별 현황 <small>(미완료 품목)</small></h2><span class="link">전체보기 ›</span></div>
+      <table>
+        <tr><th>구분</th><th class="num">품목 수</th><th class="num">수량</th><th class="num">납기임박</th></tr>
+        <tr><td>생산</td><td class="num">64</td><td class="num">3,420 EA</td><td class="num"><span class="tag t-late">5</span></td></tr>
+        <tr><td>재고</td><td class="num">18</td><td class="num">960 EA</td><td class="num">-</td></tr>
+        <tr><td>구매품</td><td class="num">11</td><td class="num">540 EA</td><td class="num"><span class="tag t-late">2</span></td></tr>
+        <tr><td>외주 · 사급</td><td class="num">6</td><td class="num">210 EA</td><td class="num">-</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="row r3">
+    <div class="card">
+      <div class="h"><h2>발주 vs 완료 vs 출고</h2>
+        <div class="chartlegend"><span><i style="background:#2f6bff"></i>발주 품목</span><span><i style="background:#9db8ff"></i>완료 품목</span><span><i style="background:#22a06b"></i>출고</span></div></div>
+      <svg viewBox="0 0 620 210" width="100%">
+        <g stroke="#eef0f5"><line x1="40" y1="20" x2="610" y2="20"/><line x1="40" y1="65" x2="610" y2="65"/><line x1="40" y1="110" x2="610" y2="110"/><line x1="40" y1="155" x2="610" y2="155"/><line x1="40" y1="185" x2="610" y2="185" stroke="#d5dae4"/></g>
+        <g font-size="11" fill="#5d667a" text-anchor="end"><text x="32" y="24">40</text><text x="32" y="69">30</text><text x="32" y="114">20</text><text x="32" y="159">10</text><text x="32" y="189">0</text></g>
+        <g id="bars"></g>
+        <polyline id="line" fill="none" stroke="#22a06b" stroke-width="2.5"/>
+        <g id="pts" fill="#22a06b"></g>
+        <g id="xl" font-size="11" fill="#5d667a" text-anchor="middle"></g>
+      </svg>
+    </div>
+    <div class="card">
+      <div class="h"><h2>거래처별 완료율 <small>(이번 주)</small></h2></div>
+      <div class="rows">
+        <div class="r"><b>신솔전기</b><div class="bar"><i style="width:80%"></i></div><span>24 / 30 품목</span><em>80%</em></div>
+        <div class="r"><b>대한트레이</b><div class="bar"><i style="width:67%"></i></div><span>10 / 15 품목</span><em>67%</em></div>
+        <div class="r"><b>성진전기</b><div class="bar"><i style="width:58%"></i></div><span>7 / 12 품목</span><em>58%</em></div>
+        <div class="r"><b>다목테크</b><div class="bar"><i style="width:75%"></i></div><span>9 / 12 품목</span><em>75%</em></div>
+        <div class="r"><b>기타</b><div class="bar"><i style="width:90%"></i></div><span>18 / 20 품목</span><em>90%</em></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">※ 디자인 시안 미리보기입니다. 숫자는 예시이며 실제 데이터와 연결되지 않았습니다.</p>
+</main>
+</div>
+<script>
+const d=[['12-08',22,18,12],['12-09',26,20,14],['12-10',30,22,15],['12-11',24,25,18],['12-12',34,28,20],['12-14',28,24,19],['12-15',32,30,22]];
+const y=v=>185-v*4.125,bars=document.getElementById('bars'),xl=document.getElementById('xl'),pts=[];
+d.forEach(([l,a,b,c],i)=>{const x=70+i*80;
+ bars.innerHTML+=`<rect x="${x-20}" y="${y(a)}" width="18" height="${185-y(a)}" rx="3" fill="#2f6bff"/><rect x="${x}" y="${y(b)}" width="18" height="${185-y(b)}" rx="3" fill="#9db8ff"/>`;
+ xl.innerHTML+=`<text x="${x}" y="203">${l}</text>`;pts.push(`${x},${y(c)}`);
+ document.getElementById('pts').innerHTML+=`<circle cx="${x}" cy="${y(c)}" r="4"/>`;});
+document.getElementById('line').setAttribute('points',pts.join(' '));
+</script>
+</body>
+</html>
