@@ -167,3 +167,16 @@
 @media(min-width:1251px){.order-lookup:not(#_) .mes-ecount-details:not(.mes-field-details) .mes-lookup-line{grid-template-columns:40px 40px 104px minmax(150px,2fr) minmax(115px,1.45fr) 62px 56px 46px 60px 55px 75px 58px 91px minmax(90px,1fr) 56px}}
 /* 품목 상태 배지(완료 · 처리자 / 미완료)는 진행도 막대와 겹쳐서 숨김(2026-12-15 사용자 요청) */
 .order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line-name small.mes-ready-tag,.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line-name small.mes-wait-tag{display:none}
+
+/* 팝업 안 출고요청(2026-12-15): 체크해도 줄 높이가 변하지 않게 수량 칸 안에서 바로 입력 */
+.order-lookup:not(#_) .mes-lookup-detail .mes-line-qty-input{width:100%;min-width:0;height:28px!important;min-height:0!important;padding:0 6px!important;border:1px solid #9db8ff;border-radius:6px;background:#f5f8ff;font:inherit;font-size:13px;font-weight:700;text-align:right;color:var(--ol-ink);outline:none}
+.order-lookup:not(#_) .mes-lookup-detail .mes-line-qty-input:focus{border-color:var(--ol-blue);box-shadow:0 0 0 3px rgba(47,107,255,.14)}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line:has(input[type=checkbox]:checked){background:#eef4ff}
+.order-lookup:not(#_) .mes-lookup-dispatch-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--ol-blue);background:var(--ol-blue);color:#fff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 2px 6px rgba(47,107,255,.25)}
+.order-lookup:not(#_) .mes-lookup-dispatch-btn:hover:not(:disabled){background:var(--ol-blue-d)}
+.order-lookup:not(#_) .mes-lookup-dispatch-btn:disabled{background:#fff;border-color:var(--ol-line);color:#94a3b8;box-shadow:none;cursor:default}
+.order-lookup:not(#_) .mes-lookup-items-head .mes-lookup-select-all+.mes-lookup-dispatch-btn{margin-left:4px}
+.order-lookup:not(#_) .mes-lookup-items-head .mes-lookup-dispatch-btn:first-of-type:not(.mes-lookup-select-all+*){margin-left:auto}
+/* 출고요청 창이 발주서 상세 팝업(z-index 2000) 위에 뜨도록 */
+.dispatch-overlay{z-index:2100!important}
+.order-lookup:not(#_) .mes-lookup-detail .mes-lookup-line>span:has(.mes-line-qty-input){padding-top:7px!important;padding-bottom:7px!important}
