@@ -457,6 +457,8 @@ ${[...sales.map(r=>'- '+r.order_no+' '+(r.customer||'')+' (작업지시 전)'),.
  const[tab,setTab]=useState('insights'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false);
  useEffect(()=>{if(!db||!canPlanWork||tab!=='lookup'){return;}let live=true;void db.rpc('list_mes_unissued_orders').then(({data,error})=>{if(!live)return;if(error){setUnissued([]);setMessage('작업지시 전 발주서를 불러오지 못했습니다: '+error.message);return;}const list=(data as UnissuedRow[])||[];setUnissued(list);setShipmentSelected(prev=>{const next={...prev};for(const k of Object.keys(next))if(k.startsWith('u:')&&!list.some(r=>'u:'+r.id===k&&(isAdminRole||!r.queued_at)))delete next[k];return next;});});return ()=>{live=false};},[db,canPlanWork,tab,unissuedKey,orders]);
  useEffect(()=>{if(tab!=='work')setWorkOpen(null);},[tab]);
+ // 메뉴를 옮기면 체크해 둔 발주서·출고요청·품목 선택을 모두 비운다(2026-12-15 사용자 요청: 다른 메뉴 갔다 와도 체크가 남아 헷갈림)
+ useEffect(()=>{setShipmentSelected({});setDispatchListSelected({});setDispatchSelected({});setDispatchQty({});},[tab]);
  useEffect(()=>{if(!db)return;db.auth.getSession().then(({data})=>{setSession(data.session);const saved=import.meta.env.DEV&&!data.session&&devQuickLogins.length?devSavedLogin():undefined;if(saved)void devSignIn(saved).then(setMessage);});const{data:{subscription}}=db.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
  useEffect(()=>{if(db&&session)void loadProcesses(db);},[session?.user.id]);
  // 4단계: 내 작업장·작업자(현장 화면의 담당공정 탭·처리자 선택)
