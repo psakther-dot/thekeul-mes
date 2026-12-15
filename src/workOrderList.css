@@ -131,3 +131,34 @@
 .field-work:not(#_):has(>.fw-list) .fw-sort .fw-sort-group::after,.field-work:not(#_):has(>.fw-list) .fw-pick-box{width:18px!important;height:18px!important}
 .field-work:not(#_):has(>.fw-list) :is(.fw-pick-submit,.fw-refresh){font-size:12px!important;font-weight:650!important}
 .field-work:not(#_):has(>.fw-list) :is(.fw-sort-label,.fw-customer-pick>span){font-size:12px;font-weight:650}
+
+/* 제목줄·안내문·검색줄을 발주서 조회와 같게(2026-12-15): 새로고침은 제목 오른쪽, 기간검색 달력 + 칸별 검색 */
+.field-work:not(#_):has(>.fw-list) .fw-list-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.field-work:not(#_):has(>.fw-list) .fw-list-heading-side{display:inline-flex;align-items:center;gap:8px}
+.field-work:not(#_):has(>.fw-list) .fw-list-heading .fw-refresh{height:36px!important;min-height:36px!important;font-size:13.5px!important;font-weight:600!important}
+.field-work:not(#_):has(>.fw-list) .fw-list-hint{margin:2px 0 10px;color:var(--wl-sub);font-size:13px}
+.field-work:not(#_):has(>.fw-list) .fw-lookup-filters{margin-bottom:12px}
+.field-work:not(#_):has(>.fw-list) .fw-lookup-filters>input{height:38px;border:1px solid var(--wl-line);border-radius:9px;padding:0 12px 0 34px;font-size:13.5px;color:var(--wl-ink);background:#fff no-repeat 11px 50%/15px
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  outline:none;box-shadow:none;transition:border-color .15s,box-shadow .15s}
+.field-work:not(#_):has(>.fw-list) .fw-lookup-filters>input::placeholder{color:#a3adbd}
+.field-work:not(#_):has(>.fw-list) .fw-lookup-filters>input:focus{border-color:var(--wl-blue);box-shadow:0 0 0 3px rgba(47,107,255,.14)}
+.field-work:not(#_):has(>.fw-list) .fw-lookup-filters .mes-lookup-period-trigger{border-radius:9px;border-color:var(--wl-line)}
+.field-work:not(#_):has(>.fw-list) .fw-lookup-filters .mes-lookup-period-label{color:var(--wl-sub);font-weight:600}
+.field-work:not(#_):has(>.fw-list) .fw-lookup-filters>span{color:var(--wl-sub);font-size:12.5px}
+.field-work:not(#_):has(>.fw-list) .fw-lookup-filters .mes-lookup-period-popover{left:0;right:auto}
+
+/* 거래처 고르기 상자 너무 큼 → 220px(2026-12-15 사용자 요청) */
+.field-work:not(#_):has(>.fw-list) .fw-customer-pick{flex:0 0 auto!important;width:auto!important}
+.field-work:not(#_):has(>.fw-list) .fw-customer-pick select{width:220px!important;max-width:40vw;flex:0 0 auto!important;height:34px!important;min-height:34px!important;font-size:13px!important;padding-right:30px}
+
+/* 거래처별: 발주서 조회와 같은 진짜 체크박스(2026-12-15 사용자 요청, 예전 .fw-sort-group 버튼 대신) */
+.field-work:not(#_):has(>.fw-list) .fw-group-check{position:relative;display:inline-flex;align-items:center;gap:7px;margin-left:12px;padding-left:12px;font-size:13px;font-weight:600;color:#334155;cursor:pointer;white-space:nowrap}
+.field-work:not(#_):has(>.fw-list) .fw-group-check::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:1px;background:#dfe5ee}
+.field-work:not(#_):has(>.fw-list) .fw-group-check input{width:18px;height:18px;margin:0;accent-color:var(--wl-blue);cursor:pointer}
+.field-work:not(#_) .fw-list .fw-group-row td{background:#fff!important;border-bottom:0!important;padding:14px 12px 8px!important;box-shadow:inset 3px 0 0 var(--gc,#2f6bff)}
+.field-work:not(#_) .fw-list tbody tr[style*="--gc"]:not(.fw-group-row)>td:first-child{box-shadow:inset 3px 0 0 var(--gc)}
+/* 거래처별로 묶을 때는 줄무늬(회색 음영) 없이 흰색 — 발주서 조회와 동일(2026-12-15 사용자 요청) */
+.field-work:not(#_) .fw-list tbody tr[style*="--gc"]:not(.fw-group-row){background:#fff}
+.field-work:not(#_) .fw-list tbody tr[style*="--gc"]:not(.fw-group-row):hover{background:#f7faff}
+.field-work:not(#_) .fw-list tbody tr[style*="--gc"]:not(.fw-group-row):has(.mes-order-number-select.is-selected){background:#eef4ff}

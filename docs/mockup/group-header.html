@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>거래처별 묶음 머리줄 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#f4f6fa;color:#1d2433;font-size:13px;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;padding:28px 32px 60px}
+h1{font-size:20px;font-weight:800;margin-bottom:4px}
+.lead{color:#64748b;margin-bottom:22px}
+.grid{display:grid;grid-template-columns:1fr;gap:22px;max-width:1100px}
+.card{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(20,30,60,.08);padding:16px 18px 18px}
+.card h2{font-size:15px;font-weight:800;margin-bottom:2px}
+.card h2 b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:#2f6bff;color:#fff;font-size:13px;margin-right:8px}
+.card p{color:#64748b;font-size:12.5px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;border:1px solid #e9edf3;border-radius:10px;overflow:hidden;display:table}
+.tw{border:1px solid #e9edf3;border-radius:10px;overflow:hidden}
+.tw table{border:0}
+th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:12px;text-align:left;padding:9px 10px;border-bottom:1px solid #e9edf3}
+td{padding:11px 10px;border-bottom:1px solid #f1f4f8;white-space:nowrap}
+.tw{overflow-x:auto}
+.n{display:inline-grid;place-items:center;width:24px;height:24px;border:1px solid #dfe5ee;border-radius:7px;color:#64748b;font-size:11.5px;font-weight:600}
+.no{font-weight:700}
+.bar{display:inline-flex;align-items:center;gap:6px}.bar i{display:inline-block;width:46px;height:6px;border-radius:4px;background:#e8ecf3;position:relative;overflow:hidden}.bar i::after{content:"";position:absolute;inset:0;width:var(--w,0);background:#22a06b}
+.bar span{font-size:12px;font-weight:700;color:#15803d}.bar.zero span{color:#334155}
+.st{display:inline-block;padding:2px 8px;border-radius:20px;background:#eef1f6;color:#5d667a;font-size:11.5px;font-weight:700}
+
+/* A: 알약 배지 + 가는 선 */
+.A .g td{padding:16px 10px 8px;border-bottom:0;background:#fff}
+.A .g .w{display:flex;align-items:center;gap:10px}
+.A .g .pill{display:inline-flex;align-items:center;gap:7px;padding:5px 12px 5px 10px;border-radius:20px;background:#edf3ff;color:#1e4fd8;font-weight:800;font-size:13px}
+.A .g .pill em{font-style:normal;background:#2f6bff;color:#fff;border-radius:10px;padding:0 7px;font-size:11.5px;font-weight:700}
+.A .g .line{flex:1;height:1px;background:#e3e8f0}
+
+/* B: 거래처 이니셜 아바타 */
+.B .g td{background:#fbfcfe;padding:10px;border-top:1px solid #eef1f6}
+.B .g .w{display:flex;align-items:center;gap:10px}
+.B .av{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12.5px}
+.B .nm{font-weight:800;font-size:13.5px}
+.B .meta{color:#8a93a6;font-size:12px;font-weight:600}
+.B .meta b{color:#334155}
+.B .prog{margin-left:auto;display:flex;align-items:center;gap:8px;color:#64748b;font-size:12px;font-weight:600}
+.B .prog i{display:inline-block;width:70px;height:6px;border-radius:4px;background:#e8ecf3;position:relative;overflow:hidden}.B .prog i::after{content:"";position:absolute;inset:0;width:var(--w,0);background:#2f6bff}
+
+/* C: 미니멀 — 굵은 글씨 + 회색 숫자, 위쪽 여백 */
+.C .g td{padding:18px 10px 6px;border-bottom:1px solid #e3e8f0;background:#fff}
+.C .g .nm{font-size:14px;font-weight:800;color:#1d2433}
+.C .g .cnt{margin-left:8px;color:#94a3b8;font-weight:700;font-size:12.5px}
+.C .g .sub{float:right;color:#94a3b8;font-size:12px;font-weight:600}
+
+/* D: 카드처럼 접히는 묶음(화살표·요약) */
+.D .g td{background:#fff;padding:11px 10px;border-top:6px solid #f4f6fa}
+.D .g .w{display:flex;align-items:center;gap:10px}
+.D .chev{width:22px;height:22px;border-radius:6px;background:#f1f4f9;display:grid;place-items:center;color:#64748b;font-size:12px}
+.D .nm{font-weight:800;font-size:13.5px}
+.D .chips{margin-left:auto;display:flex;gap:6px}
+.D .chip{padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:700;background:#f1f4f9;color:#475569}
+.D .chip.ok{background:#dcfce7;color:#15803d}.D .chip.wait{background:#fff1dc;color:#b45309}
+
+/* E: 왼쪽 세로 라벨(묶음 전체에 색 띠) */
+.E tr.r td:first-child{box-shadow:inset 3px 0 0 var(--c)}
+.E .g td{padding:12px 10px 6px;border-bottom:0;background:#fff}
+.E .g .w{display:flex;align-items:center;gap:8px}
+.E .dot{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.E .nm{font-weight:800;font-size:13.5px}
+.E .cnt{color:#94a3b8;font-size:12px;font-weight:700}
+
+/* F: 다크 칩 + 구분 */
+.F .g td{padding:12px 10px;background:#fff;border-bottom:1px dashed #e3e8f0}
+.F .g .w{display:flex;align-items:center;gap:10px}
+.F .tag{display:inline-flex;align-items:center;gap:8px;background:#1d2433;color:#fff;border-radius:8px;padding:5px 11px;font-weight:700;font-size:12.5px}
+.F .tag em{font-style:normal;color:#9fb3d9;font-weight:600}
+.F .due{color:#64748b;font-size:12px}
+.F .due b{color:#dc2626}
+
+/* G: A + E 합친 것 — 거래처 색 알약 + 묶음 왼쪽 색 띠 */
+.G tr.r td:first-child{box-shadow:inset 3px 0 0 var(--c)}
+.G .g td{padding:14px 10px 8px;border-bottom:0;background:#fff;box-shadow:inset 3px 0 0 var(--c)}
+.G .g .w{display:flex;align-items:center;gap:10px}
+.G .pill{display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 9px;border-radius:20px;background:color-mix(in srgb,var(--c) 12%,#fff);color:color-mix(in srgb,var(--c) 80%,#111);font-weight:800;font-size:13px}
+.G .pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.G .pill em{font-style:normal;background:var(--c);color:#fff;border-radius:10px;padding:0 7px;font-size:11.5px;font-weight:700}
+.G .line{flex:1;height:1px;background:#e8ecf2}
+
+/* H: 묶음 전체를 아주 연한 거래처 색으로 + 둥근 머리줄 */
+.H table{border-collapse:separate;border-spacing:0}
+.H tr.r td{background:color-mix(in srgb,var(--c) 4%,#fff);border-bottom-color:color-mix(in srgb,var(--c) 10%,#fff)}
+.H .g td{padding:10px;background:color-mix(in srgb,var(--c) 10%,#fff);border-top:8px solid #fff;border-bottom:0}
+.H .g .w{display:flex;align-items:center;gap:9px}
+.H .sq{width:22px;height:22px;border-radius:6px;background:var(--c);color:#fff;display:grid;place-items:center;font-size:11.5px;font-weight:800}
+.H .nm{font-weight:800;font-size:13.5px}
+.H .cnt{margin-left:auto;font-size:12px;font-weight:700;color:color-mix(in srgb,var(--c) 75%,#111)}
+
+/* I: 얇은 라벨 + 왼쪽 색 띠, 건수·납기 오른쪽 정렬(정보형 미니멀) */
+.I tr.r td:first-child{box-shadow:inset 3px 0 0 var(--c)}
+.I .g td{padding:13px 10px 7px;background:#fff;border-bottom:1px solid #eef1f6;box-shadow:inset 3px 0 0 var(--c)}
+.I .g .w{display:flex;align-items:baseline;gap:10px}
+.I .nm{font-weight:800;font-size:14px;color:#1d2433}
+.I .cnt{font-size:12px;font-weight:700;color:var(--c)}
+.I .info{margin-left:auto;display:flex;gap:14px;font-size:12px;color:#8a93a6;font-weight:600}
+.I .info b{color:#334155}
+</style>
+</head>
+<body>
+<h1>거래처별 묶음 머리줄 시안</h1>
+<p class="lead">발주서 조회 · 작업지시서 조회에서 "거래처별"을 켰을 때 거래처 이름 줄 모양입니다. 마음에 드는 알파벳을 알려주세요(섞어도 됩니다). 예시 데이터.</p>
+<div class="grid" id="g"></div>
+<script>
+const data=[{c:'(주) 대림전기',col:'#2f6bff',rows:[['261211-117',100,'12-16(수)','(주)대림전기'],['261210-105',null,'12-15(화)','(주)대림전기']]},
+{c:'(주)최선트레이',col:'#f59e0b',rows:[['261209-091',null,'12-18(금)','(주)창원기전-용인 SK 하이닉스'],['261208-085',0,'12-14(월)','주식회사 온율-논산현장'],['261208-082',null,'12-10(목)','(주)시공이엔씨-안양 샘병원']]}];
+const variants=[
+['A','알약 배지 + 가는 선','(킵) 거래처 이름을 파란 알약으로, 오른쪽에 얇은 선. 가볍고 깔끔함.'],
+['E','색 점 + 왼쪽 색 띠','(킵) 거래처마다 색 점, 그 묶음 줄 전체 왼쪽에 같은 색 띠.'],
+['G','A + E 합친 것','거래처 색 알약(색 점·건수) + 얇은 선, 묶음 줄 왼쪽에 같은 색 띠.'],
+['H','연한 색 묶음','거래처 색 네모 아이콘 + 묶음 전체를 아주 연한 거래처 색으로 칠해 덩어리로 보임.'],
+['I','라벨 + 색 띠 + 요약 정보','왼쪽 색 띠, 굵은 거래처명 옆 색 건수, 오른쪽에 가장 빠른 납기·작업지시 전 건수.']];
+const initial=c=>c.replace(/\(주\)\s*/,'').trim()[0];
+function head(v,d){const n=d.rows.length,done=d.rows.filter(r=>r[1]===100).length,un=d.rows.filter(r=>r[1]===null).length;
+ if(v==='A')return `<div class="w"><span class="pill">${d.c}<em>${n}</em></span><span class="line"></span></div>`;
+ if(v==='B')return `<div class="w"><span class="av" style="background:${d.col}">${initial(d.c)}</span><span class="nm">${d.c}</span><span class="meta">발주서 <b>${n}</b>건</span><span class="prog">완료 ${done}/${n}<i style="--w:${Math.round(done/n*100)}%"></i></span></div>`;
+ if(v==='C')return `<span class="nm">${d.c}</span><span class="cnt">${n}건</span><span class="sub">가장 빠른 납기 ${d.rows.map(r=>r[2]).sort()[0]}</span>`;
+ if(v==='D')return `<div class="w"><span class="chev">▾</span><span class="nm">${d.c}</span><span class="chips">${un?`<span class="chip">작업지시 전 ${un}</span>`:''}${n-un-done?`<span class="chip wait">미완료 ${n-un-done}</span>`:''}${done?`<span class="chip ok">완료 ${done}</span>`:''}</span></div>`;
+ if(v==='E')return `<div class="w"><span class="dot"></span><span class="nm">${d.c}</span><span class="cnt">${n}건</span></div>`;
+ if(v==='G')return `<div class="w"><span class="pill">${d.c}<em>${n}</em></span><span class="line"></span></div>`;
+ if(v==='H')return `<div class="w"><span class="sq">${initial(d.c)}</span><span class="nm">${d.c}</span><span class="cnt">${n}건</span></div>`;
+ if(v==='I')return `<div class="w"><span class="nm">${d.c}</span><span class="cnt">${n}건</span><span class="info"><span>가장 빠른 납기 <b>${d.rows.map(r=>r[2]).sort()[0]}</b></span>${un?`<span>작업지시 전 <b>${un}</b></span>`:''}</span></div>`;
+ return `<div class="w"><span class="tag">${d.c}<em>${n}건</em></span><span class="due">가장 빠른 납기 <b>${d.rows.map(r=>r[2]).sort()[0]}</b></span></div>`;}
+function row(r,i){return `<tr class="r"><td><span class="n">${i}</span></td><td class="no">${r[0]}</td><td>${r[1]===null?'<span class="st">작업지시 전</span>':`<span class="bar ${r[1]?'':'zero'}"><i style="--w:${r[1]}%"></i><span>${r[1]}%</span></span>`}</td><td>${r[3]}</td><td>${r[2]}</td></tr>`;}
+document.getElementById('g').innerHTML=variants.map(([v,t,p])=>{let i=0;return `<div class="card ${v}"><h2><b>${v}</b>${t}</h2><p>${p}</p><div class="tw"><table><thead><tr><th style="width:44px">선택</th><th>발주번호</th><th>진행도</th><th>프로젝트명</th><th>납기</th></tr></thead><tbody>${data.map(d=>`<tr class="g" style="--c:${d.col}"><td colspan="5">${head(v,d)}</td></tr>`+d.rows.map(r=>row(r,++i).replace('<tr class="r"',`<tr class="r" style="--c:${d.col}"`)).join('')).join('')}</tbody></table></div></div>`}).join('');
+</script>
+</body>
+</html>

@@ -119,6 +119,12 @@ export default function FieldWorkOrder(props:Props){
  const [listState,setListState]=useState<keyof typeof states>('all');
  const [from,setFrom]=useState('');
  const [to,setTo]=useState('');
+ // 칸별 검색(발주번호·거래처·프로젝트·품목명/규격) — 발주서 조회와 같은 방식
+ const [qNo,setQNo]=useState('');
+ const [qCustomer,setQCustomer]=useState('');
+ const [qProject,setQProject]=useState('');
+ const [qItem,setQItem]=useState('');
+ const [periodOpen,setPeriodOpen]=useState(false);
  const [sort,setSortState]=useState<Sort>(()=>{
   try{const saved=localStorage.getItem(sortKey);if(saved&&saved in sorts)return saved as Sort;}catch{/* Optional preference. */}
   return 'due';
@@ -188,6 +194,9 @@ export default function FieldWorkOrder(props:Props){
   const group=groups.get(item.id);
   if(!group?.some(line=>matchingIds.has(line.id)))return [];
   if((from&&(!item.due_date||item.due_date<from))||(to&&(!item.due_date||item.due_date>to)))return [];
+  const has=(v:string|null|undefined,q:string)=>!q.trim()||String(v||'').toLowerCase().includes(q.trim().toLowerCase());
+  if(!has(item.order_no,qNo)||!has(item.customer,qCustomer)||!has(item.project,qProject))return [];
+  if(qItem.trim()&&!group.some(line=>has(line.item_name+' '+(line.spec||''),qItem)))return [];
   return [{order:item,count:group.length,...summarize(group)}];
  });
  // 거래처 선택 목록(현재 공정·검색 조건 기준, 가나다순)
@@ -396,7 +405,8 @@ export default function FieldWorkOrder(props:Props){
  return <section className="field-work" aria-label="현장 작업지시서">
   {!dm&&workerBar}
   {!order&&<>
-   <div className="fw-list-heading"><strong>작업지시서 조회</strong><span className="fw-list-heading-side"><span>{dm?'전체':all?scopeLabel:names[stage]+' 공정'} · {counts.all}건</span>
+   <div className="fw-list-heading"><strong>작업지시서 조회</strong><span className="fw-list-heading-side">
+    <button type="button" className="secondary fw-refresh" onClick={()=>void refresh()}>새로고침</button>
     {!dm&&<button type="button" className="secondary fw-save-default" title="이 기기에서 작업지시서를 열 때 지금 고른 공정이 먼저 나오게 저장합니다" onClick={()=>{
      try{localStorage.setItem(workstationKey,view);setStatus((all?scopeLabel:names[stage])+'을 이 기기의 기본 화면으로 저장했습니다.');}
      catch{setStatus('기기 기본 공정을 저장하지 못했습니다.');}
@@ -404,21 +414,31 @@ export default function FieldWorkOrder(props:Props){
    {!dm&&<div className="fw-stages" role="group" aria-label="공정 선택">
     {tabList.map(([code,label])=><button type="button" key={code} className={(view===code?'':'secondary')+(code==='mine'?' fw-tab-mine':'')} aria-pressed={view===code} onClick={()=>{listPosition.current=0;listRef.current?.scrollTo(0,0);previousOrder.current='';setStage(code);}}>{label}</button>)}
    </div>}
-   <div className="fw-tools fw-list-tools">
-    <label className="fw-search-box"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-     <input type="search" aria-label="작업지시서 검색" placeholder="번호 / 거래처 / 프로젝트 / 품명·규격" value={search} onChange={e=>onSearch(e.target.value)}/></label>
-    <div className={'fw-period'+(from||to?' is-set':'')} role="group" aria-label="납기 기간">
-     <span className="fw-period-label">납기</span>
-     <input type="date" aria-label="납기 시작" value={from} onChange={e=>setFrom(e.target.value)}/>
-     <span className="fw-period-sep" aria-hidden="true">~</span>
-     <input type="date" aria-label="납기 종료" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/>
-     {(from||to)&&<button type="button" className="fw-period-clear" aria-label="납기 기간 지우기" onClick={()=>{setFrom('');setTo('');}}>✕</button>}
+   <p className="fw-list-hint">작업지시서를 한눈에 볼 수 있습니다. 행을 누르면 품목별 상세와 완료 체크가 열립니다.</p>
+   {/* 검색줄: 발주서 조회와 같은 모양(기간검색 달력 + 발주번호·거래처·프로젝트·품목 칸, 2026-12-15 사용자 요청) */}
+   <div className="mes-lookup-tools mes-lookup-multifilter fw-lookup-filters">
+    <div className="mes-lookup-period-filter">
+     <span className="mes-lookup-period-label">기간검색</span>
+     <div className="mes-lookup-period-anchor">
+      <button type="button" className={'mes-lookup-period-trigger'+(periodOpen?' is-open':'')} aria-label="납기일 기간검색 달력 열기" aria-expanded={periodOpen} onClick={()=>setPeriodOpen(v=>!v)}><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg></button>
+      {(from||to)&&<span className="mes-lookup-period-value">{from||'전체'} ~ {to||'전체'}</span>}
+      {periodOpen&&<div className="mes-lookup-period-popover">
+       <div className="mes-lookup-period-popover-title">납기일 기간 선택</div>
+       <label>시작일<input type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/></label>
+       <label>종료일<input type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></label>
+       <div className="mes-lookup-period-actions"><button type="button" className="secondary" onClick={()=>{setFrom('');setTo('');}}>기간 지우기</button><button type="button" onClick={()=>setPeriodOpen(false)}>확인</button></div>
+      </div>}
+     </div>
     </div>
-    <button type="button" className="secondary fw-refresh" onClick={()=>void refresh()}><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>새로고침</button>
+    <input aria-label="발주번호 검색" placeholder="발주번호 검색" value={qNo} onChange={e=>setQNo(e.target.value)}/>
+    <input aria-label="거래처 검색" placeholder="거래처 검색" value={qCustomer} onChange={e=>setQCustomer(e.target.value)}/>
+    <input aria-label="프로젝트 검색" placeholder="프로젝트 검색" value={qProject} onChange={e=>setQProject(e.target.value)}/>
+    <input aria-label="품목 검색" placeholder="품목 검색" value={qItem} onChange={e=>setQItem(e.target.value)}/>
+    <span>전체 {counts.all.toLocaleString()}건</span>
    </div>
    <div className="fw-sortbar">
     <div className="fw-sort" role="group" aria-label="정렬 방법"><span className="fw-sort-label">정렬</span>
-     <span className="fw-sort-tabs">{(Object.keys(sorts) as Sort[]).map(key=><button key={key} type="button" className={sort===key?'':'secondary'} aria-pressed={sort===key} onClick={()=>setSort(key)}>{sorts[key]}</button>)}</span><button type="button" className={'fw-sort-group'+(byCustomer?'':' secondary')} aria-pressed={byCustomer} title="거래처별로 묶어서 보기(납기순과 함께 쓸 수 있음)" onClick={()=>setByCustomer(!byCustomer)}>거래처별</button>
+     <span className="fw-sort-tabs">{(Object.keys(sorts) as Sort[]).map(key=><button key={key} type="button" className={sort===key?'':'secondary'} aria-pressed={sort===key} onClick={()=>setSort(key)}>{sorts[key]}</button>)}</span><label className="fw-group-check" title="거래처별로 묶어서 보기(납기순과 함께 쓸 수 있음)"><input type="checkbox" checked={byCustomer} onChange={e=>setByCustomer(e.target.checked)}/> 거래처별</label>
     </div>
     <label className="fw-customer-pick"><span>거래처</span>
      <select value={activeCustomer} onChange={e=>setCustomer(e.target.value)} aria-label="거래처 선택">
@@ -442,9 +462,9 @@ export default function FieldWorkOrder(props:Props){
    <div className="fw-scroll fw-list" ref={listRef}>
     <table className="mes-lookup-table" aria-label="작업지시서 목록"><colgroup>{['52px','19%','30%','15%','22%',''].map((w,i)=><col key={i} style={w?{width:w}:undefined}/>)}</colgroup>
      <thead><tr>{['선택','발주번호','거래처 / 프로젝트','납기일',dm?'완료율':'공정 진행률',dm?'상태':'공정 상태'].map((label,i)=><th key={label} scope="col" className={'fw-list-col-'+i}>{label}</th>)}</tr></thead>
-     <tbody>{listRows.map((row,i,list)=><React.Fragment key={row.order.id}>
-      {byCustomer&&(i===0||list[i-1].order.customer!==row.order.customer)&&<tr className="fw-group-row"><td colSpan={6}>{row.order.customer} <small>{list.filter(r=>r.order.customer===row.order.customer).length}건</small></td></tr>}
-      <tr className={(canDelete?delPicked.has(row.order.id):canWrite&&pickedOrders.has(orderKey(row.order.id))&&completable(row.order.id).length>0)?'is-selected':undefined} onClick={()=>openOrder(row.order.id)}>
+     <tbody>{(()=>{/* 거래처별 묶음 색(시안 G, 묶음 순서대로 팔레트) */const gc=new Map<string,string>();if(byCustomer)for(const r of listRows)if(!gc.has(r.order.customer))gc.set(r.order.customer,['#2f6bff','#f59e0b','#16a34a','#7c3aed','#db2777','#0d9488'][gc.size%6]);return listRows.map((row,i,list)=>{const gs=byCustomer?({['--gc']:gc.get(row.order.customer)} as React.CSSProperties):undefined;return <React.Fragment key={row.order.id}>
+      {byCustomer&&(i===0||list[i-1].order.customer!==row.order.customer)&&<tr className="fw-group-row" style={gs}><td colSpan={6}><div className="mes-group-head"><span className="mes-group-pill">{row.order.customer||'거래처 미등록'}<em>{list.filter(r=>r.order.customer===row.order.customer).length}</em></span><span className="mes-group-line"/></div></td></tr>}
+      <tr style={gs} className={(canDelete?delPicked.has(row.order.id):canWrite&&pickedOrders.has(orderKey(row.order.id))&&completable(row.order.id).length>0)?'is-selected':undefined} onClick={()=>openOrder(row.order.id)}>
       <td className="fw-select-cell" onClick={e=>e.stopPropagation()}>{(()=>{const n0=listRows.indexOf(row)+1;if(canDelete){const on=delPicked.has(row.order.id);return <button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n0}번 ${row.order.order_no} 삭제 ${on?'선택 해제':'선택'}`} title={`${n0}번 작업지시서 선택(관리자 삭제)`} disabled={busy} onClick={()=>toggleDel(row.order.id)}>{n0}</button>;}const can=canWrite&&completable(row.order.id).length>0;const on=can&&pickedOrders.has(orderKey(row.order.id));const n=listRows.indexOf(row)+1;return <button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n}번 ${row.order.order_no} ${on?'선택 해제':'선택'}`} title={can?`${n}번 발주서 선택`:row.state==='complete'?(dm?'이미 완료':'이미 공정 완료'):'선택할 수 없음'} disabled={busy||!can} onClick={()=>toggleOrder(row.order.id)}>{n}</button>;})()}</td>
       <td className="fw-order-id"><button type="button" ref={previousOrder.current===row.order.id?listButton:undefined} className="fw-order-link" onClick={e=>{e.stopPropagation();openOrder(row.order.id);}}>{row.order.order_no}</button>
       </td>
@@ -452,7 +472,7 @@ export default function FieldWorkOrder(props:Props){
       <td className="fw-due">{row.order.due_date||'미정'}</td>
       <td className="fw-progress"><div><strong>{row.completed}/{row.count} · {row.percent}%</strong><small>잔여 {row.pending}</small></div><progress max={100} value={row.percent} aria-label={(dm?'완료':all?scopeLabel:names[stage])+' 진행률'} className={row.state}/>{all&&<span className="fw-stage-mini">{stageOrder.filter(code=>(groups.get(row.order.id)??[]).some(line=>stagesOf(line).includes(code))).map(code=>{const g=(groups.get(row.order.id)??[]).filter(line=>stagesOf(line).includes(code));const c=g.filter(line=>doneAt(line,code)).length;const st=c===g.length?'is-done':g.some(line=>done(line.id,code)>0)?'is-partial':'';return <em key={code} className={st}>{names[code]} {c}/{g.length}</em>;})}</span>}</td>
       <td className="fw-status-cell"><span className={'fw-state '+row.state}>{stateLabel[row.state]}</span><span className="fw-chevron" aria-hidden="true">›</span></td>
-     </tr></React.Fragment>)}</tbody>
+     </tr></React.Fragment>;});})()}</tbody>
     </table>
     {!counts[listState]&&<p className="fw-empty">해당하는 작업지시서가 없습니다.</p>}
    </div>
