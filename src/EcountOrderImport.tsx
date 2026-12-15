@@ -181,12 +181,13 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
 
  const ready=orders.filter(x=>!x.done&&!x.warn&&!problemsOf(x).length);
  // 등록: 이카운트로는 보내지 않는다. 같은 주문NO·발주번호는 DB에서도 한 번만 등록된다.
- async function save(list:Ord[]){
+ // draft: 스펙(규격·수량 등)이 확정되지 않은 발주서 — 등록 후 바로 임시저장 표시(DB set_mes_orders_draft, 2026-12-15)
+ async function save(list:Ord[],draft=false){
   if(!db||busy||!list.length)return;
   const msg=list.length===1
    ?`이카운트 주문NO ${list[0].header.number} / 발주번호 ${list[0].header.po}\n${list[0].header.customer} · 품목 ${usedLines(list[0]).length}개를 MES 발주서로 등록할까요?`
    :`발주서 ${list.length}건을 MES 발주서로 한 번에 등록할까요?\n\n`+list.map(x=>`· ${x.header.po} ${x.header.customer} (품목 ${usedLines(x).length}개)`).join('\n');
-  if(!window.confirm(msg+'\n\n※ 이카운트에는 다시 등록(전송)되지 않습니다.'))return;
+  if(!window.confirm(msg+(draft?'\n\n※ 임시저장으로 등록합니다. 스펙이 확정될 때까지 작업지시되지 않습니다(발주서 조회에서 "임시저장 해제").':'')+'\n\n※ 이카운트에는 다시 등록(전송)되지 않습니다.'))return;
   setBusy(true);
   let ok=0;const bad:string[]=[];
   for(const [i,x] of list.entries()){
@@ -195,14 +196,16 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
     const {data,error}=await db.rpc('import_ecount_sales_order',{p_header:x.header,p_lines:usedLines(x)});
     if(error)throw error;
     const r=data as {id:string;order_no:string};
-    upd(x.key,y=>({...y,done:r.order_no,fail:''}));ok++;
+    let note='';
+    if(draft&&r?.id){const d=await db.rpc('set_mes_orders_draft',{p_order_ids:[r.id],p_draft:true});if(d.error)note=` (임시저장 표시 실패: ${d.error.message})`;}
+    upd(x.key,y=>({...y,done:r.order_no+note,fail:''}));ok++;
    }catch(e:any){
     const m=e?.message||'연결 오류';
     upd(x.key,y=>({...y,fail:m}));bad.push(`${x.header.po}: ${m}`);
    }
   }
   setBusy(false);
-  setNotice((ok?`${ok}건 등록 완료. 발주서 조회의 "작업지시 전 발주서"에서 작업대기로 보내면 됩니다.`:'')+(bad.length?` 등록 실패 ${bad.length}건: ${bad.join(' / ')}`:''));
+  setNotice((ok?`${ok}건 ${draft?'임시저장으로 ':''}등록 완료. 발주서 조회에서 ${draft?'스펙이 확정되면 "임시저장 해제" 후 ':''}선택해서 "작업지시"하면 됩니다.`:'')+(bad.length?` 등록 실패 ${bad.length}건: ${bad.join(' / ')}`:''));
  }
 
  const status=(x:Ord)=>x.done?{t:'등록 완료',c:'is-done'}:x.warn?{t:'중복',c:'is-bad'}:x.fail?{t:'등록 실패',c:'is-bad'}:problemsOf(x).length?{t:'입력 필요',c:'is-need'}:nChecks(x)?{t:`확인 ${nChecks(x)}칸`,c:'is-need'}:{t:'등록 가능',c:'is-ok'};
@@ -253,7 +256,7 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
    </fieldset>
    {!o.done&&<>
     {problems.length>0&&<p className="oi-warn">확인 필요: {problems.join(', ')}</p>}
-    <div className="oi-actions"><button type="button" className="oi-btn oi-save" disabled={busy||problems.length>0||!!o.warn} onClick={()=>void save([o])}>{busy?'처리 중…':'이 발주서만 등록'}</button></div>
+    <div className="oi-actions"><button type="button" className="oi-btn oi-draft" disabled={busy||problems.length>0||!!o.warn} title="스펙(규격·수량 등)이 아직 확정되지 않은 발주서 — 등록하되 작업지시되지 않게 임시저장으로 표시" onClick={()=>void save([o],true)}>{busy?'처리 중…':'임시저장으로 등록'}</button><button type="button" className="oi-btn oi-save" disabled={busy||problems.length>0||!!o.warn} onClick={()=>void save([o])}>{busy?'처리 중…':'이 발주서만 등록'}</button></div>
    </>}
   </>}
  </section>;

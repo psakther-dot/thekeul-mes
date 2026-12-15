@@ -4,9 +4,9 @@ import {AlertTriangle,CheckCircle2,ClipboardList,Clock,Factory,ListChecks,Refres
 import './insightsBoard.css';
 
 // 운영 대시보드(2026-12-15 디자인 시안 적용, 공정 등록 폐지 후 흐름 기준)
-// 작업대기 → 작업지시(미완료) → 완료 체크(출하팀) → 출고요청 → 출고완료
+// 작업지시 전(임시저장 포함) → 작업지시(미완료) → 완료 체크(출하팀) → 출고요청 → 출고완료
 // - 품목 완료 = 작업지시서에서 출하팀·관리자가 완료 체크한 품목(list_mes_line_ready)
-// - 작업대기 건수는 list_mes_work_queue(작업대기 권한 계정만, 권한이 없으면 "—")
+// - 작업지시 전 건수는 list_mes_unissued_orders(작업지시 권한 계정만, 권한이 없으면 0, 오류면 "—"). 2026-12-15 작업대기 메뉴 없앰
 // - 읽기 전용 화면. 데이터를 바꾸지 않는다.
 
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;shipment_status?:string;created_at?:string};
@@ -25,7 +25,7 @@ const KIND_ORDER=['생산','재고','구매품','외주','사급'];
 
 export default function InsightsBoard({db,orders,lines,dispatches,ready,kinds,onOpenWork,onGo,onRefresh}:Props){
  const [queue,setQueue]=useState<number|null>(null);
- useEffect(()=>{let live=true;void db.rpc('list_mes_work_queue').then(({data,error})=>{if(!live)return;setQueue(error||!Array.isArray(data)?null:(data as {removed_at?:string|null}[]).filter(r=>!r.removed_at).length);});return ()=>{live=false};},[db,orders]);
+ useEffect(()=>{let live=true;void db.rpc('list_mes_unissued_orders').then(({data,error})=>{if(!live)return;setQueue(error||!Array.isArray(data)?null:(data as unknown[]).length);});return ()=>{live=false};},[db,orders]);
  const today=ymd(new Date());
  const days=(d:string|null)=>{if(!d)return null;const a=new Date(today+'T00:00:00').getTime(),b=new Date(d.slice(0,10)+'T00:00:00').getTime();return Number.isFinite(b)?Math.round((b-a)/86400000):null};
 
@@ -76,14 +76,14 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,kinds,on
 
  const kpis=[
   {icon:<ClipboardList/>,t:'진행 발주서',v:m.live.length,go:'lookup'},
-  {icon:<ListChecks/>,t:'작업대기',v:queue,go:'queue'},
+  {icon:<ListChecks/>,t:'작업지시 전',v:queue,go:'lookup'},
   {icon:<Clock/>,t:'납기임박',em:'(3일 이내·지연)',v:m.soon.length+m.late.length,cls:'red',go:'work'},
   {icon:<Factory/>,t:'작업지시 미완료',v:m.working.length,go:'work'},
   {icon:<CheckCircle2/>,t:'완료 (출고 가능)',v:m.doneOrders.length,cls:'green',go:'lookup'},
   {icon:<Truck/>,t:'출고요청',v:m.activeDisp.length,go:'dispatch'},
  ];
  const flow=[
-  {icon:<ListChecks/>,n:'작업대기',c:queue,sub:'작업지시 전',go:'queue'},
+  {icon:<ListChecks/>,n:'작업지시 전',c:queue,sub:'임시저장 포함',go:'lookup'},
   {icon:<Factory/>,n:'작업지시',c:m.working.length,sub:`품목 ${pct(m.wDone,m.wLines.length)}% 완료`,bar:pct(m.wDone,m.wLines.length),go:'work'},
   {icon:<CheckCircle2/>,n:'완료 체크',c:m.doneOrders.length,sub:'출고 가능',go:'lookup'},
   {icon:<Truck/>,n:'출고요청',c:m.activeDisp.length,sub:'처리 중',go:'dispatch'},
@@ -104,7 +104,7 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,kinds,on
     <ul className="ib-alerts">
      {m.late.length>0&&<li className="red" onClick={()=>onOpenWork(m.late[0].o.id)}><AlertTriangle/>납기 지연 : {m.late[0].o.order_no}{m.late.length>1&&` 외 ${m.late.length-1}건`}</li>}
      {m.soon.length>0&&<li onClick={()=>onOpenWork(m.soon[0].o.id)}><Clock/>납기임박 : {m.soon[0].o.order_no}{m.soon.length>1&&` 외 ${m.soon.length-1}건`} <b className="red">({dueText(m.soon[0].d)})</b></li>}
-     {queue!==null&&queue>0&&<li onClick={()=>onGo('queue')}><ListChecks/>작업대기 확인 필요 : {queue}건</li>}
+     {queue!==null&&queue>0&&<li onClick={()=>onGo('lookup')}><ListChecks/>작업지시 전 발주서 : {queue}건</li>}
      {m.notReadyDisp.length>0&&<li onClick={()=>onGo('dispatch')}><Truck/>미완료 품목 있는 출고요청 : {m.notReadyDisp.length}건</li>}
      <li className="green" onClick={()=>onGo('lookup')}><CheckCircle2/>출고 준비완료 발주서 : {m.doneOrders.length}건</li>
     </ul>

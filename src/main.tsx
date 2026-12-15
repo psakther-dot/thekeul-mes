@@ -6,7 +6,7 @@ import './style.css';
 import FieldWorkOrder from './FieldWorkOrder';
 import CalendarPage from './CalendarPage';
 import ProductionApproval from './ProductionApproval';
-import WorkQueue from './WorkQueue';
+import WorkQueue,{instructSalesOrders} from './WorkQueue';
 // 2026-12-14 개발 방향 변경: 공정 등록·공정 실적 폐지. 작업대기 → 작업지시(공정 없음) → 작업지시서에서 출하팀이 품목 완료 체크.
 // 공정 기반 화면(현장 실적 입력·생산일보·생산현황·외주·공정 설정)은 숨김만 하고 코드는 둔다. 되돌리려면 true.
 const STAGE_MODE=false;
@@ -51,7 +51,7 @@ type Order={special_note?:string;order_remark?:string;customer_contact?:string;o
 type Line={item_weight?:string;item_note?:string;id:string;order_id:string;line_no:number;item_name:string;spec:string;thickness:string;treatment:string;order_qty:number;order_unit:string;production_unit:string;factor:number};
 type Stage={line_id:string;stage:string;sort_order:number};
 type Entry={line_id:string;stage:string;qty:number};
-type UnissuedRow={id:string;order_no:string;customer:string;project:string;po:string;order_date:string;due:string;line_count:number;items:{name:string|null;spec:string|null}[];queued_at:string|null};
+type UnissuedRow={id:string;order_no:string;customer:string;project:string;po:string;order_date:string;due:string;line_count:number;items:{name:string|null;spec:string|null}[];queued_at:string|null;draft?:boolean;drafted_at?:string|null};
 type DispatchRequest={id:string;created_at:string;created_by:string;method:'vehicle'|'parcel';parcel_type:string|null;address:string;unload_at:string|null;sender_info:string|null;recipient_info:string|null;status:string;cancelled_at?:string|null;cancelled_by?:string|null;confirmed_at?:string|null;confirmed_by?:string|null;dispatched_at?:string|null;dispatched_by?:string|null;rejected_at?:string|null;rejected_by?:string|null;rejection_reason?:string|null;dispatch_request_items:{line_id:string;qty:number}[]};
 type Correction={id:string;line_id:string;stage:string;qty:number;reason:string;created_at:string;created_by:string};
 
@@ -286,26 +286,58 @@ ${picked.map(d=>'- '+new Date(d.created_at).toLocaleString('ko-KR')+' · '+(labe
  const[unissued,setUnissued]=useState<UnissuedRow[]>([]);
  const unissuedVisible=()=>{const has=(v:string|null|undefined,q:string)=>String(v||'').toLowerCase().includes(q.trim().toLowerCase());return unissued.filter(r=>has(r.order_no,lookupOrderNo)&&has(r.customer,lookupCustomer)&&has(r.project,lookupProject)&&(!lookupDateFrom||!!r.due&&r.due>=lookupDateFrom)&&(!lookupDateTo||!!r.due&&r.due<=lookupDateTo)&&(!lookupItem.trim()||r.items.some(i=>has((i.name||'')+' '+(i.spec||''),lookupItem))));};
  // 작업지시 전 발주서 한 줄(상세 창 없음 — 작업대기에서 작업지시하면 일반 발주서처럼 펼쳐 볼 수 있다)
- const unissuedRow=(r:UnissuedRow,index:number)=>{const can=isAdminRole||!r.queued_at;const on=can&&!!shipmentSelected['u:'+r.id];const first=r.items[0];return <tr key={'u:'+r.id} className={'mes-lookup-row mes-lookup-row-unissued'+(on?' is-selected':'')}>
-  <td><button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${index+1}번 ${r.order_no} 발주서 ${on?'선택 해제':'선택'}`} title={can?`${index+1}번 발주서 선택`:'이미 작업대기에 있습니다'} disabled={shipmentBusy||!can} onClick={()=>setShipmentSelected(prev=>({...prev,['u:'+r.id]:!prev['u:'+r.id]}))}>{index+1}</button></td>
-  <td><span className="mes-lookup-unissued-no" title="작업지시 전 발주서입니다. 작업대기에서 작업지시하면 품목 상세를 볼 수 있습니다.">{r.order_no}</span></td>
-  <td><span className={'mes-unissued-state'+(r.queued_at?' is-queued':'')}>{r.queued_at?'작업대기 중':'작업지시 전'}</span></td>
+ const unissuedRow=(r:UnissuedRow,index:number)=>{const can=true;const on=can&&!!shipmentSelected['u:'+r.id];const first=r.items[0];return <tr key={'u:'+r.id} className={'mes-lookup-row mes-lookup-row-unissued'+(on?' is-selected':'')}>
+  <td><button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${index+1}번 ${r.order_no} 발주서 ${on?'선택 해제':'선택'}`} title={`${index+1}번 발주서 선택`} disabled={shipmentBusy||!can} onClick={()=>setShipmentSelected(prev=>({...prev,['u:'+r.id]:!prev['u:'+r.id]}))}>{index+1}</button></td>
+  <td><span className="mes-lookup-unissued-no" title="작업지시 전 발주서입니다. 작업지시하면 품목 상세를 볼 수 있습니다.">{r.order_no}</span></td>
+  <td>{r.draft?<span className="mes-unissued-state is-draft" title={'스펙(규격·수량 등)이 확정되지 않아 임시저장한 발주서입니다. 확정되면 "임시저장 해제" 후 작업지시하세요.'+(r.drafted_at?' (임시저장 '+String(r.drafted_at).slice(0,10)+')':'')}>임시저장</span>:<span className="mes-unissued-state">작업지시 전</span>}</td>
   <td className="mes-lookup-customer">{r.customer||'거래처 미등록'}</td><td>{r.project||'—'}</td>
   <td className="mes-lookup-nowrap mes-lookup-due" title={r.due||''}>{shortDate(r.due)||'미정'}</td>
   <td className="mes-lookup-summary" title={r.items.map(i=>(i.name||'')+' '+(i.spec||'')).join(' / ')}>{first?`${first.name||''}${first.spec?' ['+first.spec+']':''}${r.line_count>1?' 외 '+(r.line_count-1)+'건':''}`:'등록 품목 없음'}</td>
  </tr>;};
- const pickedUnissued=()=>unissued.filter(r=>shipmentSelected['u:'+r.id]&&(isAdminRole||!r.queued_at));
+ const pickedUnissued=()=>unissued.filter(r=>shipmentSelected['u:'+r.id]);
+ // 작업지시 전 발주서를 바로 작업지시(임시저장은 빼고). 작업대기 메뉴 없이 발주서 조회에서 처리(2026-12-15)
+ async function instructUnissued(){
+  if(!db||!canPlanWork||shipmentBusy)return;
+  const picked=pickedUnissued();const targets=picked.filter(r=>!r.draft);
+  if(!targets.length){setMessage(picked.length?'임시저장 발주서는 작업지시할 수 없습니다. 스펙을 확정하고 "임시저장 해제" 후 작업지시하세요.':'작업지시할 발주서(작업지시 전)를 선택하세요.');return;}
+  if(!window.confirm((picked.length>targets.length?`※ 임시저장 ${picked.length-targets.length}건은 빼고 진행합니다.\n\n`:'')+`선택한 발주서 ${targets.length}건을 작업지시합니다.\n\n${targets.map(r=>'- '+r.order_no+' '+(r.customer||'')).join('\n')}\n\n작업지시서에 추가되고, 출하팀이 작업지시서에서 품목 완료를 체크합니다. 계속할까요?`))return;
+  setShipmentBusy(true);
+  try{
+   const {ok,fail}=await instructSalesOrders(db,targets);
+   setShipmentSelected({});setUnissuedKey(k=>k+1);
+   setMessage((ok.length?`작업지시 완료 ${ok.length}건: ${ok.join(', ')}. 작업지시서에 추가되었습니다.`:'')+(fail.length?` 작업지시 못 한 발주서: ${fail.join(', ')}`:''));
+   if(ok.length)await refresh();
+  }catch(e:any){setMessage('작업지시 실패: '+(e?.message||e));}
+  finally{setShipmentBusy(false);}
+ }
+ // 임시저장 표시/해제(스펙 미확정 발주서). DB: set_mes_orders_draft
+ async function setDraft(on:boolean){
+  if(!db||!canPlanWork||shipmentBusy)return;
+  const targets=pickedUnissued().filter(r=>!!r.draft!==on);
+  if(!targets.length){setMessage(on?'임시저장할 발주서(작업지시 전)를 선택하세요.':'임시저장을 해제할 발주서를 선택하세요.');return;}
+  if(!window.confirm(on?`선택한 발주서 ${targets.length}건을 임시저장으로 표시합니다.\n\n${targets.map(r=>'- '+r.order_no+' '+(r.customer||'')).join('\n')}\n\n스펙(규격·수량 등)이 확정될 때까지 작업지시되지 않습니다. 계속할까요?`:`선택한 발주서 ${targets.length}건의 임시저장을 해제합니다(스펙 확정).\n\n${targets.map(r=>'- '+r.order_no+' '+(r.customer||'')).join('\n')}\n\n해제하면 작업지시할 수 있습니다. 계속할까요?`))return;
+  setShipmentBusy(true);
+  try{
+   const {data,error}=await db.rpc('set_mes_orders_draft',{p_order_ids:targets.map(r=>r.id),p_draft:on});
+   if(error)throw new Error(error.message);
+   const res=data as {done:string[];failed:{order_no:string;reason:string}[]};
+   setShipmentSelected({});setUnissuedKey(k=>k+1);
+   setMessage((res.done.length?`${on?'임시저장':'임시저장 해제'} ${res.done.length}건: ${res.done.join(', ')}.`:'')+(res.failed.length?` 처리하지 못한 발주서: ${res.failed.map(x=>x.order_no+'('+x.reason+')').join(', ')}`:''));
+  }catch(e:any){setMessage((on?'임시저장':'임시저장 해제')+' 실패: '+(e?.message||e));}
+  finally{setShipmentBusy(false);}
+ }
  // 발주서 조회에서 고른 작업지시서를 작업대기로 되돌림(아직 아무 작업도 안 된 것만, DB: return_mes_orders_to_queue)
  async function returnToQueue(){
   if(!db||!canPlanWork||shipmentBusy)return;
   const picked=orders.filter(o=>shipmentSelected[o.id]);
-  const fresh=pickedUnissued().filter(r=>!r.queued_at);
-  if(!picked.length&&!fresh.length){setMessage('작업대기로 보낼 발주서를 선택하세요.');return;}
-  if(!window.confirm(`선택한 발주서 ${picked.length+fresh.length}건을 작업대기로 보냅니다.
+  const fresh:UnissuedRow[]=[];
+  if(!picked.length){setMessage('작업지시를 취소할 발주서(작업지시된 것)를 선택하세요.');return;}
+  if(!window.confirm(`선택한 발주서 ${picked.length}건의 작업지시를 취소합니다.
 
-${[...fresh.map(r=>'- '+r.order_no+' '+(r.customer||'')+' (작업지시 전)'),...picked.map(o=>'- '+o.order_no+' '+(o.customer||''))].join('\n')}
+${picked.map(o=>'- '+o.order_no+' '+(o.customer||'')).join('\n')}
 
-- 작업대기 메뉴에서 수량·규격을 확인하고 작업지시합니다.${picked.length?'\n- 작업지시된 발주서는 작업지시서에서 빠지고 작업대기로 돌아갑니다. 출고요청 등 작업이 이미 시작된 것은 보내지 않습니다.':''}
+- 작업지시서에서 빠지고 "작업지시 전"으로 돌아갑니다(수정·임시저장 후 다시 작업지시할 수 있습니다).
+- 완료 체크·출고요청 등 작업이 이미 시작된 발주서는 취소되지 않습니다.
 
 계속할까요?`))return;
   setShipmentBusy(true);
@@ -314,9 +346,9 @@ ${[...fresh.map(r=>'- '+r.order_no+' '+(r.customer||'')+' (작업지시 전)'),.
    if(fresh.length){const {data,error}=await db.rpc('send_mes_orders_to_queue',{p_order_ids:fresh.map(r=>r.id)});if(error)throw new Error(error.message);const r=data as typeof res;res.done.push(...r.done);res.failed.push(...r.failed);}
    if(picked.length){const {data,error}=await db.rpc('return_mes_orders_to_queue',{p_order_ids:picked.map(o=>o.id)});if(error)throw new Error(error.message);const r=data as typeof res;res.done.push(...r.done);res.failed.push(...r.failed);}
    setShipmentSelected({});setUnissuedKey(k=>k+1);
-   setMessage((res.done.length?`작업대기로 보냄 ${res.done.length}건: ${res.done.join(', ')}.`:'')+(res.failed.length?` 보내지 못한 발주서: ${res.failed.map(f=>f.order_no+'('+f.reason+')').join(', ')}`:''));
+   setMessage((res.done.length?`작업지시 취소 ${res.done.length}건: ${res.done.join(', ')}.`:'')+(res.failed.length?` 취소하지 못한 발주서: ${res.failed.map(f=>f.order_no+'('+f.reason+')').join(', ')}`:''));
    await refresh();
-  }catch(e:any){setMessage('작업대기로 보내기 실패: '+(e?.message||e));}
+  }catch(e:any){setMessage('작업지시 취소 실패: '+(e?.message||e));}
   finally{setShipmentBusy(false);}
  }
  // 관리자: 고른 발주서를 통째로 삭제(작업지시서·주문서 원본·생산 실적 등, DB: admin_delete_mes_orders). 이카운트로는 보내지 않는다.
@@ -387,9 +419,9 @@ ${[...sales.map(r=>'- '+r.order_no+' '+(r.customer||'')+' (작업지시 전)'),.
  function shipmentControls(list:Order[],lookupMode=false){
   const eligible=list.filter(o=>shipmentView!=='all'&&shipmentStatus(o)===shipmentView);
   const count=eligible.filter(o=>shipmentSelected[o.id]).length;
-  const uElig=lookupMode&&canPlanWork&&shipmentView!=='shipped'?unissuedVisible().filter(r=>isAdminRole||!r.queued_at):[];
+  const uElig=lookupMode&&canPlanWork&&shipmentView!=='shipped'?unissuedVisible():[];
   const uCount=uElig.filter(r=>shipmentSelected['u:'+r.id]).length;
-  const freshCount=pickedUnissued().filter(r=>!r.queued_at).length;
+  const uPicked=pickedUnissued();const instructCount=uPicked.filter(r=>!r.draft).length,draftOnCount=uPicked.filter(r=>!r.draft).length,draftOffCount=uPicked.filter(r=>r.draft).length;const issuedCount=orders.filter(o=>shipmentSelected[o.id]).length;
   return <div className="shipment-toolbar">
    <div className="shipment-subtabs">
     {lookupMode&&<button type="button" className={'shipment-status-pill'+(shipmentView==='all'?' active':'')} onClick={()=>{setShipmentView('all');setShipmentSelected({});setOpenedOrder(null)}}>전체 <span className="shipment-pill-count">{orders.length+(lookupMode?unissued.length:0)}</span></button>}
@@ -398,7 +430,7 @@ ${[...sales.map(r=>'- '+r.order_no+' '+(r.customer||'')+' (작업지시 전)'),.
    </div>
    {(canChangeShipment||(lookupMode&&canPlanWork))&&<div className="shipment-bulk">
     <label><input type="checkbox" checked={eligible.length+uElig.length>0&&count+uCount===eligible.length+uElig.length} disabled={shipmentBusy||eligible.length+uElig.length===0} onChange={e=>setShipmentSelected(prev=>({...prev,...Object.fromEntries(eligible.map(o=>[o.id,e.target.checked])),...Object.fromEntries(uElig.map(r=>['u:'+r.id,e.target.checked]))}))}/> 전체 선택 ({count+uCount}/{eligible.length+uElig.length})</label>
-    {canChangeShipment&&<button type="button" className={lookupMode?'shipment-status-pill shipment-bulk-pill':''} disabled={shipmentBusy||count===0||shipmentView==='all'} onClick={()=>changeShipmentStatus(shipmentView==='in_progress'?'shipped':'in_progress')}>{shipmentBusy?'처리 중…':shipmentView==='in_progress'?`선택 ${count}건 출고완료`:`선택 ${count}건 진행중 복귀`}</button>}{lookupMode&&canChangeShipment&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={!chosenCount} onClick={openDispatchRequest}>선택 {chosenCount}품목 출고요청</button>}{lookupMode&&canPlanWork&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-to-queue" disabled={shipmentBusy||(!orders.some(o=>shipmentSelected[o.id])&&!freshCount)} title="고른 발주서를 작업대기로 보냅니다(작업지시된 발주서는 아직 작업이 시작되지 않은 것만)" onClick={()=>void returnToQueue()}>선택 {orders.filter(o=>shipmentSelected[o.id]).length+freshCount}건 작업대기로</button>}{lookupMode&&isAdmin&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-admin-delete" disabled={shipmentBusy||(!orders.some(o=>shipmentSelected[o.id])&&!pickedUnissued().length)} title="관리자: 고른 발주서를 통째로 삭제합니다" onClick={()=>void deleteOrders(orders.filter(o=>shipmentSelected[o.id]),lookupMode?pickedUnissued():[])}>선택 {orders.filter(o=>shipmentSelected[o.id]).length+(lookupMode?pickedUnissued().length:0)}건 삭제</button>}{lookupMode&&canPlanWork&&<button type="button" className="secondary mes-unissued-open" onClick={()=>{setSearch('');setTab('queue');}}>작업대기 보기</button>}
+    {canChangeShipment&&<button type="button" className={lookupMode?'shipment-status-pill shipment-bulk-pill':''} disabled={shipmentBusy||count===0||shipmentView==='all'} onClick={()=>changeShipmentStatus(shipmentView==='in_progress'?'shipped':'in_progress')}>{shipmentBusy?'처리 중…':shipmentView==='in_progress'?`선택 ${count}건 출고완료`:`선택 ${count}건 진행중 복귀`}</button>}{lookupMode&&canChangeShipment&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={!chosenCount} onClick={openDispatchRequest}>선택 {chosenCount}품목 출고요청</button>}{lookupMode&&canPlanWork&&<><button type="button" className="shipment-status-pill shipment-bulk-pill mes-instruct" disabled={shipmentBusy||!instructCount} title="고른 작업지시 전 발주서를 작업지시서로 보냅니다(임시저장은 제외)" onClick={()=>void instructUnissued()}>선택 {instructCount}건 작업지시</button><button type="button" className="shipment-status-pill shipment-bulk-pill mes-draft-on" disabled={shipmentBusy||!draftOnCount} title="스펙이 확정되지 않은 발주서를 임시저장으로 표시합니다(작업지시 안 됨)" onClick={()=>void setDraft(true)}>선택 {draftOnCount}건 임시저장</button>{draftOffCount>0&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-draft-off" disabled={shipmentBusy} title="스펙이 확정되어 임시저장을 해제합니다" onClick={()=>void setDraft(false)}>선택 {draftOffCount}건 임시저장 해제</button>}<button type="button" className="shipment-status-pill shipment-bulk-pill mes-to-queue" disabled={shipmentBusy||!issuedCount} title="고른 작업지시서를 취소하고 작업지시 전으로 되돌립니다(작업이 시작되지 않은 것만)" onClick={()=>void returnToQueue()}>선택 {issuedCount}건 작업지시 취소</button></>}{lookupMode&&isAdmin&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-admin-delete" disabled={shipmentBusy||(!orders.some(o=>shipmentSelected[o.id])&&!pickedUnissued().length)} title="관리자: 고른 발주서를 통째로 삭제합니다" onClick={()=>void deleteOrders(orders.filter(o=>shipmentSelected[o.id]),lookupMode?pickedUnissued():[])}>선택 {orders.filter(o=>shipmentSelected[o.id]).length+(lookupMode?pickedUnissued().length:0)}건 삭제</button>}
    </div>}
   </div>
  }
@@ -507,7 +539,9 @@ ${[...sales.map(r=>'- '+r.order_no+' '+(r.customer||'')+' (작업지시 전)'),.
  const outsourceCodes=allProcesses.filter(p=>p.kind==='outsource'&&p.active).map(p=>p.code);
  const canWriteStageUi=(code:string)=>['admin','production'].includes(profile.role)||profile.stage===code||fieldActors.workstations.some(w=>w.processes.includes(code));
  const outsourceAccess=outsourceCodes.length>0&&(profile.role!=='worker'||outsourceCodes.some(canWriteStageUi));
- const myLineDone=(l:Line)=>{const required=myStages.filter(x=>x.line_id===l.id);return required.length>0&&Number.isFinite(plan(l))&&plan(l)>0&&required.every(x=>sum(l.id,x.stage)>=plan(l)-1e-8)};const tabs=['insights','lookup',...(['admin','production','sales'].includes(profile.role)?['order_import']:[]),...(['admin','production','sales'].includes(profile.role)?['queue']:[]),'work',...(outsourceAccess?['outsource']:[]),'prod_status','daily','dispatch',...(['admin','sales'].includes(profile.role)?['sales_order']:[]),...(profile.role==='worker'?[]:['field_lookup']),'calendar',...(profile.role==='admin'?['admin','process_settings','ecount_admin']:[])];if(!STAGE_MODE)for(const hidden of ['outsource','prod_status','daily','process_settings']){const k=tabs.indexOf(hidden);if(k>=0)tabs.splice(k,1);}const activeTab=tabs.includes(tab)?tab:tabs[0];
+ const myLineDone=(l:Line)=>{const required=myStages.filter(x=>x.line_id===l.id);return required.length>0&&Number.isFinite(plan(l))&&plan(l)>0&&required.every(x=>sum(l.id,x.stage)>=plan(l)-1e-8)};const tabs=['insights','lookup',...(['admin','production','sales'].includes(profile.role)?['order_import']:[]),...(['admin','production','sales'].includes(profile.role)?['queue']:[]),'work',...(outsourceAccess?['outsource']:[]),'prod_status','daily','dispatch',...(['admin','sales'].includes(profile.role)?['sales_order']:[]),...(profile.role==='worker'?[]:['field_lookup']),'calendar',...(profile.role==='admin'?['admin','process_settings','ecount_admin']:[])];// 작업대기 메뉴는 2026-12-15 사용자 요청으로 숨김(발주서 조회에서 바로 작업지시·임시저장). 코드(WorkQueue.tsx)와 DB는 남김
+ {const k=tabs.indexOf('queue');if(k>=0)tabs.splice(k,1);}
+ if(!STAGE_MODE)for(const hidden of ['outsource','prod_status','daily','process_settings']){const k=tabs.indexOf(hidden);if(k>=0)tabs.splice(k,1);}const activeTab=tabs.includes(tab)?tab:tabs[0];
  // 역할별로 자주 쓰는 메뉴만 바로 보이고, 나머지는 '더보기' 안에 둔다(메뉴를 없애지는 않음)
  const mainTabSet=new Set(({admin:['insights','lookup','order_import','queue','work','outsource','prod_status','daily','dispatch'],production:['insights','lookup','queue','work','outsource','prod_status','daily','dispatch'],sales:['insights','lookup','order_import','prod_status','dispatch'],worker:['insights','work','daily','outsource','lookup']} as Record<string,string[]>)[profile.role]||tabs);
  const mainTabs=tabs.filter(t=>mainTabSet.has(t)),moreTabs=tabs.filter(t=>!mainTabSet.has(t));

@@ -70,6 +70,21 @@ function StagePicker({all,value,onChange,open,onOpen,disabled,cls}:{all:Process[
 }
 
 // isAdmin: 관리자는 고른 발주서를 완전 삭제(되살리기 불가, admin_delete_mes_orders)할 수 있다. '삭제'(작업대기에서 빼기)는 되살릴 수 있다.
+// 발주서 조회에서 바로 작업지시(2026-12-15, 작업대기 메뉴 없앰): 작업대기의 '선택 작업지시'와 같은 방식(모든 품목 공정 없음, 저장된 구분·특이사항은 그대로).
+export async function instructSalesOrders(db:SupabaseClient,targets:{id:string;order_no:string}[]):Promise<{ok:string[];fail:string[]}>{
+ const ok:string[]=[],fail:string[]=[];
+ for(const r of targets){
+  const {data,error}=await db.rpc('get_mes_work_order',{p_order_id:r.id});
+  const d=data as Detail|null;
+  if(error||!d){fail.push(`${r.order_no}(불러오기 실패)`);continue;}
+  const saved=d.plan&&d.plan.revision===d.revision&&Array.isArray(d.plan.lines)&&d.plan.lines.length===d.lines.length?d.plan.lines:null;
+  const linesToSend=toPayload(d.lines.map((item,i)=>simplePlan(saved?normalize(saved[i],item):emptyPlan(item),item)));
+  const res=await db.rpc('instruct_mes_work_order',{p_order_id:r.id,p_revision:d.revision,p_lines:linesToSend});
+  if(res.error)fail.push(`${r.order_no}(${res.error.message})`);else ok.push(r.order_no);
+ }
+ return {ok,fail};
+}
+
 export default function WorkQueue({db,onInstructed,onOpenWork,isAdmin=false}:{db:SupabaseClient;onInstructed:()=>Promise<void>;onOpenWork:(productionOrderId:string)=>void;isAdmin?:boolean}){
  // 공정 목록은 공정 마스터(DB)에서: 고르는 버튼은 사용 중인 공정만, 이름은 전체
  const allProcesses=useProcesses();
