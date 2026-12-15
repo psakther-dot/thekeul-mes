@@ -1,0 +1,82 @@
+/* 작업지시서 조회 목록 다듬기(2026-12-15, 사용자 요청: 발주서 조회처럼)
+   배치·기능은 그대로 두고 글씨체·검색칸·정렬/상태 버튼·표·완료율 막대·상태 배지 모양만 바꾼다.
+   목록 화면(.fw-list가 있는 .field-work)에만 적용 — 작업지시서 상세·종이 양식·인쇄는 그대로.
+   기존 fieldWorkOrder.css(일부 !important)보다 우선하도록 :not(#_) 를 붙인다. 되돌리려면 FieldWorkOrder.tsx의 import 한 줄만 지운다. */
+.field-work:not(#_):has(>.fw-list){--wl-blue:#2f6bff;--wl-blue-d:#245ce6;--wl-line:#dfe5ee;--wl-ink:#1d2433;--wl-sub:#64748b;
+  font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;color:var(--wl-ink)}
+.field-work:not(#_):has(>.fw-list) :is(button,input,select){font-family:inherit;letter-spacing:inherit}
+
+/* 제목 */
+.field-work:not(#_):has(>.fw-list) .fw-list-heading strong{font-size:18px;font-weight:800;color:var(--wl-ink)}
+.field-work:not(#_):has(>.fw-list) .fw-list-heading-side{color:var(--wl-sub);font-size:13px}
+
+/* 검색칸·납기 기간·새로고침 */
+.field-work:not(#_):has(>.fw-list) .fw-search-box{height:40px;min-height:40px;border:1px solid var(--wl-line)!important;border-radius:9px!important;background:#fff!important;box-shadow:none!important;transition:border-color .15s,box-shadow .15s}
+.field-work:not(#_):has(>.fw-list) .fw-search-box:focus-within{border-color:var(--wl-blue)!important;box-shadow:0 0 0 3px rgba(47,107,255,.14)!important}
+.field-work:not(#_):has(>.fw-list) .fw-search-box svg{color:#94a3b8}
+.field-work:not(#_):has(>.fw-list) .fw-search-box input{font-size:13.5px!important;color:var(--wl-ink)}
+.field-work:not(#_):has(>.fw-list) .fw-search-box input::placeholder{color:#a3adbd}
+.field-work:not(#_):has(>.fw-list) .fw-period{height:40px;min-height:40px;border:1px solid var(--wl-line)!important;border-radius:9px!important;background:#fff!important;box-shadow:none!important}
+.field-work:not(#_):has(>.fw-list) .fw-period-label{color:var(--wl-sub);font-weight:600;font-size:13px}
+.field-work:not(#_):has(>.fw-list) .fw-period input{font-size:13px!important;color:#334155}
+.field-work:not(#_):has(>.fw-list) .fw-refresh{display:inline-flex;align-items:center;gap:6px;height:40px;min-height:40px;padding:0 14px;border-radius:9px!important;border:1px solid var(--wl-line)!important;
+  background:#fff!important;color:#334155!important;font-size:13.5px!important;font-weight:600!important;box-shadow:none!important}
+.field-work:not(#_):has(>.fw-list) .fw-refresh:hover{background:#f6f8fc!important;border-color:#cdd6e3!important}
+
+/* 정렬(한 묶음 탭) · 거래처 고르기 */
+.field-work:not(#_):has(>.fw-list) .fw-sort-label,.field-work:not(#_):has(>.fw-list) .fw-customer-pick>span{color:var(--wl-sub);font-size:13px;font-weight:600}
+.field-work:not(#_):has(>.fw-list) .fw-sort{gap:8px}
+.field-work:not(#_):has(>.fw-list) .fw-sort button,.field-work:not(#_):has(>.fw-list) .fw-filters>button{display:inline-flex;align-items:center;gap:6px;height:32px!important;min-height:32px!important;min-width:0!important;padding:0 14px!important;
+  border:0!important;border-radius:7px!important;background:#f1f4f9!important;color:var(--wl-sub)!important;font-size:13.5px!important;font-weight:600!important;box-shadow:none!important;transition:background .15s,color .15s}
+.field-work:not(#_):has(>.fw-list) .fw-sort button.secondary:hover,.field-work:not(#_):has(>.fw-list) .fw-filters>button.secondary:hover{background:#e8edf5!important;color:#334155!important}
+.field-work:not(#_):has(>.fw-list) .fw-sort button:not(.secondary),.field-work:not(#_):has(>.fw-list) .fw-filters>button:not(.secondary){background:var(--wl-blue)!important;color:#fff!important;box-shadow:0 2px 6px rgba(47,107,255,.25)!important}
+.field-work:not(#_):has(>.fw-list) .fw-filters{gap:6px}
+.field-work:not(#_):has(>.fw-list) .fw-customer-pick select{height:36px;min-height:36px;border:1px solid var(--wl-line)!important;border-radius:9px!important;background-color:#fff!important;font-size:13.5px!important;color:var(--wl-ink);box-shadow:none!important}
+.field-work:not(#_):has(>.fw-list) .fw-customer-pick select:focus{border-color:var(--wl-blue)!important;box-shadow:0 0 0 3px rgba(47,107,255,.14)!important;outline:none}
+
+/* 전체 선택 · 완료 체크 */
+.field-work:not(#_):has(>.fw-list) .fw-pick-all{display:inline-flex;align-items:center;gap:7px;height:34px!important;min-height:34px!important;padding:0 12px!important;border:1px solid var(--wl-line)!important;border-radius:9px!important;
+  background:#fff!important;color:#334155!important;font-size:13px!important;font-weight:600!important;box-shadow:none!important}
+.field-work:not(#_):has(>.fw-list) .fw-pick-all:hover{background:#f6f8fc!important}
+.field-work:not(#_):has(>.fw-list) .fw-pick-box{width:15px;height:15px;border-radius:4px;border:1.5px solid #b6c2d3;background:#fff}
+.field-work:not(#_):has(>.fw-list) .fw-pick-all[aria-pressed="true"] .fw-pick-box{background:var(--wl-blue);border-color:var(--wl-blue)}
+.field-work:not(#_):has(>.fw-list) .fw-pick-submit{display:inline-flex;align-items:center;gap:7px;height:34px!important;min-height:34px!important;padding:0 14px!important;border-radius:9px!important;border:1px solid var(--wl-blue)!important;
+  background:var(--wl-blue)!important;color:#fff!important;font-size:13.5px!important;font-weight:600!important;box-shadow:0 2px 6px rgba(47,107,255,.25)!important}
+.field-work:not(#_):has(>.fw-list) .fw-pick-submit:hover:not(:disabled){background:var(--wl-blue-d)!important}
+.field-work:not(#_):has(>.fw-list) .fw-pick-submit:disabled{background:#fff!important;border-color:var(--wl-line)!important;color:#94a3b8!important;box-shadow:none!important;opacity:1}
+.field-work:not(#_):has(>.fw-list) .fw-pick-count{min-width:20px;padding:0 6px;border-radius:10px;background:rgba(255,255,255,.25);font-size:12px;text-align:center}
+.field-work:not(#_):has(>.fw-list) .fw-pick-submit:disabled .fw-pick-count{background:#eef1f6;color:#94a3b8}
+
+/* 표 */
+.field-work:not(#_) .fw-list{border:1px solid #e9edf3!important;border-radius:10px!important;background:#fff;box-shadow:none!important}
+.field-work:not(#_) .fw-list .mes-lookup-table{font-size:13px}
+.field-work:not(#_) .fw-list .mes-lookup-table th{background:#f7f9fc!important;color:#5b6b82!important;font-weight:700;font-size:12.5px!important;border-right:0!important;border-left:0!important;border-bottom:1px solid #e9edf3!important}
+.field-work:not(#_) .fw-list .mes-lookup-table td{border-right:0!important;border-left:0!important;border-bottom:1px solid #f1f4f8!important;color:var(--wl-ink)}
+.field-work:not(#_) .fw-list tbody tr{transition:background .12s}
+.field-work:not(#_) .fw-list tbody tr:hover{background:#f7faff}
+.field-work:not(#_) .fw-list tbody tr:has(.mes-order-number-select.is-selected){background:#eef4ff}
+.field-work:not(#_) .fw-list .mes-order-number-select{border-radius:7px!important;border:1px solid var(--wl-line)!important;background:#fff!important;color:var(--wl-sub)!important;font-weight:600}
+.field-work:not(#_) .fw-list .mes-order-number-select.is-selected{background:var(--wl-blue)!important;border-color:var(--wl-blue)!important;color:#fff!important}
+.field-work:not(#_) .fw-list .fw-order-link{color:var(--wl-ink)!important;font-size:13.5px!important;font-weight:700!important;font-variant-numeric:tabular-nums;text-decoration:none}
+.field-work:not(#_) .fw-list .fw-order-link:hover{color:var(--wl-blue)!important;text-decoration:underline}
+.field-work:not(#_) .fw-list .fw-customer strong{font-size:13.5px;font-weight:700;color:var(--wl-ink)}
+.field-work:not(#_) .fw-list .fw-customer small{color:var(--wl-sub);font-size:12px}
+.field-work:not(#_) .fw-list .fw-due{font-variant-numeric:tabular-nums;color:#334155}
+
+/* 완료율 막대 */
+.field-work:not(#_) .fw-list .fw-progress strong{font-size:12.5px;font-weight:700;color:#334155;font-variant-numeric:tabular-nums}
+.field-work:not(#_) .fw-list .fw-progress small{color:var(--wl-sub);font-size:12px}
+.field-work:not(#_) .fw-list .fw-progress progress{-webkit-appearance:none;appearance:none;height:6px!important;border:0;border-radius:4px;background:#e8ecf3;overflow:hidden}
+.field-work:not(#_) .fw-list .fw-progress progress::-webkit-progress-bar{background:#e8ecf3;border-radius:4px}
+.field-work:not(#_) .fw-list .fw-progress progress::-webkit-progress-value{background:var(--wl-blue);border-radius:4px}
+.field-work:not(#_) .fw-list .fw-progress progress::-moz-progress-bar{background:var(--wl-blue);border-radius:4px}
+.field-work:not(#_) .fw-list .fw-progress progress.complete::-webkit-progress-value{background:#22a06b}
+.field-work:not(#_) .fw-list .fw-progress progress.complete::-moz-progress-bar{background:#22a06b}
+.field-work:not(#_) .fw-list .fw-progress:has(progress.complete) strong{color:#15803d}
+
+/* 상태 배지 */
+.field-work:not(#_) .fw-list .fw-state{display:inline-block;padding:2px 9px!important;border-radius:20px!important;font-size:12px!important;font-weight:700!important;white-space:nowrap;border:0!important}
+.field-work:not(#_) .fw-list .fw-state.waiting{background:#eef1f6!important;color:#5d667a!important}
+.field-work:not(#_) .fw-list .fw-state.working{background:#fff1dc!important;color:#b45309!important}
+.field-work:not(#_) .fw-list .fw-state.complete{background:#dcfce7!important;color:#15803d!important}
+.field-work:not(#_) .fw-list .fw-chevron{color:#b6c0ce}
