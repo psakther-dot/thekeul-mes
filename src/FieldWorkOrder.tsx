@@ -418,7 +418,7 @@ export default function FieldWorkOrder(props:Props){
    </div>
    <div className="fw-sortbar">
     <div className="fw-sort" role="group" aria-label="정렬 방법"><span className="fw-sort-label">정렬</span>
-     {(Object.keys(sorts) as Sort[]).map(key=><button key={key} type="button" className={sort===key?'':'secondary'} aria-pressed={sort===key} onClick={()=>setSort(key)}>{sorts[key]}</button>)}<button type="button" className={'fw-sort-group'+(byCustomer?'':' secondary')} aria-pressed={byCustomer} title="거래처별로 묶어서 보기(납기순과 함께 쓸 수 있음)" onClick={()=>setByCustomer(!byCustomer)}>거래처별</button>
+     <span className="fw-sort-tabs">{(Object.keys(sorts) as Sort[]).map(key=><button key={key} type="button" className={sort===key?'':'secondary'} aria-pressed={sort===key} onClick={()=>setSort(key)}>{sorts[key]}</button>)}</span><button type="button" className={'fw-sort-group'+(byCustomer?'':' secondary')} aria-pressed={byCustomer} title="거래처별로 묶어서 보기(납기순과 함께 쓸 수 있음)" onClick={()=>setByCustomer(!byCustomer)}>거래처별</button>
     </div>
     <label className="fw-customer-pick"><span>거래처</span>
      <select value={activeCustomer} onChange={e=>setCustomer(e.target.value)} aria-label="거래처 선택">
@@ -429,7 +429,7 @@ export default function FieldWorkOrder(props:Props){
     {activeCustomer&&<button type="button" className="secondary fw-customer-clear" onClick={()=>setCustomer('')}>✕ 거래처 해제</button>}
    </div>
    <div className="fw-filters" role="group" aria-label="공정 상태">
-    {(Object.keys(states) as (keyof typeof states)[]).map(key=><button key={key} type="button" className={listState===key?'':'secondary'} aria-pressed={listState===key} onClick={()=>setListState(key)}>{stateLabel[key]} {counts[key]}</button>)}
+    <span className="fw-state-tabs">{(Object.keys(states) as (keyof typeof states)[]).map(key=><button key={key} type="button" className={listState===key?'':'secondary'} aria-pressed={listState===key} onClick={()=>setListState(key)}>{stateLabel[key]} <span className="fw-filter-count">{counts[key]}</span></button>)}</span>
     {canDelete&&<div className="fw-pick-actions fw-list-actions">
      <button type="button" className="secondary fw-pick-all" disabled={busy||!listRows.length} aria-pressed={allDelPicked} onClick={toggleAllDel}><span className="fw-pick-box" aria-hidden="true">{allDelPicked?'✓':''}</span>{allDelPicked?'전체 해제':'전체 선택'}</button>
      <button type="button" className="fw-pick-submit mes-admin-delete" disabled={busy||!delRows.length} title="관리자: 고른 작업지시서를 통째로 삭제합니다" onClick={()=>void deletePicked()}>선택 삭제<span className="fw-pick-count">{delRows.length}</span></button>
