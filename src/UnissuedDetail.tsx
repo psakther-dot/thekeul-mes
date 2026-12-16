@@ -6,12 +6,17 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 
 type Item={name?:string|null;spec?:string|null;thickness?:string|null;weight?:string|null;unit?:string|null;qty?:string|number|null;due?:string|null;note?:string|null};
 type Doc={header:Record<string,string|null>;lines:Item[];partial:boolean};
-type Props={db:SupabaseClient;id:string;orderNo:string;customer:string;project:string;due:string;state:string;stateText:string;shortDate:(d?:string|null)=>string;daysToDue:(d:string)=>number|null;onClose:()=>void};
+type Props={db:SupabaseClient;id:string;orderNo:string;customer:string;project:string;due:string;state:string;stateText:string;shortDate:(d?:string|null)=>string;daysToDue:(d:string)=>number|null;onClose:()=>void;
+ // 작업지시된 뒤 취소한 발주서: 주문서 대신 작업지시서 내용(수정된 값)을 그대로 보여준다
+ issued?:any;issuedLines?:any[]};
 
-export default function UnissuedDetail({db,id,orderNo,customer,project,due,state,stateText,shortDate,daysToDue,onClose}:Props){
- const [doc,setDoc]=useState<Doc|null>(null);
+export default function UnissuedDetail({db,id,orderNo,customer,project,due,state,stateText,shortDate,daysToDue,onClose,issued,issuedLines}:Props){
+ const [loaded,setDoc]=useState<Doc|null>(null);
+ const doc:Doc|null=issued?{partial:false,header:{customer:issued.customer,project:issued.project,due:issued.due_date,freight:issued.freight_terms,customerContact:issued.customer_contact,ourContact:issued.our_contact,address:issued.site_address,remark:issued.order_remark,special:issued.special_note},
+  lines:(issuedLines||[]).map(l=>({name:l.item_name,spec:l.spec,thickness:l.thickness,weight:l.item_weight,unit:l.order_unit,qty:l.order_qty,due:issued.due_date,note:l.item_note}))}:loaded;
  const [error,setError]=useState('');
  useEffect(()=>{
+  if(issued)return;
   let live=true;setDoc(null);setError('');
   void (async()=>{
    const full=await db.from('mes_sales_orders').select('header,lines').eq('id',id).maybeSingle();
@@ -24,7 +29,7 @@ export default function UnissuedDetail({db,id,orderNo,customer,project,due,state
    setDoc({header:d.header||{},lines:d.lines||[],partial:true});
   })();
   return()=>{live=false;};
- },[db,id]);
+ },[db,id,!!issued]);
  const h=doc?.header||{};const items=doc?.lines||[];
  const days=due?daysToDue(due):null;
  const text=(v?:string|null)=>v?<span>{v}</span>:<span className="is-empty">없음</span>;

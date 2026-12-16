@@ -203,7 +203,7 @@
 .order-lookup:not(#_) .shipment-bulk .mes-draft-off:not(:disabled){border-color:#f0c869;color:#a15c00;background:#fff}
 
 /* 거래처별 묶기·거래처 선택(2026-12-15, 작업지시서 조회와 같은 기능) — 상태 탭과 전체 선택 사이 */
-.order-lookup:not(#_) .mes-lookup-group-tools{display:inline-flex;align-items:center;gap:14px;margin-right:auto;margin-left:6px}
+.order-lookup:not(#_) .mes-lookup-group-tools{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px 14px;max-width:100%;margin-right:auto;margin-left:6px}
 .order-lookup:not(#_) .mes-lookup-group-toggle{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#334155;cursor:pointer;white-space:nowrap}
 .order-lookup:not(#_) .mes-lookup-group-toggle input{width:18px;height:18px;accent-color:var(--ol-blue);margin:0}
 .order-lookup:not(#_) .mes-lookup-customer-pick{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
@@ -249,3 +249,11 @@
 .order-lookup:not(#_) .mes-order-state-cell .mes-lookup-progress strong{font-size:11.5px;font-weight:700;color:#334155}
 .order-lookup:not(#_) .mes-order-state.is-waiting{background:#fff;color:#475569;box-shadow:inset 0 0 0 1px #cbd5e1}
 .order-lookup:not(#_) .mes-line-progress-cell:has(>.mes-order-state){justify-content:flex-start!important}
+/* 정렬(발주번호순·납기 빠른순·납기 늦은순, 2026-12-16) */
+.order-lookup:not(#_) .mes-lookup-sort{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.order-lookup:not(#_) .mes-lookup-sort>span{font-size:12px;font-weight:650;color:var(--ol-sub)}
+/* 납기일자 아래 지연·여유 알약(2026-12-16) */
+.order-lookup:not(#_) .mes-due-tag{display:block;width:fit-content;margin-top:4px;padding:1px 8px;border-radius:10px;font-size:11.5px;font-weight:700;line-height:1.5;white-space:nowrap}
+.order-lookup:not(#_) .mes-due-tag.is-late{background:#fde3e3;color:#c22b2b}
+.order-lookup:not(#_) .mes-due-tag.is-soon{background:#fff0cf;color:#8f5400}
+.order-lookup:not(#_) .mes-due-tag.is-ok{background:#dff5e6;color:#1b7a3d}

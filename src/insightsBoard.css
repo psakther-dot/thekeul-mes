@@ -57,3 +57,18 @@ button.ib-card{font:inherit;color:inherit;text-align:left;cursor:pointer}
 .ib-rows .ib-bar{flex:1;height:10px}.ib-rows .n{width:92px;text-align:right;color:#3b4456;white-space:nowrap}.ib-rows em{width:42px;text-align:right;font-style:normal;color:#2f6bff;font-weight:700}
 @media(max-width:1280px){.ib-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.ib-row.r1{grid-template-columns:1fr 1fr}.ib-row.r1>.ib-card:first-child{grid-column:1/-1}}
 @media(max-width:900px){.ib-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ib-row.r1,.ib-row.r2,.ib-row.r3{grid-template-columns:1fr}.ib-flow{flex-wrap:wrap}.ib-arrow{display:none}.ib-step{flex:1 1 30%}}
+/* 취소·수정 알림(2026-12-16) */
+.ib-tabs{display:flex;gap:4px;margin-left:auto;background:#f1f4f9;border-radius:9px;padding:3px}
+.ib .ib-tabs button{border:0!important;background:none!important;color:#5d667a!important;font-size:12.5px;font-weight:600;padding:5px 12px!important;min-height:0;border-radius:7px;cursor:pointer;box-shadow:none!important}
+.ib .ib-tabs button.on{background:#fff!important;color:#1d2433!important;box-shadow:0 1px 3px rgba(27,56,97,.15)!important}
+.ib-tabs span{color:#2f6bff;margin-left:2px}
+.ib-alert-list{max-height:420px;overflow:auto}.ib-alert-list thead th{position:sticky;top:0}
+.ib-alert-list td{vertical-align:top}
+.ib-tag.a-cancel{background:#fee2e2;color:#b91c1c}.ib-tag.a-edit{background:#e0e7ff;color:#3b4fd8}
+.ib .ib-no,.ib .ib-more{border:0!important;background:none!important;box-shadow:none!important;padding:0!important;min-height:0;color:#2f6bff!important;font:inherit;font-weight:600;cursor:pointer}
+.ib .ib-more{font-size:12px;margin-top:2px}
+.ib-change{margin:1px 0;overflow-wrap:anywhere}.ib-change b{font-weight:600;margin-right:8px}.ib-change s{color:#94a3b8}.ib-change span{color:#1d2433;font-weight:600}
+.ib-tabs.is-next{margin-left:0}
+@media(max-width:700px){.ib-h:has(.ib-tabs){flex-wrap:wrap}.ib-tabs{margin-left:0}}
+/* 오늘 납기(2026-12-16): 건수가 많으면 카드 안에서 스크롤 */
+.ib-due-list{max-height:260px;overflow:auto}.ib-due-list thead th{position:sticky;top:0}

@@ -12,7 +12,7 @@ export type WorkActor={workstationId:string|null;workerId:string|null};
 export type FieldActors={workstations:{id:string;name:string;processes:string[];workers:string[]}[];workers:{id:string;name:string}[]};
 type Correction={id:string;line_id:string;stage:string;qty:number;reason:string;created_at:string};
 const states = {all:'전체', waiting:'작업대기', working:'작업중', complete:'공정완료'};
-const doneStates = {all:'전체', waiting:'미완료', working:'일부 완료', complete:'완료'};
+const doneStates = {all:'전체', waiting:'진행중', working:'일부 완료', complete:'완료'};
 type WorkState=Exclude<keyof typeof states,'all'>;
 type Entry={line:Line;quantity:number};
 type Action={kind:'entry'|'batch'|'correction'|'history'|'orders';orderId:string;stage:string;entries:Entry[];orderIds?:string[]};
@@ -293,12 +293,12 @@ export default function FieldWorkOrder(props:Props){
  useEffect(()=>{
   if(!orderId&&listRef.current){
    listButton.current?.focus({preventScroll:true});
-   listRef.current.scrollTop=listPosition.current;
+   window.scrollTo(0,listPosition.current); // 목록은 안쪽 스크롤 없이 페이지로 스크롤(2026-12-16)
   }
  },[orderId]);
 
  function openOrder(id:string){
-  listPosition.current=listRef.current?.scrollTop??0;
+  listPosition.current=window.scrollY;
   previousOrder.current=id;
   setDetailFilter('all');setOrderId(id);
  }
@@ -307,7 +307,7 @@ export default function FieldWorkOrder(props:Props){
   if(action&&!dialog.current?.open)dialog.current?.showModal();
  },[action]);
  useEffect(()=>{
-  if(scroll.current)scroll.current.scrollTop=0;
+  if(scroll.current)window.scrollTo(0,0); // 품목 표도 페이지로 스크롤(2026-12-16)
  },[view,order?.id]); // 전체 공정에서 칸 눌러 공정이 바뀔 때는 스크롤 유지
 
  function open(next:Action){
@@ -428,7 +428,7 @@ export default function FieldWorkOrder(props:Props){
      catch{setStatus('기기 기본 공정을 저장하지 못했습니다.');}
     }}>기본 공정으로 사용</button>}</span></div>
    {!dm&&<div className="fw-stages" role="group" aria-label="공정 선택">
-    {tabList.map(([code,label])=><button type="button" key={code} className={(view===code?'':'secondary')+(code==='mine'?' fw-tab-mine':'')} aria-pressed={view===code} onClick={()=>{listPosition.current=0;listRef.current?.scrollTo(0,0);previousOrder.current='';setStage(code);}}>{label}</button>)}
+    {tabList.map(([code,label])=><button type="button" key={code} className={(view===code?'':'secondary')+(code==='mine'?' fw-tab-mine':'')} aria-pressed={view===code} onClick={()=>{listPosition.current=0;previousOrder.current='';setStage(code);}}>{label}</button>)}
    </div>}
    <p className="fw-list-hint">작업지시서를 한눈에 볼 수 있습니다. 행을 누르면 품목별 상세와 완료 체크가 열립니다.</p>
    {/* 검색줄: 발주서 조회와 같은 모양(기간검색 달력 + 발주번호·거래처·프로젝트·품목 칸, 2026-12-15 사용자 요청) */}

@@ -41,8 +41,9 @@ const scenario=`
  if(new URLSearchParams(location.search).has('preview')){document.body.dataset.fieldTest='preview';return;}
  const scroll=find('.fw-scroll');
  check(scroll.scrollWidth<=scroll.clientWidth+1,'가로 스크롤');
- const head=scroll.querySelector('th'), y=head.getBoundingClientRect().y;
- scroll.scrollTop=300;check(Math.abs(y-head.getBoundingClientRect().y)<2,'고정 헤더');
+ check(scroll.scrollHeight<=scroll.clientHeight+1,'표 안쪽 스크롤 없음');
+ const head=scroll.querySelector('th');window.scrollTo(0,1500);
+ await wait(()=>window.scrollY>1000&&Math.abs(head.getBoundingClientRect().y-56)<2); // 고정 헤더(버튼 줄 56px 아래, 화면 전환 움직임이 끝난 뒤)
  find('[aria-label="70번 완료 체크"]').click();
  await wait(()=>find('[aria-label="70번 완료 취소"]'));
  choose(71);choose(72);await wait(()=>find('.fw-pick-submit').textContent==='완료 체크2');

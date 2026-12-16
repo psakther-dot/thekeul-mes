@@ -167,3 +167,11 @@
 .field-work:not(#_):has(>.fw-list) .fw-pick-return:hover:not(:disabled){background:#f6f8fc!important}
 .field-work:not(#_):has(>.fw-list) .fw-pick-return .fw-pick-count{background:#eef1f6;color:#475569}
 .field-work:not(#_):has(>.fw-list) .fw-pick-return:disabled,.field-work:not(#_):has(>.fw-list) .fw-pick-return:disabled .fw-pick-count{color:#94a3b8!important;opacity:1}
+/* 목록 안쪽 스크롤 없앰: 페이지 스크롤 하나만(2026-12-16 사용자 요청). clip이라 머리줄은 화면 위에 고정된다 */
+.field-work:not(#_)>.fw-list{max-height:none;overflow:clip}
+/* 작업지시서 상세 품목 표도 같은 방식. 표 머리줄과 전체 선택·완료 체크 버튼 줄은 화면 위에 고정 */
+.field-work:not(#_) .fw-paper-scroll{max-height:none;overflow:clip}
+@media(min-width:700px){
+ .field-work:not(#_) .fw-paper-filters{position:sticky;top:0;z-index:3;box-sizing:border-box;height:56px;margin:0;background:#fff}
+ .field-work:not(#_) .fw-paper-scroll th{top:56px}
+}

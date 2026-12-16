@@ -1,0 +1,58 @@
+/* 후처리 관리(FinishBoard) — 2026-12-16 시안 A 목록형. 발주서 조회와 같은 색·모양 */
+.fb:not(#_){background:#fff;border:1px solid #e2e8f1;border-radius:14px;padding:20px 22px;color:#1d2433}
+.fb-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.fb-head h2{margin:0;font-size:20px}
+.fb .hint{margin:6px 0 14px}
+.fb-bar{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin-bottom:12px}
+.fb-tabs{display:inline-flex;flex-wrap:wrap;gap:2px;padding:4px;border-radius:10px;background:#f1f4f9}
+.fb:not(#_) .fb-tabs button{min-height:34px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:#5d667a;font-size:13px;font-weight:650;box-shadow:none;white-space:nowrap}
+.fb:not(#_) .fb-tabs button:hover:not(.on){background:#e8edf5;color:#334155}
+.fb:not(#_) .fb-tabs button.on{background:#fff;color:#1d2433;box-shadow:0 1px 3px rgba(20,30,60,.14)}
+.fb-tabs i{font-style:normal;margin-left:6px;padding:0 7px;border-radius:10px;background:#e3e8f0;color:#475569;font-size:12px}.fb-tabs .on i{background:#2f6bff;color:#fff}
+.fb:not(#_) .fb-bar>select,.fb:not(#_) .fb-bar>input{width:auto;height:38px;margin:0;padding:0 12px;border:1px solid #dfe5ee;border-radius:9px;font-size:13px;background-color:#fff}
+.fb:not(#_) .fb-bar>input{flex:1 1 200px;max-width:340px}
+.fb-all{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;white-space:nowrap}.fb:not(#_) .fb-all input{width:18px;height:18px;margin:0;accent-color:#2f6bff}
+.fb:not(#_) .fb-main{min-height:38px;padding:0 18px;border:0;border-radius:9px;background:#2f6bff;color:#fff;font-size:13.5px;font-weight:700}
+.fb:not(#_) .fb-main.is-in{background:#16a34a}.fb:not(#_) .fb-main:disabled{background:#e8edf4;color:#94a3b8;opacity:1}
+.fb:not(#_) .fb-undo{min-height:34px;padding:0 12px;border:1px solid #dfe5ee;border-radius:9px;background:#fff;color:#475569;font-size:12.5px;font-weight:600;white-space:nowrap}
+.fb-table{overflow-x:auto;overflow-y:hidden}
+.fb-table table{width:100%;min-width:640px;border-collapse:collapse;font-size:13.5px}
+.fb-table th{padding:10px;background:#f5f8fc;border-bottom:1px solid #e6e9f0;color:#4c607a;font-size:13px;font-weight:600;text-align:left;white-space:nowrap}
+.fb-table td{padding:9px 10px;border-bottom:1px solid #eef1f6;vertical-align:middle}
+.fb-table .n{text-align:right;white-space:nowrap}.fb-table tr.is-picked td{background:#eef4ff}
+.fb small{color:#64748b;font-size:12.5px}.fb .fb-memo{display:block;margin-top:2px}
+.fb-item{min-width:200px;overflow-wrap:anywhere}
+.fb:not(#_) .fb-pick{width:32px;min-width:0;height:32px;min-height:0;padding:0;border:1.5px solid #cbd5e1;border-radius:7px;background:#fff;color:#64748b;font-size:12px;font-weight:700}
+.fb:not(#_) .fb-pick.on{background:#2f6bff;border-color:#2f6bff;color:#fff}.fb:not(#_) .fb-pick:disabled{background:#f5f7fa;color:#b6c0ce}
+.fb:not(#_) .fb-no{width:auto;min-height:0;padding:0;border:0;background:none;color:#2f6bff;font:inherit;font-weight:700;box-shadow:none;white-space:nowrap}
+.fb-tag,.fb .mes-due-tag{display:inline-block;padding:2px 9px;border-radius:11px;font-size:12px;font-weight:700;white-space:nowrap}
+.fb .mes-due-tag{margin-left:8px}.fb-due{white-space:nowrap}
+.fb-tag.k-plate{background:#e2e8f0;color:#334155}.fb-tag.k-paint{background:#ede4ff;color:#6127c4}.fb-tag.k-none{background:#f1f5f9;color:#64748b}
+.fb :is(.fb-tag,.mes-due-tag).is-late{background:#fde3e3;color:#c22b2b}.fb :is(.fb-tag,.mes-due-tag).is-soon{background:#fff0cf;color:#8f5400}.fb .mes-due-tag.is-ok{background:#dff5e6;color:#1b7a3d}.fb-tag.is-new{background:#e6eeff;color:#1e4fd0}
+.fb-kind{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.fb:not(#_) .fb-kind select{width:78px;height:30px;min-height:0;margin:0;padding:0 6px 0 10px;border:0;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer}
+.fb:not(#_) .fb-kind select.k-plate{background-color:#e2e8f0;color:#334155}.fb:not(#_) .fb-kind select.k-paint{background-color:#ede4ff;color:#6127c4}.fb:not(#_) .fb-kind select.k-none{background-color:#f1f5f9;color:#64748b}
+.fb-empty{padding:34px 0;text-align:center;color:#94a3b8}
+.fb-error{margin:0 0 12px;padding:10px 14px;border-radius:9px;background:#fef2f2;color:#b91c1c;font-weight:600}.fb-notice{margin:0 0 12px;padding:10px 14px;border-radius:9px;background:#ecfdf3;color:#15803d;font-weight:600}
+.fb-overlay{position:fixed;inset:0;z-index:2100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,30,50,.5)}
+.fb-dialog{width:min(620px,100%);max-height:92vh;overflow:auto;padding:22px 24px;border-radius:16px;background:#fff;box-shadow:0 24px 60px rgba(15,30,50,.35)}
+.fb-dialog h3{margin:0 0 14px;font-size:19px}
+.fb-field{display:block;margin-bottom:15px}.fb-field>span{display:block;margin-bottom:6px;color:#4c607a;font-size:13px;font-weight:700}
+.fb:not(#_) .fb-field>input{width:100%;height:42px;margin:0;padding:0 12px;border:1px solid #cfd8e5;border-radius:9px;font-size:14px;box-sizing:border-box}
+.fb-lines{max-height:38vh;overflow:auto;border-top:1px solid #eef1f6}
+.fb-lines label{display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid #eef1f6;font-size:13.5px}.fb-lines label>span{flex:1;min-width:0;overflow-wrap:anywhere}.fb-lines em{width:30px;font-style:normal;color:#64748b}
+.fb:not(#_) .fb-lines input{width:104px;height:38px;margin:0;padding:0 10px;border:1px solid #cfd8e5;border-radius:8px;font-size:14px;font-weight:700;text-align:right}
+.fb-vendors{display:flex;flex-wrap:wrap;gap:8px}.fb-vendors+input{margin-top:8px!important}
+.fb:not(#_) .fb-vendors button,.fb-vendors b{min-height:42px;padding:0 18px;border:1.5px solid #cfd8e5;border-radius:9px;background:#fff;color:#334155;font-size:14px;font-weight:700}.fb-vendors b{display:inline-flex;align-items:center;border-color:#d9c8ff;background:#f6f1ff;color:#6127c4}
+.fb:not(#_) .fb-vendors button.on{border-color:#2f6bff;background:#eaf1ff;color:#1e4fd0}
+.fb-foot{display:flex;justify-content:flex-end;gap:8px}.fb:not(#_) .fb-foot button{width:auto;min-height:42px;padding:0 22px}
+body:has(.fb-overlay){overflow:hidden}
+.fb:not(#_) .fb-undo-small{display:block;width:auto;min-height:28px;margin:4px 0 0 auto;padding:0 9px;font-size:12px}
+@media(max-width:700px){.fb:not(#_){padding:14px 12px}.fb:not(#_) .fb-bar>input{max-width:none;flex-basis:100%}}
+@media(max-width:1000px){.fb-table th,.fb-table td{padding-left:6px;padding-right:6px}.fb-table{font-size:13px}.fb-item{min-width:130px}.fb-table .n small{display:block}.fb .mes-due-tag{display:block;width:fit-content;margin:4px 0 0}}
+/* 발주번호별 묶음 머리줄 */
+.fb-table .fb-group td{padding:0;background:#f8fafd;border-bottom:1px solid #dfe5ee;cursor:pointer}.fb-table .fb-group:hover td{background:#eff4fc}.fb-table .fb-group.is-open td{background:#eaf0f9}.fb-table .fb-group.is-picked td{background:#e3ecff}
+.fb-group td>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;min-height:50px;padding:6px 10px;box-sizing:border-box}
+.fb-gpick{display:flex;padding:8px;margin:-8px;cursor:pointer}.fb:not(#_) .fb-gpick input{width:22px;height:22px;margin:0;accent-color:#2f6bff}
+.fb:not(#_) .fb-toggle{width:30px;min-width:0;height:30px;min-height:0;padding:0;border:0;background:none;color:#475569;font-size:22px;line-height:1;box-shadow:none}
+.fb-gname{min-width:0;overflow-wrap:anywhere}.fb-gtags{display:inline-flex;flex-wrap:wrap;gap:5px}.fb-gcount{color:#475569;font-size:13px;white-space:nowrap}
+.fb-gright{margin-left:auto;display:inline-flex;align-items:center;white-space:nowrap;font-size:13px}.fb .fb-gright .mes-due-tag{display:inline-block;margin:0 0 0 8px}

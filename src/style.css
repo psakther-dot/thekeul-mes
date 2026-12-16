@@ -58,6 +58,16 @@ img,a{-webkit-user-drag:none}
  .mes-lookup-modal-close:hover{background:#d3dce7!important}
  body:has(.mes-lookup-detail-row){overflow:hidden}
 }
+/* 운영 대시보드에서 연 발주서 상세: 목록은 숨기고 팝업만(모든 화면 크기) */
+.order-lookup.is-popup-only:not(#_){display:contents}
+.order-lookup.is-popup-only:not(#_)>:not(.mes-lookup-scroll){display:none!important}
+.order-lookup.is-popup-only:not(#_) :is(thead,.mes-lookup-row,.mes-lookup-group-row){display:none!important}
+.order-lookup.is-popup-only:not(#_) .mes-lookup-scroll{height:0;margin:0;padding:0;border:0;box-shadow:none;overflow:visible}
+.order-lookup.is-popup-only .mes-lookup-table tr.mes-lookup-detail-row{position:fixed;inset:0;z-index:2000;display:block;background:rgba(15,30,50,.5)}
+.order-lookup.is-popup-only .mes-lookup-table tr.mes-lookup-detail-row>td{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:min(28px,2vw)!important;border:0!important;background:transparent!important}
+.order-lookup.is-popup-only .mes-lookup-detail-row .mes-lookup-detail{position:relative;width:min(1500px,96vw);max-height:92vh;overflow:auto;margin:0;padding:22px 24px 24px;background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(15,30,50,.35)}
+.order-lookup.is-popup-only .mes-lookup-modal-close{display:flex;align-items:center;justify-content:center;position:sticky;top:0;float:right;margin:-6px -8px 0 0;width:44px;height:44px;padding:0!important;font-size:20px!important;font-weight:700;z-index:2;cursor:pointer}
+body:has(.is-popup-only .mes-lookup-detail-row){overflow:hidden}
 /* 발주서 조회 상세(PC 팝업·태블릿 펼침 공통): 발주서 기본 정보 표(작업지시서 상세 위쪽과 같은 내용) */
 .mes-lookup-order-info{width:100%;margin:4px 0 14px;border-collapse:collapse;table-layout:fixed;font-size:15px;background:#fff}
 .mes-lookup-order-info th,.mes-lookup-order-info td{border:1px solid #c3cad3;padding:9px 12px;text-align:left;vertical-align:middle;overflow-wrap:anywhere;color:#1b2735}
