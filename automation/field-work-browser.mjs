@@ -42,8 +42,8 @@ const scenario=`
  const scroll=find('.fw-scroll');
  check(scroll.scrollWidth<=scroll.clientWidth+1,'가로 스크롤');
  check(scroll.scrollHeight<=scroll.clientHeight+1,'표 안쪽 스크롤 없음');
- const head=scroll.querySelector('th');window.scrollTo(0,1500);
- await wait(()=>window.scrollY>1000&&Math.abs(head.getBoundingClientRect().y-56)<2); // 고정 헤더(버튼 줄 56px 아래, 화면 전환 움직임이 끝난 뒤)
+ const head=scroll.querySelector('th');window.scrollTo(0,1500);document.getAnimations().forEach(a=>a.finish());
+ await wait(()=>window.scrollY>1000&&Math.abs(head.getBoundingClientRect().y-56)<2); // 고정 헤더(버튼 줄 56px 아래). 화면 없는 Chrome은 전환 움직임이 첫 장면에 멈출 때가 있어 먼저 끝낸다
  find('[aria-label="70번 완료 체크"]').click();
  await wait(()=>find('[aria-label="70번 완료 취소"]'));
  choose(71);choose(72);await wait(()=>find('.fw-pick-submit').textContent==='완료 체크2');
