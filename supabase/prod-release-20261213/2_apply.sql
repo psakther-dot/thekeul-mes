@@ -1,4 +1,4 @@
--- 운영 DB 반영 묶음 (2026-12-13). supabase/migrations 의 아래 15개 파일을 순서대로 이어 붙인 것(내용 수정 없음).
+-- 운영 DB 반영 묶음 (2026-12-13). supabase/migrations 의 아래 17개 파일을 순서대로 이어 붙인 것(내용 수정 없음).
 -- 실행은 apply-prod.ps1 로 한다: psql --single-transaction 으로 전부 성공하거나 전부 취소된다.
 -- 전제: 2026-12-06 묶음(작업대기·생산일보 등)이 이미 반영된 운영 DB.
 -- 대상: 운영 Supabase. 테스트 DB 또는 이미 반영된 DB에서는 아래 안전장치가 멈춘다.
@@ -17,6 +17,8 @@
 --   20261215090000_order_draft (2026-12-15: 발주서 임시저장)
 --   20261215120000_nav_order (2026-12-15: 왼쪽 메뉴 순서)
 --   20261215130000_dispatch_marks_done (2026-12-15: 출고완료 → 품목 완료 자동 연동)
+--   20261216090000_order_cancel (2026-12-16: 작업지시된 발주서 발주 취소, 취소·수정 알림)
+--   20261216120000_finish_moves (2026-12-16: 후처리 관리)
 
 do $guard$
 begin
@@ -1779,3 +1781,502 @@ select l.id, max(r.dispatched_at), (array_agg(r.dispatched_by order by r.dispatc
  group by l.id, l.order_qty
 having sum(i.qty) >= l.order_qty
 on conflict (line_id) do nothing;
+
+-- ===================== 20261216090000_order_cancel.sql =====================
+-- 발주 취소(2026-12-16, 사용자 요청): 작업지시된 발주서(진행중·출고가능)도 발주서 조회에서 바로 취소
+--   + 취소하면 그 발주서의 출고요청도 함께 취소(요청접수·출하팀 확인(진행중) 모두)
+--   + 운영 대시보드 알림: 취소된 발주서·수정된 발주서 목록
+--
+-- 작업지시서(orders/order_lines), 완료 체크, 수정 이력은 지우지 않고 '취소' 표시만 한다.
+--   → 취소 해제하면 완료 체크까지 그대로 돌아온다(취소된 출고요청은 돌아오지 않으므로 다시 요청).
+--   → 나중에 재고관리를 만들 때 '취소된 발주서의 완료 품목을 재고로 잡을지' 정할 수 있게 기록이 남는다.
+-- 이미 출고완료된 품목이 하나라도 있으면 취소하지 않는다.
+-- 작업지시 전·임시저장 발주서의 취소는 예전 그대로(remove_mes_work_queue / restore_mes_work_queue).
+-- 권한: 작업지시와 같다(관리자·생산관리·영업 = can_plan_work). 기존 함수·표는 바꾸지 않는다(새 표 2개, 함수, 트리거만 추가).
+
+-- 지금 취소돼 있는 작업지시서
+create table if not exists public.mes_order_cancellations (
+    order_id uuid primary key references public.orders(id) on delete cascade,
+    cancelled_by uuid not null references auth.users(id),
+    cancelled_at timestamp with time zone not null default now()
+);
+alter table public.mes_order_cancellations enable row level security;
+-- 모든 화면에서 취소된 발주서를 빼야 하므로 로그인 계정은 모두 읽는다(발주서 자체를 읽을 수 있는 것과 같음)
+drop policy if exists mes_order_cancellations_read on public.mes_order_cancellations;
+create policy mes_order_cancellations_read on public.mes_order_cancellations for select to authenticated using (true);
+revoke all on public.mes_order_cancellations from anon, authenticated;
+grant select on public.mes_order_cancellations to authenticated;
+
+-- 취소·취소 해제 이력
+create table if not exists public.mes_order_cancel_log (
+    id bigint generated always as identity primary key,
+    order_id uuid not null references public.orders(id) on delete cascade,
+    action text not null check (action in ('cancel','restore')),
+    actor uuid not null references auth.users(id),
+    acted_at timestamp with time zone not null default now(),
+    detail jsonb not null default '{}'::jsonb
+);
+create index if not exists mes_order_cancel_log_at_idx on public.mes_order_cancel_log(acted_at desc);
+alter table public.mes_order_cancel_log enable row level security;
+revoke all on public.mes_order_cancel_log from anon, authenticated;
+
+-- 작업지시된 발주서 취소. 결과: {"done":[발주번호], "failed":[{"order_no","reason"}], "dispatch_cancelled":취소된 출고요청 수}
+create or replace function public.cancel_mes_orders(p_order_ids uuid[]) returns jsonb
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  oid uuid;
+  o public.orders;
+  d record;
+  line_ids uuid[];
+  removed jsonb;
+  n_req integer;
+  n_part integer;
+  n_total integer := 0;
+  done jsonb := '[]'::jsonb;
+  failed jsonb := '[]'::jsonb;
+begin
+  if actor is null or not public.can_plan_work() then raise exception '발주를 취소할 권한이 없습니다.'; end if;
+  if p_order_ids is null or cardinality(p_order_ids) not between 1 and 200 then raise exception '취소할 발주서를 선택하세요.'; end if;
+  for oid in select distinct x from unnest(p_order_ids) x order by x loop
+    select * into o from public.orders where id=oid for update; -- 출고요청 등록(create_dispatch_request)과 같은 잠금
+    if not found then failed := failed || jsonb_build_object('order_no', oid::text, 'reason', '발주서 없음'); continue; end if;
+    if exists(select from public.mes_order_cancellations where order_id=oid) then done := done || to_jsonb(o.order_no); continue; end if;
+    line_ids := coalesce((select array_agg(l.id) from public.order_lines l where l.order_id=oid), '{}');
+    -- 출고 처리와 겹치지 않게 출고요청을 먼저 잠근 뒤 상태를 본다
+    perform 1 from public.dispatch_requests r
+      where r.id in (select i.request_id from public.dispatch_request_items i where i.line_id = any(line_ids)) order by r.id for update;
+    if o.shipment_status='shipped'
+       or exists(select from public.dispatch_request_items i join public.dispatch_requests r on r.id=i.request_id
+                  where i.line_id = any(line_ids) and r.status='dispatched') then
+      failed := failed || jsonb_build_object('order_no', o.order_no, 'reason', '이미 출고완료된 품목이 있음'); continue;
+    end if;
+    n_req := 0; n_part := 0; removed := '[]'::jsonb;
+    for d in select r.id, r.status,
+        exists(select from public.dispatch_request_items i2 where i2.request_id=r.id and not i2.line_id = any(line_ids)) as shared
+      from public.dispatch_requests r
+      where r.status in ('requested','confirmed')
+        and r.id in (select i.request_id from public.dispatch_request_items i where i.line_id = any(line_ids)) loop
+      if d.shared then
+        -- 다른 발주서와 묶인 출고요청: 이 발주서 품목만 뺀다(나머지는 그대로 출고)
+        removed := removed || coalesce((select jsonb_agg(jsonb_build_object('request_id', d.id, 'line_id', i.line_id, 'qty', i.qty))
+          from public.dispatch_request_items i where i.request_id=d.id and i.line_id = any(line_ids)), '[]'::jsonb);
+        delete from public.dispatch_request_additions where request_id=d.id and line_id = any(line_ids);
+        delete from public.dispatch_request_items where request_id=d.id and line_id = any(line_ids);
+        n_part := n_part+1;
+      else
+        update public.dispatch_requests set status='cancelled', cancelled_at=now(), cancelled_by=actor where id=d.id;
+        insert into public.dispatch_status_history(request_id,old_status,new_status,reason,changed_by)
+          values(d.id, d.status, 'cancelled', '발주 취소('||o.order_no||')', actor);
+        n_req := n_req+1;
+      end if;
+    end loop;
+    insert into public.mes_order_cancellations(order_id, cancelled_by) values(oid, actor);
+    insert into public.mes_order_cancel_log(order_id, action, actor, detail) values(oid, 'cancel', actor, jsonb_build_object(
+      'dispatch_cancelled', n_req, 'dispatch_partial', n_part, 'removed_items', removed,
+      'ready_lines', (select count(*) from public.mes_line_ready y where y.line_id = any(line_ids))));
+    n_total := n_total + n_req + n_part;
+    done := done || to_jsonb(o.order_no);
+  end loop;
+  return jsonb_build_object('done', done, 'failed', failed, 'dispatch_cancelled', n_total);
+end;
+$$;
+
+-- 취소 해제(작업지시된 상태로 되돌림). 취소된 출고요청은 되살리지 않는다.
+create or replace function public.restore_mes_orders(p_order_ids uuid[]) returns jsonb
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  oid uuid;
+  o public.orders;
+  done jsonb := '[]'::jsonb;
+  failed jsonb := '[]'::jsonb;
+begin
+  if actor is null or not public.can_plan_work() then raise exception '발주 취소를 해제할 권한이 없습니다.'; end if;
+  if p_order_ids is null or cardinality(p_order_ids) not between 1 and 200 then raise exception '취소를 해제할 발주서를 선택하세요.'; end if;
+  for oid in select distinct x from unnest(p_order_ids) x order by x loop
+    select * into o from public.orders where id=oid for update;
+    if not found then failed := failed || jsonb_build_object('order_no', oid::text, 'reason', '발주서 없음'); continue; end if;
+    delete from public.mes_order_cancellations where order_id=oid;
+    if found then insert into public.mes_order_cancel_log(order_id, action, actor) values(oid, 'restore', actor); end if;
+    done := done || to_jsonb(o.order_no);
+  end loop;
+  return jsonb_build_object('done', done, 'failed', failed);
+end;
+$$;
+revoke all on function public.cancel_mes_orders(uuid[]), public.restore_mes_orders(uuid[]) from public, anon;
+grant execute on function public.cancel_mes_orders(uuid[]), public.restore_mes_orders(uuid[]) to authenticated;
+
+-- 취소된 발주서는 수정·출고 처리·완료 체크·출고요청을 할 수 없게(다른 PC에 예전 화면이 열려 있어도 막힘)
+create or replace function public.guard_mes_order_cancelled() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  blocked boolean;
+begin
+  if tg_table_name='orders' then
+    blocked := exists(select from public.mes_order_cancellations c where c.order_id=new.id);
+  elsif tg_table_name='dispatch_requests' then
+    if not (old.status in ('cancelled','rejected') and new.status not in ('cancelled','rejected')) then return new; end if;
+    blocked := exists(select from public.dispatch_request_items i join public.order_lines l on l.id=i.line_id
+      join public.mes_order_cancellations c on c.order_id=l.order_id where i.request_id=new.id);
+  else -- dispatch_request_items, mes_line_ready
+    blocked := exists(select from public.order_lines l join public.mes_order_cancellations c on c.order_id=l.order_id where l.id=new.line_id);
+  end if;
+  if blocked then raise exception '취소된 발주서입니다. 발주서 조회에서 취소를 해제한 뒤 진행하세요.'; end if;
+  return new;
+end;
+$$;
+revoke all on function public.guard_mes_order_cancelled() from public, anon, authenticated;
+drop trigger if exists mes_order_cancelled_guard on public.orders;
+create trigger mes_order_cancelled_guard before update on public.orders
+  for each row execute function public.guard_mes_order_cancelled();
+drop trigger if exists mes_order_cancelled_guard on public.dispatch_requests;
+create trigger mes_order_cancelled_guard before update of status on public.dispatch_requests
+  for each row execute function public.guard_mes_order_cancelled();
+drop trigger if exists mes_order_cancelled_guard on public.dispatch_request_items;
+create trigger mes_order_cancelled_guard before insert or update on public.dispatch_request_items
+  for each row execute function public.guard_mes_order_cancelled();
+drop trigger if exists mes_order_cancelled_guard on public.mes_line_ready;
+create trigger mes_order_cancelled_guard before insert or update on public.mes_line_ready
+  for each row execute function public.guard_mes_order_cancelled();
+
+-- 발주서 수정 전후(mes_order_edit_history) → 바뀐 것만 [{label, before, after}]
+create or replace function public.mes_order_edit_changes(p_before jsonb, p_after jsonb) returns jsonb
+    language sql immutable
+    set search_path to ''
+    as $$
+  with head as (
+    select 0 as ln, k.n, k.label, coalesce(p_before->'order'->>k.key,'') as b, coalesce(p_after->'order'->>k.key,'') as a
+    from (values (1,'customer','거래처'),(2,'project','프로젝트'),(3,'due_date','납기일자'),(4,'site_address','현장주소'),(5,'freight_terms','운임부담'),
+      (6,'customer_contact','거래처 담당자'),(7,'our_contact','당사 담당자'),(8,'order_remark','비고'),(9,'special_note','특이사항')) k(n,key,label)
+  ), pair as (
+    select b.v as b, a.v as a, coalesce((a.v->>'line_no')::int,(b.v->>'line_no')::int) as ln
+    from (select v from jsonb_array_elements(coalesce(p_before->'lines','[]'::jsonb)) v) b
+    full join (select v from jsonb_array_elements(coalesce(p_after->'lines','[]'::jsonb)) v) a on a.v->>'id'=b.v->>'id'
+  ), txt as (
+    select p.*, ln||'번 '||coalesce(a->>'item_name', b->>'item_name','') as name,
+      case when b is not null then concat_ws(' ', nullif(b->>'spec',''), trim_scale((b->>'order_qty')::numeric)::text||coalesce(b->>'order_unit','')) end as bt,
+      case when a is not null then concat_ws(' ', nullif(a->>'spec',''), trim_scale((a->>'order_qty')::numeric)::text||coalesce(a->>'order_unit','')) end as at
+    from pair p
+  ), line as (
+    select ln, 0 as n, name||case when b is null then ' 추가' else ' 삭제' end as label, coalesce(bt,'') as b, coalesce(at,'') as a from txt where b is null or a is null
+    union all
+    select t.ln, k.n, t.name||' '||k.label,
+      case k.key when 'order_qty' then trim_scale((t.b->>'order_qty')::numeric)::text||coalesce(t.b->>'order_unit','') else coalesce(t.b->>k.key,'') end,
+      case k.key when 'order_qty' then trim_scale((t.a->>'order_qty')::numeric)::text||coalesce(t.a->>'order_unit','') else coalesce(t.a->>k.key,'') end
+    from txt t cross join (values (1,'item_name','품목명'),(2,'spec','규격'),(3,'thickness','두께'),(4,'treatment','표면처리'),(5,'order_qty','수량'),(6,'item_weight','중량'),(7,'item_note','적요')) k(n,key,label)
+    where t.b is not null and t.a is not null
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('label',label,'before',b,'after',a) order by ln, n), '[]'::jsonb)
+  from (select * from head union all select * from line) x where x.b is distinct from x.a;
+$$;
+revoke all on function public.mes_order_edit_changes(jsonb,jsonb) from public, anon, authenticated;
+
+-- 운영 대시보드 알림: 최근 p_days일의 취소·취소 해제·작업지시 취소·수정(새것부터 최대 100건). 등록된 계정은 모두 볼 수 있다(단가는 없음).
+create or replace function public.list_mes_order_alerts(p_days integer default 30) returns jsonb
+    language plpgsql stable security definer
+    set search_path to ''
+    as $$
+declare
+  since timestamp with time zone := now() - make_interval(days => least(greatest(coalesce(p_days,30),1),365));
+  result jsonb;
+begin
+  if not exists(select from public.profiles where user_id=auth.uid()) then raise exception '알림을 볼 권한이 없습니다.'; end if;
+  with ev as (
+    -- 작업지시된 발주서의 취소·취소 해제
+    select 'c'||c.id as id, c.action as kind, c.acted_at as at, c.actor, o.id as order_id, null::uuid as sales_order_id,
+      o.order_no, o.customer, o.project, '[]'::jsonb as changes, c.detail - 'removed_items' as detail
+    from public.mes_order_cancel_log c join public.orders o on o.id=c.order_id where c.acted_at >= since
+    union all
+    -- 작업지시 전 발주서의 취소(remove)·취소 해제(restore), 작업지시 취소(return)
+    select 'h'||h.id, case h.action when 'remove' then 'cancel' else h.action end, h.acted_at, h.actor, null, s.id,
+      s.order_no, s.header->>'customer', s.header->>'project', '[]'::jsonb, '{}'::jsonb
+    from public.mes_work_plan_history h join public.mes_sales_orders s on s.id=h.sales_order_id
+    where h.action in ('remove','restore','return') and h.acted_at >= since
+    union all
+    select 'e'||e.id, 'edit', e.edited_at, e.actor, o.id, null, o.order_no, o.customer, o.project,
+      public.mes_order_edit_changes(e.before, e.after), '{}'::jsonb
+    from public.mes_order_edit_history e join public.orders o on o.id=e.order_id where e.edited_at >= since
+  ), top as (
+    select * from ev where kind<>'edit' or jsonb_array_length(changes)>0 order by at desc, id limit 100
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('id',t.id,'kind',t.kind,'at',t.at,'by',coalesce(nullif(p.display_name,''),'이름 없음'),
+      'order_id',t.order_id,'sales_order_id',t.sales_order_id,'order_no',t.order_no,'customer',coalesce(t.customer,''),'project',coalesce(t.project,''),
+      'changes',t.changes,'detail',t.detail) order by t.at desc, t.id), '[]'::jsonb) into result
+  from top t left join public.profiles p on p.user_id=t.actor;
+  return result;
+end;
+$$;
+revoke all on function public.list_mes_order_alerts(integer) from public, anon;
+grant execute on function public.list_mes_order_alerts(integer) to authenticated;
+
+notify pgrst, 'reload schema';
+
+-- ===================== 20261216120000_finish_moves.sql =====================
+-- 후처리 관리(2026-12-16, 사용자 요청): 도금·도장 품목을 보내고 받는 기록
+--   보낼 품목 → 보내기(업체·수량·날짜) → 나가 있음 → 입고(나눠서 가능) → 입고 완료
+-- 예전 외주 반출·입고(mes_outsource_moves)는 공정이 지정된 품목에서만 움직여 공정 등록 폐지 뒤로는 쓸 수 없다. 그 표·함수는 그대로 둔다.
+-- 도금/도장 구분은 화면에서 품목명으로 자동 판단하고(src/finish.ts), 사람이 바꾼 것만 mes_finish_kinds에 남긴다.
+-- 완료 체크·출고에는 영향을 주지 않는다. 기존 함수·표는 바꾸지 않는다(새 표 3개, 함수, 트리거 1개만 추가).
+-- 권한: 보내기·입고 = 관리자, 생산관리, 출하 담당자(dispatch_handlers). 보기 = 등록된 계정 모두.
+
+-- 사람이 정한 후처리 구분(없으면 화면의 자동 판단)
+create table if not exists public.mes_finish_kinds (
+    line_id uuid primary key references public.order_lines(id) on delete cascade,
+    kind text not null check (kind in ('plate','paint','none')),
+    set_by uuid not null references auth.users(id),
+    set_at timestamp with time zone not null default now()
+);
+-- 보낸 기록
+create table if not exists public.mes_finish_shipments (
+    id uuid primary key default gen_random_uuid(),
+    line_id uuid not null references public.order_lines(id) on delete cascade,
+    kind text not null check (kind in ('plate','paint')),
+    vendor text not null check (char_length(vendor) between 1 and 60),
+    qty numeric not null check (qty > 0),
+    sent_on date not null,
+    note text not null default '' check (char_length(note) <= 500),
+    created_by uuid not null references auth.users(id),
+    created_at timestamp with time zone not null default now(),
+    cancelled_by uuid references auth.users(id),
+    cancelled_at timestamp with time zone
+);
+create index if not exists mes_finish_shipments_line_idx on public.mes_finish_shipments(line_id);
+-- 받은 기록(한 번 보낸 것을 나눠서 받을 수 있음)
+create table if not exists public.mes_finish_receipts (
+    id uuid primary key default gen_random_uuid(),
+    shipment_id uuid not null references public.mes_finish_shipments(id) on delete cascade,
+    qty numeric not null check (qty > 0),
+    received_on date not null,
+    note text not null default '' check (char_length(note) <= 500),
+    created_by uuid not null references auth.users(id),
+    created_at timestamp with time zone not null default now(),
+    cancelled_by uuid references auth.users(id),
+    cancelled_at timestamp with time zone
+);
+create index if not exists mes_finish_receipts_shipment_idx on public.mes_finish_receipts(shipment_id);
+-- 읽기·쓰기 모두 아래 함수로만
+alter table public.mes_finish_kinds enable row level security;
+alter table public.mes_finish_shipments enable row level security;
+alter table public.mes_finish_receipts enable row level security;
+revoke all on public.mes_finish_kinds, public.mes_finish_shipments, public.mes_finish_receipts from anon, authenticated;
+
+create or replace function public.can_manage_finish() returns boolean
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select exists(select 1 from public.profiles where user_id=(select auth.uid()) and role in ('admin','production'))
+      or exists(select 1 from public.dispatch_handlers where user_id=(select auth.uid()));
+$$;
+
+-- 아직 안 돌아온 수량
+create or replace function public.mes_finish_left(p_shipment_id uuid) returns numeric
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select s.qty - coalesce((select sum(r.qty) from public.mes_finish_receipts r where r.shipment_id=s.id and r.cancelled_at is null),0)
+  from public.mes_finish_shipments s where s.id=p_shipment_id and s.cancelled_at is null;
+$$;
+
+-- 후처리 구분 바꾸기. p_kind = plate | paint | none | null(자동 판단으로 되돌림)
+create or replace function public.set_mes_finish_kind(p_line_ids uuid[], p_kind text) returns integer
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  n integer;
+begin
+  if actor is null or not public.can_manage_finish() then raise exception '후처리 구분을 바꿀 권한이 없습니다.'; end if;
+  if p_line_ids is null or cardinality(p_line_ids) not between 1 and 500 then raise exception '품목을 선택하세요.'; end if;
+  if p_kind is null then
+    delete from public.mes_finish_kinds where line_id = any(p_line_ids);
+  else
+    if p_kind not in ('plate','paint','none') then raise exception '후처리 구분이 올바르지 않습니다.'; end if;
+    insert into public.mes_finish_kinds(line_id, kind, set_by)
+      select l.id, p_kind, actor from public.order_lines l where l.id = any(p_line_ids)
+      on conflict (line_id) do update set kind=excluded.kind, set_by=excluded.set_by, set_at=now();
+  end if;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- 보내기. p_items = [{"line_id","kind","vendor","qty"}]. 하나라도 안 되면 전부 취소된다.
+create or replace function public.send_mes_finish(p_items jsonb, p_sent_on date, p_note text default '') returns integer
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  v jsonb;
+  l public.order_lines;
+  o public.orders;
+  q numeric;
+  away numeric;
+  n integer := 0;
+begin
+  if actor is null or not public.can_manage_finish() then raise exception '후처리를 보낼 권한이 없습니다(관리자·생산관리·출하 담당자).'; end if;
+  if p_items is null or jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 200 then raise exception '보낼 품목을 선택하세요(한 번에 200개까지).'; end if;
+  if p_sent_on is null or p_sent_on > current_date+1 then raise exception '보낸 날을 확인하세요.'; end if;
+  for v in select value from jsonb_array_elements(p_items) order by value->>'line_id' loop
+    select * into l from public.order_lines where id=(v->>'line_id')::uuid for update; -- 같은 품목을 동시에 보내지 못하게
+    if not found then raise exception '품목을 찾을 수 없습니다. 새로고침 후 다시 하세요.'; end if;
+    select * into o from public.orders where id=l.order_id;
+    if exists(select from public.mes_order_cancellations c where c.order_id=o.id) then raise exception '% : 취소된 발주서입니다.', o.order_no; end if;
+    if o.shipment_status='shipped' then raise exception '% : 이미 출고완료된 발주서입니다.', o.order_no; end if;
+    if coalesce(v->>'kind','') not in ('plate','paint') then raise exception '% %번 : 도금인지 도장인지 고르세요.', o.order_no, l.line_no; end if;
+    if coalesce(trim(v->>'vendor'),'')='' then raise exception '% %번 : 업체를 고르세요.', o.order_no, l.line_no; end if;
+    q := (v->>'qty')::numeric;
+    if q is null or q<=0 or q::text='NaN' then raise exception '% %번 : 수량을 확인하세요.', o.order_no, l.line_no; end if;
+    away := coalesce((select sum(public.mes_finish_left(s.id)) from public.mes_finish_shipments s where s.line_id=l.id and s.cancelled_at is null),0);
+    if away + q > l.order_qty then
+      raise exception '% %번 % : 주문 %개 중 이미 %개가 나가 있어 %개를 더 보낼 수 없습니다.', o.order_no, l.line_no, l.item_name, trim_scale(l.order_qty::numeric), trim_scale(away), trim_scale(q);
+    end if;
+    insert into public.mes_finish_shipments(line_id, kind, vendor, qty, sent_on, note, created_by)
+      values(l.id, v->>'kind', trim(v->>'vendor'), q, p_sent_on, coalesce(trim(p_note),''), actor);
+    n := n+1;
+  end loop;
+  return n;
+end;
+$$;
+
+-- 입고. p_items = [{"shipment_id","qty"}]. 취소된 발주서 것도 물건은 돌아오므로 받을 수 있다.
+create or replace function public.receive_mes_finish(p_items jsonb, p_received_on date, p_note text default '') returns integer
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  v jsonb;
+  s public.mes_finish_shipments;
+  q numeric;
+  rest numeric;
+  n integer := 0;
+begin
+  if actor is null or not public.can_manage_finish() then raise exception '후처리를 입고할 권한이 없습니다(관리자·생산관리·출하 담당자).'; end if;
+  if p_items is null or jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items) not between 1 and 200 then raise exception '입고할 품목을 선택하세요(한 번에 200개까지).'; end if;
+  if p_received_on is null or p_received_on > current_date+1 then raise exception '받은 날을 확인하세요.'; end if;
+  for v in select value from jsonb_array_elements(p_items) order by value->>'shipment_id' loop
+    select * into s from public.mes_finish_shipments where id=(v->>'shipment_id')::uuid for update;
+    if not found or s.cancelled_at is not null then raise exception '보낸 기록이 없습니다. 새로고침 후 다시 하세요.'; end if;
+    if p_received_on < s.sent_on then raise exception '받은 날이 보낸 날(%)보다 빠릅니다.', s.sent_on; end if;
+    q := (v->>'qty')::numeric;
+    rest := public.mes_finish_left(s.id);
+    if q is null or q<=0 or q::text='NaN' then raise exception '받은 수량을 확인하세요.'; end if;
+    if q > rest then raise exception '남은 수량(%)보다 많이 입고할 수 없습니다.', trim_scale(rest); end if;
+    insert into public.mes_finish_receipts(shipment_id, qty, received_on, note, created_by)
+      values(s.id, q, p_received_on, coalesce(trim(p_note),''), actor);
+    n := n+1;
+  end loop;
+  return n;
+end;
+$$;
+
+-- 잘못 보낸 기록 취소(입고한 것이 있으면 입고부터 취소)
+create or replace function public.cancel_mes_finish(p_shipment_ids uuid[]) returns integer
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  n integer;
+begin
+  if actor is null or not public.can_manage_finish() then raise exception '보내기를 취소할 권한이 없습니다.'; end if;
+  if p_shipment_ids is null or cardinality(p_shipment_ids) not between 1 and 200 then raise exception '취소할 품목을 선택하세요.'; end if;
+  perform 1 from public.mes_finish_shipments where id = any(p_shipment_ids) order by id for update;
+  if exists(select from public.mes_finish_receipts r where r.shipment_id = any(p_shipment_ids) and r.cancelled_at is null) then
+    raise exception '이미 입고한 수량이 있습니다. 입고를 먼저 취소하세요.';
+  end if;
+  update public.mes_finish_shipments set cancelled_at=now(), cancelled_by=actor where id = any(p_shipment_ids) and cancelled_at is null;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- 입고 취소(나가 있음으로 되돌림)
+create or replace function public.cancel_mes_finish_receipts(p_receipt_ids uuid[]) returns integer
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  x record;
+  n integer;
+begin
+  if actor is null or not public.can_manage_finish() then raise exception '입고를 취소할 권한이 없습니다.'; end if;
+  if p_receipt_ids is null or cardinality(p_receipt_ids) not between 1 and 200 then raise exception '취소할 입고를 선택하세요.'; end if;
+  perform 1 from public.order_lines l where l.id in (select s.line_id from public.mes_finish_shipments s join public.mes_finish_receipts r on r.shipment_id=s.id where r.id = any(p_receipt_ids)) order by l.id for update;
+  update public.mes_finish_receipts set cancelled_at=now(), cancelled_by=actor where id = any(p_receipt_ids) and cancelled_at is null;
+  get diagnostics n = row_count;
+  -- 입고한 뒤 다시 보낸 품목이면, 되돌렸을 때 나가 있는 수량이 주문 수량을 넘을 수 있다
+  for x in select l.id, l.item_name, l.order_qty,
+      (select coalesce(sum(public.mes_finish_left(s2.id)),0) from public.mes_finish_shipments s2 where s2.line_id=l.id and s2.cancelled_at is null) as away
+    from public.order_lines l where l.id in (select s.line_id from public.mes_finish_shipments s join public.mes_finish_receipts r on r.shipment_id=s.id where r.id = any(p_receipt_ids)) loop
+    if x.away > x.order_qty then raise exception '% : 다시 보낸 기록이 있어 입고를 취소할 수 없습니다. 다시 보낸 것을 먼저 취소하세요.', x.item_name; end if;
+  end loop;
+  return n;
+end;
+$$;
+
+-- 화면용 전체 목록. 취소한 기록은 빼고, 다 받은 지 p_days일이 지난 것도 뺀다.
+--   보낸 수량 합계(sent)는 지난 것까지 모두 더해, 이미 다녀온 품목이 '보낼 품목'에 다시 나오지 않게 한다.
+create or replace function public.list_mes_finish(p_days integer default 90) returns jsonb
+    language plpgsql stable security definer
+    set search_path to ''
+    as $$
+declare
+  since date := current_date - least(greatest(coalesce(p_days,90),1),3650);
+  result jsonb;
+begin
+  if not exists(select from public.profiles where user_id=auth.uid()) then raise exception '후처리 목록을 볼 권한이 없습니다.'; end if;
+  with s as (
+    select x.*, coalesce((select sum(r.qty) from public.mes_finish_receipts r where r.shipment_id=x.id and r.cancelled_at is null),0) as got,
+      (select max(r.received_on) from public.mes_finish_receipts r where r.shipment_id=x.id and r.cancelled_at is null) as last_on
+    from public.mes_finish_shipments x where x.cancelled_at is null
+  )
+  select jsonb_build_object(
+    'can_manage', public.can_manage_finish(),
+    'kinds', (select coalesce(jsonb_object_agg(k.line_id, k.kind),'{}'::jsonb) from public.mes_finish_kinds k),
+    'sent', (select coalesce(jsonb_agg(jsonb_build_object('line_id',t.line_id,'kind',t.kind,'qty',t.qty)),'[]'::jsonb)
+      from (select s.line_id, s.kind, sum(s.qty) as qty from s group by s.line_id, s.kind) t),
+    'shipments', (select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'line_id',s.line_id,'kind',s.kind,'vendor',s.vendor,'qty',s.qty,'got',s.got,
+        'sent_on',s.sent_on,'last_on',s.last_on,'note',s.note,'by',coalesce(p.display_name,''),
+        'receipts',(select coalesce(jsonb_agg(jsonb_build_object('id',r.id,'qty',r.qty,'received_on',r.received_on,'note',r.note,'by',coalesce(p2.display_name,'')) order by r.received_on, r.created_at),'[]'::jsonb)
+          from public.mes_finish_receipts r left join public.profiles p2 on p2.user_id=r.created_by where r.shipment_id=s.id and r.cancelled_at is null)
+      ) order by s.sent_on, s.created_at, s.id),'[]'::jsonb)
+      from s left join public.profiles p on p.user_id=s.created_by where s.got < s.qty or s.last_on >= since)
+  ) into result;
+  return result;
+end;
+$$;
+
+-- 후처리 나가 있는 품목은 작업지시 취소·품목 삭제·발주서 삭제로 사라지지 않게 막는다
+create or replace function public.guard_mes_finish_away() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+begin
+  if exists(select from public.mes_finish_shipments s where s.line_id=old.id and s.cancelled_at is null and public.mes_finish_left(s.id) > 0) then
+    raise exception '후처리 나가 있는 품목이 있습니다(%). 후처리 관리에서 입고하거나 보내기를 취소한 뒤 하세요.', old.item_name;
+  end if;
+  return old;
+end;
+$$;
+drop trigger if exists mes_finish_away_guard on public.order_lines;
+create trigger mes_finish_away_guard before delete on public.order_lines
+  for each row execute function public.guard_mes_finish_away();
+
+revoke all on function public.can_manage_finish(), public.mes_finish_left(uuid), public.set_mes_finish_kind(uuid[],text), public.send_mes_finish(jsonb,date,text),
+  public.receive_mes_finish(jsonb,date,text), public.cancel_mes_finish(uuid[]), public.cancel_mes_finish_receipts(uuid[]), public.list_mes_finish(integer),
+  public.guard_mes_finish_away() from public, anon, authenticated;
+grant execute on function public.can_manage_finish(), public.set_mes_finish_kind(uuid[],text), public.send_mes_finish(jsonb,date,text),
+  public.receive_mes_finish(jsonb,date,text), public.cancel_mes_finish(uuid[]), public.cancel_mes_finish_receipts(uuid[]), public.list_mes_finish(integer) to authenticated;
+
+notify pgrst, 'reload schema';
