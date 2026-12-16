@@ -230,6 +230,7 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
     </tr>;})}</tbody></table></div>
    <div className="oi-actions">
     <button type="button" className="oi-btn oi-save" disabled={busy||!ready.length} onClick={()=>void save(ready)}>{busy?'처리 중…':`등록 가능한 발주서 모두 등록 (${ready.length}건)`}</button>
+    <button type="button" className="oi-btn oi-draft" disabled={busy||!ready.length} title="스펙(규격·수량 등)이 아직 확정되지 않은 발주서 — 등록하되 작업지시되지 않게 임시저장으로 표시" onClick={()=>void save(ready,true)}>{busy?'처리 중…':`모두 임시저장 (${ready.length}건)`}</button>
     {anyDone&&<button type="button" className="oi-btn oi-sub" onClick={onDone}>발주서 조회로 이동</button>}
    </div>
   </>}
@@ -256,7 +257,7 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
    </fieldset>
    {!o.done&&<>
     {problems.length>0&&<p className="oi-warn">확인 필요: {problems.join(', ')}</p>}
-    <div className="oi-actions"><button type="button" className="oi-btn oi-draft" disabled={busy||problems.length>0||!!o.warn} title="스펙(규격·수량 등)이 아직 확정되지 않은 발주서 — 등록하되 작업지시되지 않게 임시저장으로 표시" onClick={()=>void save([o],true)}>{busy?'처리 중…':'임시저장으로 등록'}</button><button type="button" className="oi-btn oi-save" disabled={busy||problems.length>0||!!o.warn} onClick={()=>void save([o])}>{busy?'처리 중…':'이 발주서만 등록'}</button></div>
+    <div className="oi-actions"><button type="button" className="oi-btn oi-draft" disabled={busy||problems.length>0||!!o.warn} title="스펙(규격·수량 등)이 아직 확정되지 않은 발주서 — 등록하되 작업지시되지 않게 임시저장으로 표시" onClick={()=>void save([o],true)}>{busy?'처리 중…':'임시저장'}</button><button type="button" className="oi-btn oi-save" disabled={busy||problems.length>0||!!o.warn} onClick={()=>void save([o])}>{busy?'처리 중…':'이 발주서만 등록'}</button></div>
    </>}
   </>}
  </section>;

@@ -18,14 +18,18 @@ fns(n, sig) as (values
   ('list_mes_none_reasons','list_mes_none_reasons()'),
   ('list_mes_line_ready','list_mes_line_ready()'),
   ('set_mes_line_ready','set_mes_line_ready(uuid,boolean)'),
-  ('set_mes_lines_ready','set_mes_lines_ready(uuid[],boolean)')),
+  ('set_mes_lines_ready','set_mes_lines_ready(uuid[],boolean)'),
+  ('set_mes_orders_draft','set_mes_orders_draft(uuid[],boolean)'),
+  ('list_mes_unissued_orders','list_mes_unissued_orders()'),
+  ('set_mes_nav_order','set_mes_nav_order(text[])')),
 f as (select n, coalesce(to_regprocedure('public.'||sig),
         (select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace and p.proname=n limit 1)) as oid from fns),
 tbls(n) as (values
   ('mes_ecount_imports'),('mes_order_deletion_audit'),('mes_processes'),('mes_workstations'),('mes_workstation_processes'),
-  ('mes_workstation_users'),('mes_workers'),('mes_workstation_workers'),('mes_outsource_moves'),('mes_line_ready'))
+  ('mes_workstation_users'),('mes_workers'),('mes_workstation_workers'),('mes_outsource_moves'),('mes_line_ready'),
+  ('mes_order_drafts'),('mes_ui_settings'))
 select * from (
-  select 1 as no, '새·바뀐 함수 23개' as 항목,
+  select 1 as no, '새·바뀐 함수 26개' as 항목,
     coalesce('없음: '||(select string_agg(n, ', ') from f where oid is null), '모두 있음') as 결과,
     case when exists(select from f where oid is null) then 'FAIL' else 'OK' end as 판정
   union all
@@ -39,7 +43,7 @@ select * from (
     case when exists(select from f where oid is not null and n not in ('can_write_stage','record_production','correct_production')
       and has_function_privilege('anon', oid, 'EXECUTE')) then 'FAIL' else 'OK' end
   union all
-  select 4, '새 표 10개 + 행 보안(RLS)',
+  select 4, '새 표 12개 + 행 보안(RLS)',
     coalesce('문제: '||(select string_agg(n, ', ') from tbls t where to_regclass('public.'||n) is null
       or not (select relrowsecurity from pg_class where oid=to_regclass('public.'||t.n))), '모두 있고 RLS 켜짐'),
     case when exists(select from tbls t where to_regclass('public.'||n) is null
@@ -65,4 +69,13 @@ select * from (
   union all
   select 9, '기존 데이터 유지(발주서·품목·실적·실적취소 수)',
     (select count(*) from public.orders)||' / '||(select count(*) from public.order_lines)||' / '||(select count(*) from public.production_entries)||' / '||(select count(*) from public.production_corrections), 'INFO'
+  union all
+  select 10, '자동 처리 트리거 2개(임시저장 발주서 작업지시 막기, 출고완료 → 품목 완료)',
+    (select count(*)::text from pg_trigger t where not t.tgisinternal and t.tgenabled<>'D'
+      and (t.tgname, t.tgrelid) in (('mes_block_draft_instruct', to_regclass('public.mes_production_approvals')), ('mes_dispatch_marks_lines_done', to_regclass('public.dispatch_requests'))))||'개',
+    case when (select count(*) from pg_trigger t where not t.tgisinternal and t.tgenabled<>'D'
+      and (t.tgname, t.tgrelid) in (('mes_block_draft_instruct', to_regclass('public.mes_production_approvals')), ('mes_dispatch_marks_lines_done', to_regclass('public.dispatch_requests'))))=2 then 'OK' else 'FAIL' end
+  union all
+  select 11, '완료로 표시된 품목 / 전체 품목',
+    (select count(*) from public.mes_line_ready)||' / '||(select count(*) from public.order_lines), 'INFO'
 ) r order by no;

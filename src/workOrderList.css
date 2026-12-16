@@ -162,3 +162,8 @@
 .field-work:not(#_) .fw-list tbody tr[style*="--gc"]:not(.fw-group-row){background:#fff}
 .field-work:not(#_) .fw-list tbody tr[style*="--gc"]:not(.fw-group-row):hover{background:#f7faff}
 .field-work:not(#_) .fw-list tbody tr[style*="--gc"]:not(.fw-group-row):has(.mes-order-number-select.is-selected){background:#eef4ff}
+/* 작업지시 취소(2026-12-16): 완료 체크 왼쪽의 흰 버튼 */
+.field-work:not(#_):has(>.fw-list) .fw-pick-return{display:inline-flex;align-items:center;gap:7px;height:34px!important;min-height:34px!important;padding:0 14px!important;border-radius:9px!important;border:1px solid var(--wl-line)!important;background:#fff!important;color:#334155!important;font-size:12px!important;font-weight:650!important}
+.field-work:not(#_):has(>.fw-list) .fw-pick-return:hover:not(:disabled){background:#f6f8fc!important}
+.field-work:not(#_):has(>.fw-list) .fw-pick-return .fw-pick-count{background:#eef1f6;color:#475569}
+.field-work:not(#_):has(>.fw-list) .fw-pick-return:disabled,.field-work:not(#_):has(>.fw-list) .fw-pick-return:disabled .fw-pick-count{color:#94a3b8!important;opacity:1}

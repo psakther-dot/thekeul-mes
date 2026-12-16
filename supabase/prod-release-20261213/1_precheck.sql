@@ -12,6 +12,7 @@ expect(name, h) as (values
   ('can_write_stage','f569681308df5fbec3c7d20e307cd568'),
   ('correct_production','903f747495a6a2fb7e0701cb6c821210'),
   ('edit_mes_order','17af68ac4bcf680f04b0a15a87d468d7'),
+  ('list_mes_unissued_orders','99db544384c3ce2d6eab46c7b27d7cf7'),
   ('list_production_daily','5daab878e39d15e59b055d04939b0a19'),
   ('mes_work_plan_line_state','435b365b7e154147bfe0cdf6cfda3927'),
   ('record_production','c23a7a342497176ae30dc5b0cffb0fac'),
@@ -20,7 +21,8 @@ newfns(name) as (values
   ('admin_delete_dispatch_requests'),('admin_delete_mes_orders'),('cancel_outsource_ship'),('check_mes_outsource'),
   ('check_mes_production_template_stages'),('check_mes_stage_flow'),('check_mes_work_actor'),('correct_production_by'),
   ('import_ecount_sales_order'),('match_ecount_products'),('mes_outsource_shipped'),('mes_process_codes'),('mes_process_names'),
-  ('mes_stage_net'),('receive_outsource'),('record_production_by'),('ship_outsource'),('list_mes_none_reasons'),('list_mes_line_ready'),('set_mes_line_ready'),('set_mes_lines_ready')),
+  ('mes_stage_net'),('receive_outsource'),('record_production_by'),('ship_outsource'),('list_mes_none_reasons'),('list_mes_line_ready'),('set_mes_line_ready'),('set_mes_lines_ready'),
+  ('set_mes_orders_draft'),('mes_block_draft_instruct'),('set_mes_nav_order'),('mes_dispatch_marks_lines_done')),
 six(code) as (values ('cut'),('bend'),('weld'),('plate'),('paint'),('form')),
 used(src, code) as (
   select 'line_stages', stage from public.line_stages
@@ -37,10 +39,10 @@ select * from (
     case when to_regclass('public.mes_work_plans') is not null then 'OK' else 'STOP' end
   union all
   select 3, '이번 묶음이 이미 반영된 적 없는지',
-    coalesce((select string_agg(n, ', ') from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves'),('mes_line_ready')) v(n) where to_regclass('public.'||n) is not null), '새 표 없음'),
-    case when exists(select from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves'),('mes_line_ready')) v(n) where to_regclass('public.'||n) is not null) then 'STOP' else 'OK' end
+    coalesce((select string_agg(n, ', ') from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves'),('mes_line_ready'),('mes_order_drafts'),('mes_ui_settings')) v(n) where to_regclass('public.'||n) is not null), '새 표 없음'),
+    case when exists(select from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves'),('mes_line_ready'),('mes_order_drafts'),('mes_ui_settings')) v(n) where to_regclass('public.'||n) is not null) then 'STOP' else 'OK' end
   union all
-  select 4, '바뀌는 기존 함수 8개가 알려진 운영본 그대로인지',
+  select 4, '바뀌는 기존 함수 9개가 알려진 운영본 그대로인지',
     coalesce('다름/없음: '||(select string_agg(e.name, ', ') from expect e left join norm n on n.name=e.name where n.h is distinct from e.h), '모두 같음'),
     case when exists(select from expect e left join norm n on n.name=e.name where n.h is distinct from e.h) then 'STOP' else 'OK' end
   union all
@@ -75,4 +77,15 @@ select * from (
   union all
   select 11, '기존 데이터(발주서·품목·실적·실적취소 수, 반영 후 같아야 함)',
     (select count(*) from public.orders)||' / '||(select count(*) from public.order_lines)||' / '||(select count(*) from public.production_entries)||' / '||(select count(*) from public.production_corrections), 'INFO'
+  union all
+  select 13, '출하 담당자(dispatch_handlers) 수 — 이 사람들과 관리자만 완료 체크 가능',
+    (select count(*)::text from public.dispatch_handlers)||'명', 'INFO'
+  union all
+  select 14, '작업지시됐지만 발주수량 전부 출고완료된 품목(반영하면 자동으로 완료 표시) / 전체 품목',
+    (select count(*)::text from public.order_lines l where l.order_qty <= (select sum(i.qty) from public.dispatch_request_items i
+       join public.dispatch_requests r on r.id=i.request_id where i.line_id=l.id and r.status='dispatched' and r.dispatched_by is not null and r.dispatched_at is not null))
+    ||' / '||(select count(*) from public.order_lines), 'INFO'
+  union all
+  select 15, '작업대기에서 "삭제됨"으로 빼 둔 발주서(새 화면에서는 발주서 조회의 취소 탭에 보임)',
+    (select count(*)::text from public.mes_work_queue_removals)||'건', 'INFO'
 ) r order by no;

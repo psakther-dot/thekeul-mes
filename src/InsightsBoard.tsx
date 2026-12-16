@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
+import {isShipCode} from './shipCode';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {AlertTriangle,CheckCircle2,ClipboardList,Clock,Factory,ListChecks,RefreshCw,Truck} from 'lucide-react';
 import './insightsBoard.css';
@@ -30,7 +31,9 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,kinds,on
  const days=(d:string|null)=>{if(!d)return null;const a=new Date(today+'T00:00:00').getTime(),b=new Date(d.slice(0,10)+'T00:00:00').getTime();return Number.isFinite(b)?Math.round((b-a)/86400000):null};
 
  const m=useMemo(()=>{
-  const byOrder=new Map<string,Line[]>();for(const l of lines){const a=byOrder.get(l.order_id);if(a)a.push(l);else byOrder.set(l.order_id,[l]);}
+  // 택배·화물 표시용 코드는 완료 계산에서 뺀다
+  const codes=new Set(lines.filter(l=>isShipCode(l.item_name)).map(l=>l.id));
+  const byOrder=new Map<string,Line[]>();for(const l of lines){if(codes.has(l.id))continue;const a=byOrder.get(l.order_id);if(a)a.push(l);else byOrder.set(l.order_id,[l]);}
   const info=orders.map(o=>{const ls=byOrder.get(o.id)||[];const done=ls.filter(l=>ready[l.id]).length;
    const st:St=o.shipment_status==='shipped'?'shipped':ls.length&&done===ls.length?'done':done>0?'partial':'open';
    const d=days(o.due_date);return {o,ls,done,st,d,late:st!=='shipped'&&st!=='done'&&d!==null&&d<0,soon:st!=='shipped'&&st!=='done'&&d!==null&&d>=0&&d<=3};});
@@ -40,7 +43,7 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,kinds,on
   const activeDisp=dispatches.filter(d=>ACTIVE.includes(d.status));
   const weekAgo=ymd(new Date(Date.now()-6*86400000));
   const shippedWeek=dispatches.filter(d=>d.status==='dispatched'&&localYmd(d.dispatched_at)>=weekAgo).length;
-  const notReadyDisp=activeDisp.filter(d=>d.dispatch_request_items.some(i=>!ready[i.line_id]));
+  const notReadyDisp=activeDisp.filter(d=>d.dispatch_request_items.some(i=>!ready[i.line_id]&&!codes.has(i.line_id)));
   const wLines=working.flatMap(x=>x.ls),wDone=wLines.filter(l=>ready[l.id]).length;
   // 구분별 미완료 품목
   const kindRows=new Map<string,{items:number;orders:Set<string>;soon:number}>();
@@ -52,7 +55,7 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,kinds,on
   const custList=[...cust.entries()].filter(([,r])=>r.total>0).sort((a,b)=>b[1].total-a[1].total).slice(0,6);
   // 최근 10일 추이
   const trend=Array.from({length:10},(_,i)=>{const day=ymd(new Date(Date.now()-(9-i)*86400000));
-   return {day,orders:orders.filter(o=>localYmd(o.created_at)===day).length,done:Object.values(ready).filter(r=>localYmd(r.at)===day).length,
+   return {day,orders:orders.filter(o=>localYmd(o.created_at)===day).length,done:Object.entries(ready).filter(([id,r])=>!codes.has(id)&&localYmd(r.at)===day).length,
     shipped:dispatches.filter(d=>d.status==='dispatched'&&localYmd(d.dispatched_at)===day).length};});
   const urgent=[...working].sort((a,b)=>(a.d??9999)-(b.d??9999)||a.o.order_no.localeCompare(b.o.order_no));
   return {info,live,working,doneOrders,activeDisp,shippedWeek,notReadyDisp,wLines,wDone,kindList,custList,trend,urgent,

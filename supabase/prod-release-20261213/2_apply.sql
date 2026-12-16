@@ -1,4 +1,4 @@
--- 운영 DB 반영 묶음 (2026-12-13). supabase/migrations 의 아래 12개 파일을 순서대로 이어 붙인 것(내용 수정 없음).
+-- 운영 DB 반영 묶음 (2026-12-13). supabase/migrations 의 아래 15개 파일을 순서대로 이어 붙인 것(내용 수정 없음).
 -- 실행은 apply-prod.ps1 로 한다: psql --single-transaction 으로 전부 성공하거나 전부 취소된다.
 -- 전제: 2026-12-06 묶음(작업대기·생산일보 등)이 이미 반영된 운영 DB.
 -- 대상: 운영 Supabase. 테스트 DB 또는 이미 반영된 DB에서는 아래 안전장치가 멈춘다.
@@ -14,6 +14,9 @@
 --   20261214090000_none_reason_read (2026-12-14 추가)
 --   20261214100000_line_ready (2026-12-14 추가)
 --   20261214110000_line_done_all (2026-12-14 추가: 공정 등록 폐지, 완료 체크 전체 품목)
+--   20261215090000_order_draft (2026-12-15: 발주서 임시저장)
+--   20261215120000_nav_order (2026-12-15: 왼쪽 메뉴 순서)
+--   20261215130000_dispatch_marks_done (2026-12-15: 출고완료 → 품목 완료 자동 연동)
 
 do $guard$
 begin
@@ -1590,3 +1593,189 @@ $$;
 
 revoke all on function public.set_mes_lines_ready(uuid[], boolean) from public, anon;
 grant execute on function public.set_mes_lines_ready(uuid[], boolean) to authenticated;
+
+-- ===================== 20261215090000_order_draft.sql =====================
+-- 발주서 임시저장(2026-12-15, 사용자 요청: 스펙(규격·수량 등)이 확정되지 않은 발주서를 임시저장으로 표시)
+-- 흐름 변경: 작업대기 메뉴를 없애고 발주서 조회에서 바로 작업지시한다.
+--   발주서 등록 → 발주서 조회(작업지시 전 / 임시저장) → 선택해서 '작업지시' → 작업지시서
+-- 임시저장 발주서는 작업지시되지 않는다(화면에서 막고, DB에서도 막는다). 스펙이 확정되면 '임시저장 해제' 후 작업지시.
+-- 권한: 작업지시와 같다(관리자·생산관리·영업 = can_plan_work). 표·기존 데이터는 지우거나 바꾸지 않는다.
+
+-- 임시저장 표시된 발주서(작업지시 전 것만)
+create table if not exists public.mes_order_drafts (
+    sales_order_id uuid primary key references public.mes_sales_orders(id) on delete cascade,
+    marked_by uuid not null references auth.users(id),
+    marked_at timestamp with time zone not null default now()
+);
+alter table public.mes_order_drafts enable row level security;
+drop policy if exists mes_order_drafts_read on public.mes_order_drafts;
+create policy mes_order_drafts_read on public.mes_order_drafts for select to authenticated using (public.can_plan_work());
+revoke all on public.mes_order_drafts from anon, authenticated;
+grant select on public.mes_order_drafts to authenticated;
+
+-- 임시저장 표시 / 해제. 결과: {"done":[발주번호], "failed":[{"order_no","reason"}]}
+create or replace function public.set_mes_orders_draft(p_order_ids uuid[], p_draft boolean) returns jsonb
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  oid uuid;
+  s public.mes_sales_orders;
+  done jsonb := '[]'::jsonb;
+  failed jsonb := '[]'::jsonb;
+begin
+  if actor is null or not public.can_plan_work() then raise exception '임시저장을 바꿀 권한이 없습니다.'; end if;
+  if p_draft is null then raise exception '잘못된 요청입니다.'; end if;
+  if p_order_ids is null or cardinality(p_order_ids) not between 1 and 200 then raise exception '발주서를 선택하세요.'; end if;
+  foreach oid in array p_order_ids loop
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(oid::text,0));
+    select * into s from public.mes_sales_orders where id=oid;
+    if not found then failed := failed || jsonb_build_object('order_no', oid::text, 'reason', '발주서 없음'); continue; end if;
+    if p_draft then
+      if exists(select from public.mes_production_approvals where sales_order_id=oid) then
+        failed := failed || jsonb_build_object('order_no', s.order_no, 'reason', '이미 작업지시됨'); continue;
+      end if;
+      insert into public.mes_order_drafts(sales_order_id, marked_by) values(oid, actor) on conflict (sales_order_id) do nothing;
+    else
+      delete from public.mes_order_drafts where sales_order_id=oid;
+    end if;
+    done := done || to_jsonb(s.order_no);
+  end loop;
+  return jsonb_build_object('done', done, 'failed', failed);
+end;
+$$;
+revoke all on function public.set_mes_orders_draft(uuid[], boolean) from public, anon;
+grant execute on function public.set_mes_orders_draft(uuid[], boolean) to authenticated;
+
+-- 임시저장 발주서는 작업지시서를 만들 수 없게(작업지시 함수 instruct_mes_work_order는 그대로 두고, 작업지시 기록이 생길 때 막는다)
+create or replace function public.mes_block_draft_instruct() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+begin
+  if new.sales_order_id is not null and exists(select from public.mes_order_drafts where sales_order_id=new.sales_order_id) then
+    raise exception '임시저장 발주서입니다. 스펙을 확정하고 임시저장을 해제한 뒤 작업지시하세요.';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists mes_block_draft_instruct on public.mes_production_approvals;
+create trigger mes_block_draft_instruct before insert on public.mes_production_approvals
+  for each row execute function public.mes_block_draft_instruct();
+
+-- 발주서 조회용 작업지시 전 목록: 임시저장 여부(draft, drafted_at) 추가. 나머지는 20261206170000과 같다.
+create or replace function public.list_mes_unissued_orders() returns jsonb
+    language plpgsql stable security definer
+    set search_path to ''
+    as $$
+declare
+  result jsonb;
+begin
+  if auth.uid() is null or not public.can_plan_work() then return '[]'::jsonb; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', s.id, 'order_no', s.order_no,
+      'customer', coalesce(s.header->>'customer',''), 'project', coalesce(s.header->>'project',''),
+      'po', coalesce(s.header->>'po',''), 'order_date', coalesce(s.header->>'date',''), 'due', coalesce(s.header->>'due',''),
+      'line_count', jsonb_array_length(s.lines),
+      'items', (select coalesce(jsonb_agg(jsonb_build_object('name', v->>'name', 'spec', v->>'spec') order by n), '[]'::jsonb)
+                from jsonb_array_elements(s.lines) with ordinality as x(v,n)),
+      'queued_at', e.sent_at,
+      'draft', d.sales_order_id is not null,
+      'drafted_at', d.marked_at
+    ) order by s.order_no desc), '[]'::jsonb) into result
+  from public.mes_sales_orders s
+  left join public.mes_work_queue_entries e on e.sales_order_id=s.id
+  left join public.mes_order_drafts d on d.sales_order_id=s.id
+  where jsonb_typeof(s.lines)='array'
+    and not exists(select from public.mes_production_approvals a where a.sales_order_id=s.id)
+    and not exists(select from public.mes_order_delete_requests d2 where d2.order_id=s.id)
+    and not exists(select from public.mes_work_queue_removals r where r.sales_order_id=s.id);
+  return result;
+end;
+$$;
+
+-- ===================== 20261215120000_nav_order.sql =====================
+-- 왼쪽 메뉴 순서(2026-12-15, 사용자 요청: 관리자 모드에서 왼쪽 메뉴 순서를 바꿀 수 있게)
+-- 관리자가 정한 순서를 모든 PC·모든 계정이 같이 쓴다. 읽기: 로그인한 모두, 바꾸기: 관리자만(함수로만).
+-- 기존 표·데이터는 건드리지 않는다. 값은 메뉴 이름(id) 목록, 예: ["insights","lookup","work"]
+
+create table if not exists public.mes_ui_settings (
+    key text primary key,
+    value jsonb not null,
+    updated_by uuid references auth.users(id),
+    updated_at timestamp with time zone not null default now()
+);
+alter table public.mes_ui_settings enable row level security;
+drop policy if exists mes_ui_settings_read on public.mes_ui_settings;
+create policy mes_ui_settings_read on public.mes_ui_settings for select to authenticated using (true);
+revoke all on public.mes_ui_settings from anon, authenticated;
+grant select on public.mes_ui_settings to authenticated;
+
+-- 메뉴 순서 저장. p_order 가 null 이면 기본 순서로 되돌림(설정 삭제)
+create or replace function public.set_mes_nav_order(p_order text[]) returns void
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+begin
+  if actor is null or not public.is_admin() then raise exception '메뉴 순서를 바꿀 권한이 없습니다(관리자만).'; end if;
+  if p_order is null then
+    delete from public.mes_ui_settings where key = 'nav_order';
+    return;
+  end if;
+  if cardinality(p_order) not between 1 and 50 then raise exception '메뉴 목록이 올바르지 않습니다.'; end if;
+  insert into public.mes_ui_settings(key, value, updated_by, updated_at)
+  values ('nav_order', to_jsonb(p_order), actor, now())
+  on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+end;
+$$;
+revoke all on function public.set_mes_nav_order(text[]) from public, anon;
+grant execute on function public.set_mes_nav_order(text[]) to authenticated;
+
+-- ===================== 20261215130000_dispatch_marks_done.sql =====================
+-- 출고완료 → 품목 완료 연동(2026-12-15, 사용자 요청: 작업 완료 전 품목을 출고요청해서 출고완료 처리하면
+--   작업지시서·발주서 조회에도 '완료'로 보여야 한다. 지금은 출고완료와 작업지시서 완료 체크가 따로 놀았음)
+-- 품목 완료 표시는 mes_line_ready(작업지시서 완료 체크)를 그대로 쓴다.
+-- 규칙: 출고요청이 '출고완료(dispatched)'가 되면, 그 요청의 품목 중 출고완료된 수량 합계가 발주수량 이상인 품목을 완료로 표시.
+--       (일부만 출고된 품목은 완료로 바꾸지 않음. 이미 완료 체크된 품목은 그대로 둠)
+-- 기존 표 구조·함수(process_dispatch_request)는 바꾸지 않고 트리거만 추가. 출고완료 취소 기능은 원래 없음.
+
+create or replace function public.mes_dispatch_marks_lines_done() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+begin
+  if new.status = 'dispatched' and old.status is distinct from 'dispatched' then
+    insert into public.mes_line_ready(line_id, ready_at, ready_by)
+    select l.id, now(), coalesce(new.dispatched_by, auth.uid())
+      from public.order_lines l
+     where l.id in (select i.line_id from public.dispatch_request_items i where i.request_id = new.id)
+       and (select coalesce(sum(i2.qty), 0)
+              from public.dispatch_request_items i2
+              join public.dispatch_requests r2 on r2.id = i2.request_id
+             where i2.line_id = l.id and r2.status = 'dispatched') >= l.order_qty
+       and coalesce(new.dispatched_by, auth.uid()) is not null
+    on conflict (line_id) do nothing;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.mes_dispatch_marks_lines_done() from public, anon, authenticated;
+
+drop trigger if exists mes_dispatch_marks_lines_done on public.dispatch_requests;
+create trigger mes_dispatch_marks_lines_done
+  after update of status on public.dispatch_requests
+  for each row execute function public.mes_dispatch_marks_lines_done();
+
+-- 이미 출고완료된 품목도 맞춰 둔다(발주수량 전부 출고완료된 품목만, 이미 완료 체크된 것은 그대로)
+insert into public.mes_line_ready(line_id, ready_at, ready_by)
+select l.id, max(r.dispatched_at), (array_agg(r.dispatched_by order by r.dispatched_at desc))[1]
+  from public.order_lines l
+  join public.dispatch_request_items i on i.line_id = l.id
+  join public.dispatch_requests r on r.id = i.request_id and r.status = 'dispatched'
+ where r.dispatched_by is not null and r.dispatched_at is not null
+ group by l.id, l.order_qty
+having sum(i.qty) >= l.order_qty
+on conflict (line_id) do nothing;
