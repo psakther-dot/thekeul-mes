@@ -114,3 +114,53 @@
  .dl:not(#_) .dl-pop-b{grid-template-columns:1fr}
  .dl:not(#_) .dl-acts{margin-left:0}
 }
+
+/* 하차 도착 구분 표시(당착/야상) */
+.dl:not(#_) .dl-ut{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:5px;background:#e0f2fe;color:#0369a1;font-size:11px;font-weight:700}
+.dl:not(#_) .dl-ut.is-night{background:#ede9fe;color:#5b21b6}
+
+/* 출고요청 등록 창(2026-12-17) — 출고관리 상세 팝업과 같은 모양 */
+.dlr:not(#_){position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.38)}
+.dlr:not(#_) button{font:inherit;box-shadow:none;min-height:0}
+.dlr:not(#_) .dlr-pop{width:min(620px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column;background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.25);overflow:hidden;color:#1d2433;font-size:13px;letter-spacing:-.01em}
+.dlr:not(#_) .dlr-h{display:flex;align-items:flex-start;gap:10px;padding:16px 20px;border-bottom:1px solid #eef1f6}
+.dlr:not(#_) .dlr-h h3{margin:0;font-size:17px;font-weight:800}
+.dlr:not(#_) .dlr-h p{margin:4px 0 0;color:#64748b;font-size:12.5px}
+.dlr:not(#_) .dlr-x{margin-left:auto;width:32px;height:32px;padding:0;border-radius:8px}
+.dlr:not(#_) .dlr-b{display:flex;flex-direction:column;gap:14px;padding:16px 20px;overflow:auto}
+.dlr:not(#_) .dlr-seg{display:inline-flex;align-self:flex-start;background:#f1f4f9;border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+.dlr:not(#_) .dlr-seg button{border:0;background:transparent;border-radius:8px;padding:7px 14px;height:auto;font-size:12.5px;font-weight:650;color:#64748b;cursor:pointer}
+.dlr:not(#_) .dlr-seg button.on{background:#fff;color:#1d2433;box-shadow:0 1px 3px rgba(20,30,60,.12)}
+.dlr:not(#_) .dlr-seg.is-big button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 22px}
+.dlr:not(#_) .dlr-seg.is-big button b{font-size:14px}
+.dlr:not(#_) .dlr-seg.is-big button small{font-size:11px;font-weight:600;color:#94a3b8}
+.dlr:not(#_) .dlr-seg.is-big button.on b{color:#2f6bff}
+.dlr:not(#_) .dlr-methods{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dlr:not(#_) .dlr-methods button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;height:auto;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:10px;background:#fff;color:#334155;text-align:left;cursor:pointer}
+.dlr:not(#_) .dlr-methods button b{font-size:14px}
+.dlr:not(#_) .dlr-methods button small{font-size:11.5px;color:#94a3b8;font-weight:600}
+.dlr:not(#_) .dlr-methods button.is-vehicle.on{border-color:#0ea5e9;background:#f0f9ff}
+.dlr:not(#_) .dlr-methods button.is-vehicle.on b{color:#0369a1}
+.dlr:not(#_) .dlr-methods button.is-parcel.on{border-color:#f59e0b;background:#fffbeb}
+.dlr:not(#_) .dlr-methods button.is-parcel.on b{color:#b45309}
+.dlr:not(#_) .dlr-f{display:flex;flex-direction:column;gap:6px;margin:0}
+.dlr:not(#_) .dlr-f>span:first-child{font-size:12.5px;font-weight:700;color:#475569;display:flex;align-items:center;gap:8px}
+.dlr:not(#_) .dlr-f>span:first-child em{font-style:normal;font-weight:600;font-size:11.5px;color:#2f6bff;background:#eef4ff;border-radius:5px;padding:1px 7px}
+.dlr:not(#_) .dlr-f textarea{min-height:64px;resize:vertical;border:1px solid #dfe5ee;border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;color:#1d2433;margin:0}
+.dlr:not(#_) .dlr-f select{height:36px;border:1px solid #dfe5ee;border-radius:8px;padding:0 10px;font:inherit;font-size:13px;margin:0}
+.dlr:not(#_) .dlr-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dlr:not(#_) .dlr-when{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dlr:not(#_) .dlr-when input{height:36px;border:1px solid #dfe5ee;border-radius:8px;padding:0 10px;font:inherit;font-size:13px;margin:0;width:auto}
+.dlr:not(#_) .dlr-when input[type=date]{width:160px}
+.dlr:not(#_) .dlr-when input[type=time]{width:130px}
+.dlr:not(#_) .dlr-when.is-off input{background:#f5f7fa;color:#94a3b8}
+.dlr:not(#_) .dlr-when small{color:#b45309;font-size:12px;font-weight:600}
+.dlr:not(#_) .dlr-preview{display:grid;grid-template-columns:70px 1fr;gap:6px 10px;margin:0;padding:12px 14px;border:1px solid #edf0f5;border-radius:10px;background:#fafbfd;font-size:12.5px}
+.dlr:not(#_) .dlr-preview dt{color:#64748b}
+.dlr:not(#_) .dlr-preview dd{margin:0;white-space:pre-wrap}
+.dlr:not(#_) .dlr-hint{color:#94a3b8}
+.dlr:not(#_) .dlr-pill{display:inline-block;padding:2px 9px;border-radius:6px;font-size:11.5px;font-weight:700}
+.dlr:not(#_) .dlr-pill.is-vehicle{background:#e0f2fe;color:#0369a1}.dlr:not(#_) .dlr-pill.is-parcel{background:#fef3c7;color:#b45309}.dlr:not(#_) .dlr-pill.is-freight{background:#ffedd5;color:#c2410c}
+.dlr:not(#_) .dlr-f-actions{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid #eef1f6;background:#fafbfd}
+.dlr:not(#_) .dlr-f-actions button{height:38px;padding:0 18px;border-radius:8px;font-size:13px;font-weight:700}
+@media(max-width:600px){.dlr:not(#_) .dlr-methods,.dlr:not(#_) .dlr-two{grid-template-columns:1fr}}
