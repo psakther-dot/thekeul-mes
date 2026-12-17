@@ -23,6 +23,7 @@ import InsightsBoard from './InsightsBoard';
 import FinishBoard from './FinishBoard';
 import './orderLookup.css';
 import './navOrder.css';
+import './dispatchList.css';
 import type {FieldActors,WorkActor} from './FieldWorkOrder';
 import SalesOrderPage from './SalesOrderPage';
 import EcountOrderImport from './EcountOrderImport';
@@ -158,6 +159,8 @@ function App(){
  const[dispatchDateFrom,setDispatchDateFrom]=useState('');
  const[dispatchDateTo,setDispatchDateTo]=useState('');
  const[dispatchPeriodOpen,setDispatchPeriodOpen]=useState(false);
+ // 출고관리 시안 B(2026-12-17): 출고방식 필터, 발주번호·거래처·프로젝트·품목 검색, 상세 팝업
+ const[dispatchMethodFilter,setDispatchMethodFilter]=useState<'all'|'vehicle'|'parcel'>('all');const[dispatchQ,setDispatchQ]=useState({no:'',customer:'',project:'',item:''});const[dispatchOpenId,setDispatchOpenId]=useState<string|null>(null);
  const numberedDispatches=[...dispatches].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()||a.id.localeCompare(b.id));
  const dispatchNumberMap=new Map(numberedDispatches.map((d,i)=>[d.id,i+1]));
  const visibleDispatches=[...dispatches].filter(d=>{
@@ -535,6 +538,9 @@ ${[...sales.map(r=>'- '+r.order_no+' '+(r.customer||'')+' ('+lookupStateName[uni
  // 메뉴를 옮기면 체크해 둔 발주서·출고요청·품목 선택을 모두 비운다(2026-12-15 사용자 요청: 다른 메뉴 갔다 와도 체크가 남아 헷갈림)
  const[finishStart,setFinishStart]=useState<{tab:'send'|'away'|'back';kind?:'plate'|'paint'}>({tab:'send'});
  useEffect(()=>{setShipmentSelected({});setDispatchListSelected({});setDispatchSelected({});setDispatchQty({});if(tab!=='finish')setFinishStart({tab:'send'});},[tab]);
+ useEffect(()=>{setDispatchOpenId(null);setDispatchRejectId(null);},[tab]);
+ useBackLayer(!!dispatchOpenId,()=>setDispatchOpenId(null));
+ useEffect(()=>{if(!dispatchOpenId)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setDispatchOpenId(null);};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[dispatchOpenId]);
  useEffect(()=>{if(!db)return;db.auth.getSession().then(({data})=>{setSession(data.session);const saved=import.meta.env.DEV&&!data.session&&devQuickLogins.length?devSavedLogin():undefined;if(saved)void devSignIn(saved).then(setMessage);});const{data:{subscription}}=db.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
  useEffect(()=>{if(db&&session)void loadProcesses(db);},[session?.user.id]);
  // 4단계: 내 작업장·작업자(현장 화면의 담당공정 탭·처리자 선택)
@@ -1160,42 +1166,113 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
  </>})()}
  </section>}
  {activeTab==='calendar'&&<CalendarPage orders={orders} lines={lines} onRefresh={refresh} onOpenOrder={(o)=>{setLookupOrderNo(o.order_no);setLookupOpen(o.id);setTab('lookup')}}/>}
- {activeTab==='dispatch'&&<section className="dispatch-tab"><div className="row"><h2>출고요청 내역</h2><button className="secondary" onClick={refresh}>새로고침</button></div><p className="hint">발주서 조회에서 접수한 배차 및 택배·화물 출고요청을 확인합니다. 요청 등록은 실제 출고완료 처리나 재고 차감을 의미하지 않습니다.</p>
- <div className="dispatch-filters">
- <div className="dispatch-status-tabs" role="group" aria-label="출고요청 상태별 조회">{([{value:'all',label:'전체'},{value:'requested',label:'출고요청'},{value:'confirmed',label:'진행중'},{value:'dispatched',label:'출고완료'},{value:'rejected',label:'반려'},{value:'cancelled',label:'취소'}] as const).map(item=><button key={item.value} type="button" className={'dispatch-status-pill'+(dispatchStatusFilter===item.value?' active':'')} aria-pressed={dispatchStatusFilter===item.value} onClick={()=>setDispatchStatusFilter(item.value)}>{item.label}<span className="dispatch-pill-count">{item.value==='all'?dispatches.length:dispatches.filter(d=>d.status===item.value).length}</span></button>)}</div>
- <div className="dispatch-period-filter">
- <span className="dispatch-period-label">기간검색</span>
- <div className="dispatch-period-anchor">
- <button type="button" className={'dispatch-period-trigger'+(dispatchPeriodOpen?' is-open':'')} aria-label="기간검색 달력 열기" aria-expanded={dispatchPeriodOpen} onClick={()=>setDispatchPeriodOpen(v=>!v)}><CalendarDays size={19} strokeWidth={1.9}/></button>
- {(dispatchDateFrom||dispatchDateTo)&&<span className="dispatch-period-value">{dispatchDateFrom||'전체'} ~ {dispatchDateTo||'전체'}</span>}
- {dispatchPeriodOpen&&<div className="dispatch-period-popover">
- <div className="dispatch-period-popover-title"><CalendarDays size={16}/> 조회 기간 선택</div>
- <label>시작일<input type="date" aria-label="요청일 시작 날짜 선택" value={dispatchDateFrom} max={dispatchDateTo||undefined} onChange={e=>setDispatchDateFrom(e.target.value)}/></label>
- <label>종료일<input type="date" aria-label="요청일 종료 날짜 선택" value={dispatchDateTo} min={dispatchDateFrom||undefined} onChange={e=>setDispatchDateTo(e.target.value)}/></label>
- <div className="dispatch-period-popover-actions"><button type="button" className="secondary" onClick={()=>{setDispatchDateFrom('');setDispatchDateTo('')}}>기간 지우기</button><button type="button" onClick={()=>setDispatchPeriodOpen(false)}>확인</button></div>
- </div>}
- </div>
- </div>
- <button type="button" className="secondary" onClick={()=>{setDispatchStatusFilter('all');setDispatchDateFrom('');setDispatchDateTo('')}}>초기화</button>
- <span className="dispatch-filter-count">조회 {visibleDispatches.length}건 / 전체 {dispatches.length}건</span>
- </div>
- <div className="dispatch-selection-bar"><label><input type="checkbox" checked={visibleDispatches.length>0&&visibleDispatches.every(d=>!!dispatchListSelected[d.id])} onChange={e=>setDispatchListSelected(prev=>({...prev,...Object.fromEntries(visibleDispatches.map(d=>[d.id,e.target.checked]))}))}/> 조회 결과 전체 선택</label><span>선택 {visibleDispatches.filter(d=>dispatchListSelected[d.id]).length}건</span>{canProcessDispatch&&<button type="button" disabled={!!dispatchActionBusy||!visibleDispatches.some(d=>dispatchListSelected[d.id]&&d.status==='confirmed')} title="진행중 상태인 출고요청만 출고완료 처리됩니다" onClick={()=>processDispatchBulk(visibleDispatches.filter(d=>dispatchListSelected[d.id]))}>{dispatchActionBusy==='bulk'?'처리 중…':`선택 ${visibleDispatches.filter(d=>dispatchListSelected[d.id]&&d.status==='confirmed').length}건 출고완료`}</button>}{profile?.role==='admin'&&<button type="button" className="mes-admin-delete" disabled={!!dispatchActionBusy||!visibleDispatches.some(d=>dispatchListSelected[d.id])} title="관리자: 고른 출고요청을 상태와 상관없이 삭제합니다" onClick={()=>void deleteDispatches(visibleDispatches.filter(d=>dispatchListSelected[d.id]))}>{`선택 ${visibleDispatches.filter(d=>dispatchListSelected[d.id]).length}건 삭제`}</button>}<button type="button" className="secondary" disabled={!visibleDispatches.some(d=>dispatchListSelected[d.id])} onClick={()=>setDispatchListSelected({})}>선택 해제</button></div>
- {dispatches.length===0&&<p>등록된 출고요청이 없습니다.</p>}
- {dispatches.length>0&&visibleDispatches.length===0&&<p className="hint">선택한 조건에 해당하는 출고요청이 없습니다.</p>}
- <div className="dispatch-table-heading">
- <span className="dispatch-heading-select">선택</span>
- <div className="dispatch-heading-columns"><span>요청일시</span><span>거래처명</span><span>프로젝트명</span><span>품목명(요약)</span><span>출고방식</span><span>상태</span></div>
- </div>
- {visibleDispatches.map((d,index)=><div className={`dispatch-selectable-row${dispatchListSelected[d.id]?' dispatch-row-checked':''}`} key={d.id}><button type="button" className={`dispatch-number-select${dispatchListSelected[d.id]?' is-selected':''}`} aria-label={`출고요청 ${index+1}번 ${dispatchListSelected[d.id]?'선택 해제':'선택'}`} aria-pressed={!!dispatchListSelected[d.id]} title={`${index+1}번 출고요청 선택`} onClick={()=>setDispatchListSelected(prev=>({...prev,[d.id]:!prev[d.id]}))}>{index+1}</button><details className="dispatch-record dispatch-collapsible"><summary className="dispatch-summary">
- <span className="dispatch-summary-main">
- <span className="dispatch-summary-date">{new Date(d.created_at).toLocaleString('ko-KR')}</span>
- <span className="dispatch-summary-customer">{Array.from(new Set((d.dispatch_request_items||[]).map(i=>{const l=allLines.find(x=>x.id===i.line_id);const o=l&&allOrders.find(x=>x.id===l.order_id);return o?.customer||''}).filter(Boolean))).join(' / ')||'거래처 미등록'}</span>
- <span className="dispatch-summary-project">{Array.from(new Set((d.dispatch_request_items||[]).map(i=>{const l=allLines.find(x=>x.id===i.line_id);const o=l&&allOrders.find(x=>x.id===l.order_id);return o?.project||''}).filter(Boolean))).join(' / ')||'프로젝트 미등록'}</span>
- <span className="dispatch-summary-item" title={(d.dispatch_request_items||[]).map(i=>allLines.find(l=>l.id===i.line_id)?.item_name||'품목 정보 없음').join(' / ')}>{(()=>{const items=d.dispatch_request_items||[];const first=items.length?allLines.find(l=>l.id===items[0].line_id)?.item_name||'품목 정보 없음':'품목 없음';return first+(items.length>1?` 외 ${items.length-1}건`:'')})()}</span>
- <span className="dispatch-summary-method">{d.method==='vehicle'?'🚚 배차출고':`📦 ${d.parcel_type||'택배·화물'}`}</span>
- <span className="dispatch-summary-status">{({requested:'출고요청',confirmed:'진행중',dispatched:'출고완료',rejected:'반려',cancelled:'취소'} as Record<string,string>)[d.status]||d.status}</span>
- </span>
- </summary><div className="dispatch-expanded">{d.status==='cancelled'&&(d.dispatch_request_items||[]).some(i=>{const l=allLines.find(x=>x.id===i.line_id);return !!l&&!!cancellations[l.order_id];})&&<p><strong>발주서가 취소되어 있습니다.</strong></p>}<p><strong>주소지:</strong> {d.address}</p>{d.method==='vehicle'?<p><strong>하차시간:</strong> {d.unload_at?new Date(d.unload_at).toLocaleString('ko-KR'):'미정'}</p>:<><p><strong>발화주:</strong> {d.sender_info}</p><p><strong>수화주:</strong> {d.recipient_info}</p></>}<div className="dispatch-record-items dispatch-grouped-items">{Array.from((d.dispatch_request_items||[]).reduce((groups,item)=>{const line=allLines.find(x=>x.id===item.line_id);const order=line&&allOrders.find(x=>x.id===line.order_id);const groupKey=order?.id||`missing-${item.line_id}`;const group=groups.get(groupKey)||{order,items:[] as {item:typeof item;line:typeof line}[]};group.items.push({item,line});groups.set(groupKey,group);return groups},new Map<string,{order:(typeof allOrders)[number]|undefined;items:{item:(typeof d.dispatch_request_items)[number];line:(typeof allLines)[number]|undefined}[]}>()).values()).map((group,groupIndex)=><div className="dispatch-order-group" key={group.order?.id||`unknown-${groupIndex}`}><div className="dispatch-order-group-heading"><strong>{group.order?.order_no||'발주서 정보 없음'}</strong><span>{[group.order?.customer,group.order?.project].filter(Boolean).join(' · ')||'거래처·프로젝트 미등록'}</span><small>{group.items.length}품목</small></div><div className="dispatch-group-table"><div className="dispatch-group-table-head"><span>번호</span><span>품목명</span><span>출고수량</span></div>{group.items.map(({item,line},itemIndex)=><div className="dispatch-group-table-row" key={`${item.line_id}-${itemIndex}`}><span className="dispatch-item-number">{itemIndex+1}</span><span>{line?.item_name||'품목 정보 없음'}</span><strong>{Number(item.qty).toLocaleString()} {line?.order_unit||''}</strong></div>)}</div></div>)}</div><div className="dispatch-manage-actions">{d.status==='rejected'&&<span className="dispatch-rejected-note">반려 사유: {d.rejection_reason||'미등록'} · {d.rejected_at?new Date(d.rejected_at).toLocaleString('ko-KR'):''}</span>}{d.status==='confirmed'&&<span className="dispatch-confirmed-note">출하팀 접수 확인 · {d.confirmed_at?new Date(d.confirmed_at).toLocaleString('ko-KR'):''}</span>}{d.status==='dispatched'&&<span className="dispatch-confirmed-note">출고완료 · {d.dispatched_at?new Date(d.dispatched_at).toLocaleString('ko-KR'):''}</span>}{d.status==='cancelled'&&<span className="dispatch-cancelled-note">취소된 출고요청{d.cancelled_at?' · '+new Date(d.cancelled_at).toLocaleString('ko-KR'):''}</span>}{canProcessDispatch&&d.status==='rejected'&&<button type="button" className="secondary" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'undo_reject')}>반려 취소</button>}{canProcessDispatch&&d.status==='requested'&&<button type="button" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'confirm')}>접수 확인</button>}{canProcessDispatch&&d.status==='confirmed'&&<button type="button" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'dispatched')}>출고완료</button>}{canProcessDispatch&&['requested','confirmed'].includes(d.status)&&<button type="button" className="secondary" disabled={!!dispatchActionBusy} onClick={()=>{setDispatchRejectId(dispatchRejectId===d.id?null:d.id);setDispatchRejectReason('')}}>반려</button>}{canChangeShipment&&d.status==='requested'&&<button type="button" className="secondary" disabled={!!dispatchActionBusy} onClick={()=>manageDispatchRequest(d,'cancel')}>요청 취소</button>}{profile.role==='admin'&&['requested','cancelled','rejected'].includes(d.status)&&<button type="button" className="dispatch-delete-button" disabled={!!dispatchActionBusy} onClick={()=>manageDispatchRequest(d,'delete')}>삭제</button>}</div>{dispatchRejectId===d.id&&<div className="dispatch-reject-panel"><label htmlFor={'reject-'+d.id}>반려 사유 (필수)</label><textarea id={'reject-'+d.id} placeholder="예: 배차 불가, 납품지 정보 확인 필요" value={dispatchRejectReason} onChange={e=>setDispatchRejectReason(e.target.value)}/><div className="dispatch-reject-actions"><button type="button" className="secondary" onClick={()=>{setDispatchRejectId(null);setDispatchRejectReason('')}}>닫기</button><button type="button" disabled={!!dispatchActionBusy||dispatchRejectReason.trim().length<2} onClick={()=>processDispatch(d,'reject')}>반려 확정</button></div></div>}</div></details></div>)}</section>}
+ {activeTab==='dispatch'&&(()=>{
+  // 출고관리 화면(2026-12-17 사용자 선택 시안 B, docs/mockup/dispatch-list.html): 발주서 조회와 같은 검색줄·상태 탭·표, 위쪽 건수 칸, 출고방식 필터, 요청일별 묶음, 줄을 누르면 상세 팝업
+  // 처리 기능(접수 확인·출고완료·반려·반려 취소·요청 취소·삭제·선택 출고완료·선택 삭제)은 예전과 같은 함수를 그대로 쓴다
+  const lineById=new Map(allLines.map(l=>[l.id,l])),orderById=new Map(allOrders.map(o=>[o.id,o]));
+  const ordersOf=(d:DispatchRequest)=>{const m=new Map<string,(typeof allOrders)[number]>();for(const i of d.dispatch_request_items||[]){const l=lineById.get(i.line_id);const o=l&&orderById.get(l.order_id);if(o&&!m.has(o.id))m.set(o.id,o);}return [...m.values()];};
+  const itemNames=(d:DispatchRequest)=>(d.dispatch_request_items||[]).map(i=>lineById.get(i.line_id)?.item_name||'품목 정보 없음');
+  const has=(v:string,q:string)=>!q.trim()||v.toLowerCase().includes(q.trim().toLowerCase());
+  const base=visibleDispatches.filter(d=>{const os=ordersOf(d);return has(os.map(o=>o.order_no).join(' '),dispatchQ.no)&&has(os.map(o=>o.customer||'').join(' '),dispatchQ.customer)&&has(os.map(o=>o.project||'').join(' '),dispatchQ.project)&&has(itemNames(d).join(' '),dispatchQ.item);});
+  const rows=base.filter(d=>dispatchMethodFilter==='all'||d.method===dispatchMethodFilter);
+  const picked=rows.filter(d=>dispatchListSelected[d.id]);
+  const p2=(n:number)=>String(n).padStart(2,'0'),wd='일월화수목금토';
+  const dayKey=(iso:string)=>{const t=new Date(iso);return Number.isFinite(t.getTime())?`${t.getFullYear()}-${p2(t.getMonth()+1)}-${p2(t.getDate())} (${wd[t.getDay()]})`:'날짜 없음';};
+  const when=(iso?:string|null)=>{if(!iso)return '';const t=new Date(iso);return Number.isFinite(t.getTime())?`${p2(t.getMonth()+1)}-${p2(t.getDate())} (${wd[t.getDay()]}) ${p2(t.getHours())}:${p2(t.getMinutes())}`:'';};
+  const S:Record<string,[string,string]>={requested:['출고요청','req'],confirmed:['진행중','ing'],dispatched:['출고완료','done'],rejected:['반려','rej'],cancelled:['취소','can']};
+  const stTag=(s:string)=><span className={'dl-st '+(S[s]?.[1]||'can')}>{S[s]?.[0]||s}</span>;
+  // 출고방식은 알약 하나에(배차출고 / 현불택배·착불택배 / 현불화물·착불화물) — 옆에 글자를 또 쓰지 않음(사용자 요청)
+  const method=(d:DispatchRequest)=>{const t=d.method==='vehicle'?'배차출고':(d.parcel_type||'택배·화물');return <span className={'dl-method '+(d.method==='vehicle'?'is-vehicle':/화물/.test(t)?'is-freight':'is-parcel')}>{t}</span>;};
+  const weekAgo=Date.now()-7*86400000;
+  const doneWeek=dispatches.filter(d=>d.status==='dispatched'&&d.dispatched_at&&new Date(d.dispatched_at).getTime()>=weekAgo).length;
+  const kpis:[string,string,string,number,string][]=[['requested','새 출고요청','req',dispatches.filter(d=>d.status==='requested').length,'출고팀 확인 전'],['confirmed','진행중','ing',dispatches.filter(d=>d.status==='confirmed').length,'출고팀 확인함'],['dispatched','출고완료','done',dispatches.filter(d=>d.status==='dispatched').length,`최근 7일 ${doneWeek}건`],['rejected','반려','rej',dispatches.filter(d=>d.status==='rejected').length,'다시 확인 필요']];
+  const resetAll=()=>{setDispatchStatusFilter('all');setDispatchDateFrom('');setDispatchDateTo('');setDispatchMethodFilter('all');setDispatchQ({no:'',customer:'',project:'',item:''});};
+  const open=dispatchOpenId?dispatches.find(x=>x.id===dispatchOpenId):undefined;
+  let lastDay='';
+  return <section className="dispatch-tab dl">
+  <div className="dl-head"><div><h2>출고요청 내역</h2><p className="hint">발주서 조회에서 접수한 배차·택배·화물 출고요청을 확인하고 처리합니다. 줄을 누르면 상세, 번호 칸은 선택입니다. 요청 등록은 실제 출고완료 처리나 재고 차감을 의미하지 않습니다.</p></div><button type="button" className="secondary" onClick={refresh}>새로고침</button></div>
+  <div className="dl-kpis">{kpis.map(([s,t,c,n,sub])=><button type="button" key={s} className={'dl-kpi '+c+(dispatchStatusFilter===s?' on':'')} aria-pressed={dispatchStatusFilter===s} onClick={()=>setDispatchStatusFilter(dispatchStatusFilter===s?'all':s)}><span><b>{t}</b><small>{sub}</small></span><strong>{n}</strong></button>)}</div>
+  <div className="dl-tools">
+   <div className="dispatch-period-anchor">
+    <button type="button" className={'dl-cal'+(dispatchPeriodOpen||dispatchDateFrom||dispatchDateTo?' is-on':'')} aria-label="기간검색 달력 열기" title="기간검색(요청일)" aria-expanded={dispatchPeriodOpen} onClick={()=>setDispatchPeriodOpen(v=>!v)}><CalendarDays size={17} strokeWidth={1.9}/></button>
+    {dispatchPeriodOpen&&<div className="dispatch-period-popover">
+     <div className="dispatch-period-popover-title"><CalendarDays size={16}/> 조회 기간 선택</div>
+     <label>시작일<input type="date" aria-label="요청일 시작 날짜 선택" value={dispatchDateFrom} max={dispatchDateTo||undefined} onChange={e=>setDispatchDateFrom(e.target.value)}/></label>
+     <label>종료일<input type="date" aria-label="요청일 종료 날짜 선택" value={dispatchDateTo} min={dispatchDateFrom||undefined} onChange={e=>setDispatchDateTo(e.target.value)}/></label>
+     <div className="dispatch-period-popover-actions"><button type="button" className="secondary" onClick={()=>{setDispatchDateFrom('');setDispatchDateTo('')}}>기간 지우기</button><button type="button" onClick={()=>setDispatchPeriodOpen(false)}>확인</button></div>
+    </div>}
+   </div>
+   {(dispatchDateFrom||dispatchDateTo)&&<span className="dl-period">{dispatchDateFrom||'처음'} ~ {dispatchDateTo||'오늘'}</span>}
+   {([['no','발주번호 검색'],['customer','거래처 검색'],['project','프로젝트 검색'],['item','품목 검색']] as const).map(([k,ph])=><label className="dl-field" key={k}><input value={dispatchQ[k]} placeholder={ph} aria-label={ph} onChange={e=>{const v=e.target.value;setDispatchQ(q=>({...q,[k]:v}));}}/></label>)}
+   <button type="button" className="secondary dl-reset" onClick={resetAll}>초기화</button>
+   <span className="dl-total">조회 <b>{rows.length}</b>건 / 전체 {dispatches.length}건</span>
+  </div>
+  <div className="dl-bar">
+   <span className="dl-seg" role="group" aria-label="출고요청 상태별 조회">{([['all','전체'],['requested','출고요청'],['confirmed','진행중'],['dispatched','출고완료'],['rejected','반려'],['cancelled','취소']] as const).map(([v,t])=><button key={v} type="button" className={dispatchStatusFilter===v?'on':''} aria-pressed={dispatchStatusFilter===v} onClick={()=>setDispatchStatusFilter(v)}>{t}<i>{v==='all'?dispatches.length:dispatches.filter(d=>d.status===v).length}</i></button>)}</span>
+   <span className="dl-seg" role="group" aria-label="출고방식">{([['all','전체 방식'],['vehicle','배차'],['parcel','택배·화물']] as const).map(([v,t])=><button key={v} type="button" className={dispatchMethodFilter===v?'on':''} aria-pressed={dispatchMethodFilter===v} onClick={()=>setDispatchMethodFilter(v)}>{t}</button>)}</span>
+   <span className="dl-sep"/>
+   <label className="dl-check"><input type="checkbox" checked={rows.length>0&&rows.every(d=>!!dispatchListSelected[d.id])} onChange={e=>setDispatchListSelected(prev=>({...prev,...Object.fromEntries(rows.map(d=>[d.id,e.target.checked]))}))}/> 전체 선택 <small>({picked.length}/{rows.length})</small></label>
+   <span className="dl-acts">
+    {canProcessDispatch&&<button type="button" disabled={!!dispatchActionBusy||!picked.some(d=>d.status==='confirmed')} title="진행중 상태인 출고요청만 출고완료 처리됩니다" onClick={()=>processDispatchBulk(picked)}>{dispatchActionBusy==='bulk'?'처리 중…':`선택 ${picked.filter(d=>d.status==='confirmed').length}건 출고완료`}</button>}
+    {profile?.role==='admin'&&<button type="button" className="mes-admin-delete" disabled={!!dispatchActionBusy||!picked.length} title="관리자: 고른 출고요청을 상태와 상관없이 삭제합니다" onClick={()=>void deleteDispatches(picked)}>{`선택 ${picked.length}건 삭제`}</button>}
+    <button type="button" className="secondary" disabled={!picked.length} onClick={()=>setDispatchListSelected({})}>선택 해제</button>
+   </span>
+  </div>
+  <p className="dl-result">조회 결과 {rows.length}건 · 요청일 최신순 · 요청일별</p>
+  <div className="dl-table"><table><thead><tr><th className="c-sel">선택</th><th>요청일시</th><th>발주번호</th><th>거래처 / 프로젝트</th><th>품목(요약)</th><th>출고방식</th><th>하차일시</th><th>상태</th></tr></thead>
+   <tbody>{!rows.length?<tr><td colSpan={8} className="dl-empty">{dispatches.length?'선택한 조건에 해당하는 출고요청이 없습니다.':'등록된 출고요청이 없습니다.'}</td></tr>:rows.map((d,index)=>{const day=dayKey(d.created_at);const head=day!==lastDay;lastDay=day;const os=ordersOf(d);const names=itemNames(d);const on=!!dispatchListSelected[d.id];
+    return <React.Fragment key={d.id}>{head&&<tr className="dl-day"><td colSpan={8}>{day}<small>{rows.filter(x=>dayKey(x.created_at)===day).length}건</small></td></tr>}
+     <tr className={'dl-row'+(on?' is-selected':'')} onClick={()=>setDispatchOpenId(d.id)} title="상세 보기">
+      <td className="c-sel" onClick={e=>e.stopPropagation()}><button type="button" className={'dl-num'+(on?' is-selected':'')} aria-pressed={on} aria-label={`출고요청 ${index+1}번 ${on?'선택 해제':'선택'}`} onClick={()=>setDispatchListSelected(prev=>({...prev,[d.id]:!prev[d.id]}))}>{index+1}</button></td>
+      <td className="dl-sub">{when(d.created_at)}</td>
+      <td className="dl-no">{os.map(o=>o.order_no).join(', ')||'—'}</td>
+      <td><div className="dl-cust">{[...new Set(os.map(o=>o.customer||''))].filter(Boolean).join(' / ')||'거래처 미등록'}</div><div className="dl-sub">{[...new Set(os.map(o=>o.project||''))].filter(Boolean).join(' / ')}</div></td>
+      <td className="dl-items" title={names.join(' / ')}>{names.length?names[0]+(names.length>1?` 외 ${names.length-1}건`:''):'품목 없음'}</td>
+      <td>{method(d)}</td>
+      <td className="dl-sub">{d.method==='vehicle'?when(d.unload_at)||'미정':''}</td>
+      <td>{stTag(d.status)}</td>
+     </tr></React.Fragment>;})}</tbody></table></div>
+  {open&&(d=>{const k=['requested','confirmed','dispatched'].indexOf(d.status);const os=ordersOf(d);
+   return <div className="dl-overlay" role="presentation" onClick={()=>setDispatchOpenId(null)}><div className="dl-pop" role="dialog" aria-modal="true" aria-label="출고요청 상세" onClick={e=>e.stopPropagation()}>
+    <div className="dl-pop-h"><h3>출고요청 · {os.map(o=>o.order_no).join(', ')||'발주서 정보 없음'}</h3>{stTag(d.status)}{method(d)}<button type="button" className="secondary dl-x" aria-label="닫기" onClick={()=>setDispatchOpenId(null)}>✕</button></div>
+    <div className="dl-pop-b">
+     <div className="dl-pop-items"><h4>출고 품목 {(d.dispatch_request_items||[]).length}개</h4>
+      {d.status==='cancelled'&&(d.dispatch_request_items||[]).some(i=>{const l=lineById.get(i.line_id);return !!l&&!!cancellations[l.order_id];})&&<p className="dl-warn">발주서가 취소되어 있습니다.</p>}
+      {Array.from((d.dispatch_request_items||[]).reduce((groups,item)=>{const line=lineById.get(item.line_id);const order=line&&orderById.get(line.order_id);const key=order?.id||`missing-${item.line_id}`;const g=groups.get(key)||{order,items:[] as {item:typeof item;line:typeof line}[]};g.items.push({item,line});groups.set(key,g);return groups;},new Map<string,{order:(typeof allOrders)[number]|undefined;items:{item:(typeof d.dispatch_request_items)[number];line:(typeof allLines)[number]|undefined}[]}>()).values()).map((g,gi)=><div className="dl-group" key={g.order?.id||'u'+gi}>
+       <div className="dl-group-h"><b>{g.order?.order_no||'발주서 정보 없음'}</b><span>{[g.order?.customer,g.order?.project].filter(Boolean).join(' · ')}</span><small>{g.items.length}품목</small></div>
+       <table><thead><tr><th>#</th><th>품목</th><th className="num">출고 수량</th></tr></thead><tbody>{g.items.map(({item,line},ii)=><tr key={item.line_id+'-'+ii}><td>{ii+1}</td><td className="wrap">{line?.item_name||'품목 정보 없음'}{line?.spec?<small> [{line.spec}]</small>:null}</td><td className="num"><b>{Number(item.qty).toLocaleString()}</b> {line?.order_unit||''}</td></tr>)}</tbody></table>
+      </div>)}
+     </div>
+     <div className="dl-pop-info"><h4>진행 단계</h4>
+      {d.status==='rejected'||d.status==='cancelled'?<div className="dl-steps"><span className="ok">출고요청</span><i>›</i><span className={'now '+(d.status==='rejected'?'rej':'can')}>{S[d.status][0]}</span></div>
+       :<div className="dl-steps">{['출고요청','출고팀 확인','출고완료'].map((t,i)=><React.Fragment key={t}>{i>0&&<i>›</i>}<span className={d.status==='dispatched'||i<k?'ok':i===k?'now':''}>{t}</span></React.Fragment>)}</div>}
+      <dl className="dl-info">
+       <dt>거래처</dt><dd>{[...new Set(os.map(o=>o.customer||''))].filter(Boolean).join(' / ')||'거래처 미등록'}</dd>
+       <dt>프로젝트</dt><dd>{[...new Set(os.map(o=>o.project||''))].filter(Boolean).join(' / ')}</dd>
+       <dt>출고방식</dt><dd>{method(d)}</dd>
+       {d.method==='vehicle'?<><dt>하차시간</dt><dd>{d.unload_at?new Date(d.unload_at).toLocaleString('ko-KR'):'미정'}</dd></>:<><dt>발화주</dt><dd>{d.sender_info}</dd><dt>수화주</dt><dd>{d.recipient_info}</dd></>}
+       <dt>주소지</dt><dd>{d.address}</dd>
+       <dt>요청일시</dt><dd>{new Date(d.created_at).toLocaleString('ko-KR')}</dd>
+       {d.status==='confirmed'&&<><dt>출고팀 확인</dt><dd>{d.confirmed_at?new Date(d.confirmed_at).toLocaleString('ko-KR'):''}</dd></>}
+       {d.status==='dispatched'&&<><dt>출고완료</dt><dd>{d.dispatched_at?new Date(d.dispatched_at).toLocaleString('ko-KR'):''}</dd></>}
+       {d.status==='rejected'&&<><dt>반려 사유</dt><dd className="dl-red">{d.rejection_reason||'미등록'} · {d.rejected_at?new Date(d.rejected_at).toLocaleString('ko-KR'):''}</dd></>}
+       {d.status==='cancelled'&&<><dt>취소</dt><dd>{d.cancelled_at?new Date(d.cancelled_at).toLocaleString('ko-KR'):'취소된 출고요청'}</dd></>}
+      </dl>
+     </div>
+    </div>
+    {dispatchRejectId===d.id&&<div className="dispatch-reject-panel dl-reject"><label htmlFor={'reject-'+d.id}>반려 사유 (필수)</label><textarea id={'reject-'+d.id} placeholder="예: 배차 불가, 납품지 정보 확인 필요" value={dispatchRejectReason} onChange={e=>setDispatchRejectReason(e.target.value)}/><div className="dispatch-reject-actions"><button type="button" className="secondary" onClick={()=>{setDispatchRejectId(null);setDispatchRejectReason('')}}>닫기</button><button type="button" disabled={!!dispatchActionBusy||dispatchRejectReason.trim().length<2} onClick={()=>processDispatch(d,'reject')}>반려 확정</button></div></div>}
+    <div className="dl-pop-f">
+     {profile.role==='admin'&&['requested','cancelled','rejected'].includes(d.status)&&<button type="button" className="mes-admin-delete" disabled={!!dispatchActionBusy} onClick={()=>manageDispatchRequest(d,'delete')}>삭제</button>}
+     <span className="dl-fill"/>{d.status==='dispatched'&&<span className="dl-sub">출고완료된 요청입니다</span>}
+     {canChangeShipment&&d.status==='requested'&&<button type="button" className="secondary" disabled={!!dispatchActionBusy} onClick={()=>manageDispatchRequest(d,'cancel')}>요청 취소</button>}
+     {canProcessDispatch&&['requested','confirmed'].includes(d.status)&&<button type="button" className="secondary dl-red-btn" disabled={!!dispatchActionBusy} onClick={()=>{setDispatchRejectId(dispatchRejectId===d.id?null:d.id);setDispatchRejectReason('')}}>반려</button>}
+     {canProcessDispatch&&d.status==='rejected'&&<button type="button" className="secondary" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'undo_reject')}>반려 취소</button>}
+     {canProcessDispatch&&d.status==='requested'&&<button type="button" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'confirm')}>출고팀 확인</button>}
+     {canProcessDispatch&&d.status==='confirmed'&&<button type="button" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'dispatched')}>출고완료 처리</button>}
+     {!canProcessDispatch&&!canChangeShipment&&<span className="dl-sub">보기 전용</span>}
+    </div>
+   </div></div>;})(open)}
+  </section>;})()}
  {dispatchModal&&<div className="dispatch-overlay" role="presentation"><div className="dispatch-dialog" role="dialog" aria-modal="true" aria-label="출고요청 세부사항"><h2>출고요청 세부사항</h2><p className="hint">선택 {chosenCount}품목 · 요청수량은 발주서 조회에서 변경할 수 있습니다.</p><div className="dispatch-mode-choice" role="group" aria-label="출고요청 등록 방식"><button type="button" className={dispatchRequestMode==='new'?'':'secondary'} onClick={()=>setDispatchRequestMode('new')}>신규요청</button><button type="button" className={dispatchRequestMode==='add'?'':'secondary'} onClick={()=>setDispatchRequestMode('add')}>기존 요청에 추가</button></div>
 {dispatchRequestMode==='add'?<><label className="dispatch-target-label">연결할 출고요청<select value={dispatchTargetId} onChange={e=>setDispatchTargetId(e.target.value)}><option value="">기존 요청을 선택하세요</option>{dispatches.filter(d=>d.status==='requested').map(d=><option key={d.id} value={d.id}>{new Date(d.created_at).toLocaleString('ko-KR')} · {Array.from(new Set((d.dispatch_request_items||[]).map(i=>{const l=allLines.find(x=>x.id===i.line_id);const o=l&&allOrders.find(x=>x.id===l.order_id);return o?`${o.order_no} · ${o.customer||'거래처 미등록'} - ${o.project||'프로젝트 미등록'}`:null}).filter((v):v is string=>!!v))).join(' / ')||'연결된 발주서 정보 없음'}</option>)}</select></label>{dispatchTargetId&&(()=>{const d=dispatches.find(x=>x.id===dispatchTargetId);return d?<div className="dispatch-target-preview"><strong>기존 요청 배송정보 (유지)</strong><p>출고방식: {d.method==='vehicle'?'배차출고':d.parcel_type}</p><p>배송지: {d.address}</p>{d.method==='vehicle'?<p>하차시간: {d.unload_at?new Date(d.unload_at).toLocaleString('ko-KR'):'미정'}</p>:<><p>발화주: {d.sender_info}</p><p>수화주: {d.recipient_info}</p></>}</div>:null})()}</>:<><div className="dispatch-methods"><button type="button" className={dispatchMethod==='vehicle'?'':'secondary'} onClick={()=>setDispatchMethod('vehicle')}>🚚 배차출고</button><button type="button" className={dispatchMethod==='parcel'?'':'secondary'} onClick={()=>setDispatchMethod('parcel')}>📦 택배·화물출고</button></div>{dispatchMethod==='parcel'&&<><label>출고유형<select value={dispatchParcel} onChange={e=>setDispatchParcel(e.target.value)}>{['현불택배','착불택배','현불화물','착불화물'].map(v=><option key={v}>{v}</option>)}</select></label><label>발화주 정보<textarea value={dispatchSender} onChange={e=>setDispatchSender(e.target.value)} placeholder="업체명 / 담당자 / 연락처"/></label><label>수화주 정보<textarea value={dispatchRecipient} onChange={e=>setDispatchRecipient(e.target.value)} placeholder="업체명 / 담당자 / 연락처"/></label></>}<label>배송 주소지<textarea value={dispatchAddress} onChange={e=>setDispatchAddress(e.target.value)} placeholder="배송받을 주소를 입력하세요"/></label>{dispatchMethod==='vehicle'&&<label>하차시간<input type="datetime-local" value={dispatchUnload} onChange={e=>setDispatchUnload(e.target.value)}/></label>}</>}<div className="dispatch-dialog-actions"><button className="secondary" disabled={dispatchSaving} onClick={()=>setDispatchModal(false)}>취소</button><button disabled={dispatchSaving||(dispatchRequestMode==='add'&&!dispatchTargetId)} onClick={sendDispatchRequest}>{dispatchSaving?'등록 중…':dispatchRequestMode==='add'?'기존 요청에 추가':'신규 출고요청 등록'}</button></div></div></div>}
  {activeTab==='daily'&&<ProductionDaily db={db} names={stageNames} myStage={profile.role==='worker'?profile.stage:null} isOrderComplete={id=>{const o=allOrders.find(x=>x.id===id);if(!o)return false;const st=orderStats(o);return st.tasks>0&&st.completed>=st.tasks;}} onOpenOrder={(id,st)=>{setSearch('');setWorkOpen({id,stage:st});setTab('work');}}/>}

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>출고관리 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--blue:#2f6bff;--blue-d:#245ce6;--ink:#1d2433;--sub:#64748b;--line:#dfe5ee}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#f4f6fa;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;padding:22px 28px 60px}
+button{font:inherit;cursor:pointer}
+.pick{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.pick b{font-size:15px;margin-right:6px}
+.pick button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 16px;font-weight:700;color:#475569}
+.pick button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pick span{color:var(--sub);font-size:12.5px;margin-left:8px}
+.card{background:#fff;border:1px solid #e6ecf4;border-radius:14px;padding:20px 22px;box-shadow:0 3px 18px rgba(27,56,97,.035)}
+.head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:4px}
+.head h2{font-size:18px;font-weight:800}
+.head p{color:var(--sub);font-size:12.5px;margin-top:4px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;height:34px;padding:0 14px;font-weight:700;color:#334155;font-size:12.5px}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.red{color:#dc2626;border-color:#fecaca;background:#fff}
+.btn.ghost{border-color:transparent;background:#f1f4f9;color:#64748b}
+.btn:disabled{opacity:.45;cursor:default}
+/* 검색줄 (발주서 조회와 같음) */
+.tools{display:flex;align-items:center;gap:8px;margin:16px 0 12px;flex-wrap:wrap}
+.cal{width:34px;height:34px;border:1px solid var(--line);border-radius:8px;background:#fff;display:grid;place-items:center;color:var(--blue)}
+.field{position:relative;flex:1;min-width:150px;max-width:230px}
+.field input{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px 0 30px;font:inherit;font-size:12.5px;color:var(--ink);background:#fff}
+.field::before{content:"⌕";position:absolute;left:10px;top:50%;transform:translateY(-52%);color:#94a3b8;font-size:15px}
+.total{margin-left:auto;color:var(--sub);font-size:12px;white-space:nowrap}
+/* 상태 탭 (분할 버튼) */
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.seg{display:inline-flex;background:#f1f4f9;border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:650;color:#64748b;display:inline-flex;gap:6px;align-items:center}
+.seg button i{font-style:normal;background:#e2e8f0;color:#475569;border-radius:9px;padding:0 7px;font-size:11px;line-height:17px}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,30,60,.12)}
+.seg button.on i{background:var(--blue);color:#fff}
+.chk{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#334155;white-space:nowrap}
+.chk input{width:18px;height:18px;accent-color:var(--blue)}
+.sep{width:1px;height:20px;background:var(--line)}
+.acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.result{color:var(--sub);font-size:12px;margin:2px 0 8px}
+/* 표 */
+.tw{border:1px solid #e9edf3;border-radius:10px;overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:12px;text-align:left;padding:10px;border-bottom:1px solid #e9edf3;white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid #f1f4f8;white-space:nowrap;vertical-align:middle}
+tbody tr.r{cursor:pointer}
+tbody tr.r:hover td{background:#f7faff}
+tbody tr.r.sel td{background:#eef4ff}
+.n{display:inline-grid;place-items:center;width:26px;height:26px;border:1px solid #dfe5ee;border-radius:7px;color:#64748b;font-size:11.5px;font-weight:600;background:#fff}
+.sel .n{background:var(--blue);border-color:var(--blue);color:#fff}
+.no{font-weight:700}
+.cust{font-weight:700}
+.sm{color:var(--sub);font-size:11.5px}
+.wrap{white-space:normal}
+.st{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.st.req{background:#fff1dc;color:#b45309}.st.ing{background:#e0e7ff;color:#3b4fd8}.st.done{background:#dcfce7;color:#15803d}.st.rej{background:#fee2e2;color:#b91c1c}.st.can{background:#eef1f6;color:#64748b}
+.mt{display:inline-flex;align-items:center;gap:5px;font-weight:600}
+.mt em{font-style:normal;font-size:11px;padding:1px 7px;border-radius:5px;background:#eef1f6;color:#475569}
+.mt.v em{background:#e0f2fe;color:#0369a1}.mt.p em{background:#fef3c7;color:#b45309}
+.grp td{background:#f7f9fc;color:#475569;font-weight:700;font-size:12px;padding:8px 12px}
+.grp td small{color:#94a3b8;font-weight:600;margin-left:6px}
+/* 펼침 상세(C) */
+.exp td{background:#fbfcfe;padding:0;white-space:normal}
+.exp .box{display:grid;grid-template-columns:1.3fr 1fr;gap:18px;padding:14px 18px 16px 58px;border-bottom:1px solid #eef1f6}
+.box h4{font-size:12.5px;color:#475569;margin-bottom:8px}
+.items{width:100%;border:1px solid #edf0f5;border-radius:8px;overflow:hidden;background:#fff}
+.items th{background:#fafbfd;padding:6px 10px;font-size:11.5px}
+.items td{padding:6px 10px;font-size:12px}
+.info{display:grid;grid-template-columns:72px 1fr;gap:5px 10px;font-size:12px}
+.info dt{color:var(--sub)}
+.steps{display:flex;align-items:center;gap:6px;margin:12px 0}
+.steps span{flex:1;text-align:center;padding:6px 4px;border-radius:7px;background:#f1f4f9;color:#94a3b8;font-size:11.5px;font-weight:700}
+.steps span.ok{background:#dcfce7;color:#15803d}.steps span.now{background:#e0e7ff;color:#3b4fd8}
+.steps i{color:#cbd5e1;font-style:normal}
+.boxacts{display:flex;gap:6px;justify-content:flex-end}
+/* 팝업(A) */
+.ov{position:fixed;inset:0;background:rgba(15,23,42,.38);display:none;place-items:center;padding:20px;z-index:5}
+.ov.on{display:grid}
+.pop{width:min(760px,100%);background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.25);overflow:hidden}
+.pop-h{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid #eef1f6}
+.pop-h h3{font-size:16px;font-weight:800}
+.pop-h .x{margin-left:auto;border:0;background:#f1f4f9;border-radius:8px;width:30px;height:30px}
+.pop-b{padding:16px 20px;display:grid;grid-template-columns:1.3fr 1fr;gap:18px}
+.pop-f{display:flex;gap:6px;justify-content:flex-end;padding:12px 20px;border-top:1px solid #eef1f6;background:#fafbfd}
+.note{margin-top:14px;color:var(--sub);font-size:12px;line-height:1.6}
+.note b{color:var(--ink)}
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0 4px}
+.kpi div{border:1px solid #eef0f5;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;cursor:pointer}
+.kpi div b{font-size:18px}
+.kpi div span{font-size:12px;font-weight:700;color:#475569}
+.kpi .k1 b{color:#b45309}.kpi .k2 b{color:#3b4fd8}.kpi .k3 b{color:#15803d}.kpi .k4 b{color:#b91c1c}
+</style>
+</head>
+<body>
+<div class="pick"><b>출고관리 시안</b>
+ <button data-v="A" class="on">A · 발주서 조회 그대로 + 상세 팝업</button>
+ <button data-v="B">B · A + 요청일별 묶음·출고방식 필터</button>
+ <button data-v="C">C · 줄 펼침(진행 단계 표시)</button>
+ <span>예시 데이터 · 줄을 눌러 보세요 · 번호 칸 = 선택</span></div>
+
+<div class="card">
+ <div class="head"><div><h2>출고요청 내역</h2><p>발주서 조회에서 접수한 배차·택배·화물 출고요청을 확인하고 처리합니다. 줄을 누르면 상세, 번호 칸은 선택입니다.</p></div><button class="btn ghost">⟳ 새로고침</button></div>
+ <div id="kpi"></div>
+ <div class="tools"><button class="cal" title="기간검색">▦</button>
+  <label class="field"><input placeholder="발주번호 검색"></label><label class="field"><input placeholder="거래처 검색"></label><label class="field"><input placeholder="프로젝트 검색"></label><label class="field"><input placeholder="품목 검색"></label>
+  <span class="total">전체 <b>6</b>건</span></div>
+ <div class="bar">
+  <span class="seg" id="seg"></span>
+  <span id="mfilter"></span>
+  <span class="sep"></span>
+  <label class="chk"><input type="checkbox" id="all"> 전체 선택 <span class="sm" id="cnt">(0/6)</span></label>
+  <span class="acts"><button class="btn" disabled id="b1">선택 0건 확인</button><button class="btn pri" disabled id="b2">선택 0건 출고완료</button><button class="btn red" disabled id="b3">선택 0건 삭제</button></span>
+ </div>
+ <p class="result" id="res"></p>
+ <div class="tw"><table><thead><tr><th style="width:56px">선택</th><th>요청일시</th><th>발주번호</th><th>거래처 / 프로젝트</th><th>품목(요약)</th><th>출고방식</th><th>하차일시</th><th>상태</th></tr></thead><tbody id="tb"></tbody></table></div>
+ <p class="note" id="note"></p>
+</div>
+
+<div class="ov" id="ov"><div class="pop"><div class="pop-h"><h3 id="ph"></h3><span id="pst"></span><button class="x" onclick="ov.classList.remove('on')">✕</button></div><div class="pop-b" id="pb"></div><div class="pop-f" id="pf"></div></div></div>
+
+<script>
+const S={requested:['출고요청','req'],confirmed:['진행중','ing'],dispatched:['출고완료','done'],rejected:['반려','rej'],cancelled:['취소','can']};
+const D=[
+ {id:1,at:'12-17 (목) 10:42',day:'2026-12-17 (목)',no:'261211-114',c:'(주)태화이엔지',p:'(주)신보-삼성물산 엔씨소프트 글로벌 RDI센터',m:'vehicle',pt:'',un:'12-18 (금) 08:00',addr:'경기 성남시 분당구 대왕판교로 …',st:'requested',items:[['C/D VER ELBOW(OUT)(GI+주황) [W400*H100]',2,'EA'],['CABLE DUCT(P/M) [W400*H100]',12,'EA'],['C/T COVER(GI) [W400F]',8,'EA']]},
+ {id:2,at:'12-17 (목) 09:15',day:'2026-12-17 (목)',no:'261210-106',c:'금아금속공업(주)',p:'',m:'parcel',pt:'현불택배',un:'',addr:'충남 천안시 서북구 …',st:'confirmed',items:[['A-HANGER [W110*H50]',20,'EA'],['FULL THREAD BOLT M10',40,'EA']]},
+ {id:3,at:'12-16 (수) 16:30',day:'2026-12-16 (수)',no:'261211-115',c:'삼광전기',p:'삼광전기',m:'parcel',pt:'착불화물',un:'',addr:'경기 화성시 …',st:'requested',items:[['MEGA TEC TRAY(GI+5Y) [W300*H100]',6,'EA']]},
+ {id:4,at:'12-16 (수) 11:02',day:'2026-12-16 (수)',no:'261209-091',c:'(주)최선트레이',p:'(주)창원기전-용인 SK 하이닉스',m:'vehicle',pt:'',un:'12-17 (목) 07:30',addr:'경기 용인시 처인구 …',st:'rejected',rr:'하차 시간 다시 확인 필요',items:[['ANGLE 분체 1550L [50*50]',30,'EA']]},
+ {id:5,at:'12-15 (화) 14:56',day:'2026-12-15 (화)',no:'261211-122',c:'신솔전기',p:'유안이엔씨-성남 금토동 현장',m:'parcel',pt:'현불택배',un:'',addr:'경기 성남시 수정구 …',st:'dispatched',items:[['관통슬리브(GI) [W300*150*D200]',4,'EA'],['관통슬리브(GI) [W200*100*D200]',6,'EA']]},
+ {id:6,at:'12-14 (월) 21:32',day:'2026-12-14 (월)',no:'261210-107',c:'주식회사 보광테크',p:'백산이앤지(금강홍수통제소)',m:'vehicle',pt:'',un:'12-15 (화) 09:00',addr:'충북 청주시 …',st:'dispatched',items:[['C/T COVER(GI) [W300F]',27,'EA']]}];
+let V='A',tab='all',mf='all',sel={},open=0;
+const $=id=>document.getElementById(id);
+const mt=d=>d.m==='vehicle'?`<span class="mt v"><em>배차</em></span>`:`<span class="mt p"><em>${d.pt.includes('화물')?'화물':'택배'}</em>${d.pt}</span>`;
+const st=s=>`<span class="st ${S[s][1]}">${S[s][0]}</span>`;
+const sum=d=>`${d.items[0][0].replace(/ \[.*/,'')}${d.items.length>1?` 외 ${d.items.length-1}건`:''}`;
+const shown=()=>D.filter(d=>(tab==='all'||d.st===tab)&&(V!=='B'||mf==='all'||(mf==='vehicle')===(d.m==='vehicle')));
+function itemsTable(d){return `<table class="items"><thead><tr><th>#</th><th>품목</th><th style="text-align:right">출고 수량</th></tr></thead><tbody>${d.items.map((x,i)=>`<tr><td>${i+1}</td><td class="wrap">${x[0]}</td><td style="text-align:right"><b>${x[1]}</b> ${x[2]}</td></tr>`).join('')}</tbody></table>`}
+function info(d){return `<dl class="info"><dt>발주번호</dt><dd><b>${d.no}</b></dd><dt>거래처</dt><dd>${d.c}</dd><dt>프로젝트</dt><dd>${d.p||''}</dd><dt>출고방식</dt><dd>${mt(d)}</dd>${d.un?`<dt>하차일시</dt><dd>${d.un}</dd>`:''}<dt>주소</dt><dd>${d.addr}</dd><dt>요청일시</dt><dd>${d.at}</dd>${d.rr?`<dt>반려 사유</dt><dd style="color:#b91c1c">${d.rr}</dd>`:''}</dl>`}
+function steps(d){const order=['requested','confirmed','dispatched'];if(d.st==='rejected'||d.st==='cancelled')return `<div class="steps"><span class="ok">출고요청</span><i>›</i><span class="now" style="background:#fee2e2;color:#b91c1c">${S[d.st][0]}</span></div>`;const k=order.indexOf(d.st);return `<div class="steps">${['출고요청','출고팀 확인','출고완료'].map((t,i)=>`<span class="${i<k||d.st==='dispatched'?'ok':i===k?'now':''}">${t}</span>`).join('<i>›</i>')}</div>`}
+function acts(d){return d.st==='requested'?`<button class="btn red">반려</button><button class="btn">요청 취소</button><button class="btn pri">출고팀 확인</button>`:d.st==='confirmed'?`<button class="btn red">반려</button><button class="btn pri">출고완료 처리</button>`:d.st==='rejected'?`<button class="btn">반려 취소</button>`:`<span class="sm">처리 끝난 요청입니다</span>`}
+function render(){
+ $('kpi').innerHTML=V==='B'?`<div class="kpi">${[['requested','k1','새 출고요청'],['confirmed','k2','진행중'],['dispatched','k3','출고완료(7일)'],['rejected','k4','반려']].map(([s,c,t])=>`<div class="${c}" onclick="tab='${s}';render()"><span>${t}</span><b>${D.filter(d=>d.st===s).length}</b></div>`).join('')}</div>`:'';
+ $('seg').innerHTML=[['all','전체'],...Object.entries(S).map(([k,v])=>[k,v[0]])].map(([k,t])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';sel={};render()">${t} <i>${k==='all'?D.length:D.filter(d=>d.st===k).length}</i></button>`).join('');
+ $('mfilter').innerHTML=V==='B'?`<span class="seg">${[['all','전체 방식'],['vehicle','배차'],['parcel','택배·화물']].map(([k,t])=>`<button class="${mf===k?'on':''}" onclick="mf='${k}';render()">${t}</button>`).join('')}</span>`:'';
+ const rows=shown(),n=rows.filter(d=>sel[d.id]).length;
+ $('cnt').textContent=`(${n}/${rows.length})`;$('all').checked=n&&n===rows.length;
+ [['b1','확인'],['b2','출고완료'],['b3','삭제']].forEach(([b,t])=>{$(b).textContent=`선택 ${n}건 ${t}`;$(b).disabled=!n});
+ $('res').textContent=`조회 결과 ${rows.length}건 · 요청일 최신순${V==='B'?' · 요청일별':''}`;
+ let html='',last='';
+ rows.forEach((d,i)=>{
+  if(V==='B'&&d.day!==last){last=d.day;html+=`<tr class="grp"><td colspan="8">${d.day}<small>${rows.filter(x=>x.day===d.day).length}건</small></td></tr>`}
+  html+=`<tr class="r${sel[d.id]?' sel':''}" onclick="rowClick(${d.id})"><td><span class="n" onclick="event.stopPropagation();sel[${d.id}]=!sel[${d.id}];render()">${i+1}</span></td><td><span class="sm">${d.at}</span></td><td class="no">${d.no}</td><td><div class="cust">${d.c}</div><div class="sm">${d.p||''}</div></td><td>${sum(d)}</td><td>${mt(d)}</td><td>${d.un||''}</td><td>${st(d.st)}</td></tr>`;
+  if(V==='C'&&open===d.id)html+=`<tr class="exp"><td colspan="8"><div class="box"><div><h4>출고 품목 ${d.items.length}개</h4>${itemsTable(d)}</div><div><h4>진행 단계</h4>${steps(d)}${info(d)}<div class="boxacts" style="margin-top:12px">${acts(d)}</div></div></div></td></tr>`;
+ });
+ $('tb').innerHTML=html||`<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:30px">해당하는 출고요청이 없습니다.</td></tr>`;
+ $('note').innerHTML={A:'<b>A</b> · 발주서 조회와 같은 검색줄(기간 달력 + 발주번호·거래처·프로젝트·품목), 분할 상태 탭, 체크박스 전체 선택, 번호 상자 선택, 상태 배지. 줄을 누르면 <b>상세 팝업</b>(품목·배송정보·진행 단계·처리 버튼). 발주번호 칸과 하차일시 칸을 새로 넣음.',
+  B:'<b>B</b> · A에 더해 위쪽 <b>건수 요약 칸</b>(누르면 그 상태로 거르기), <b>출고방식 필터</b>(배차 / 택배·화물), 목록을 <b>요청일별로 묶음</b>. 줄을 누르면 A와 같은 팝업.',
+  C:'<b>C</b> · 팝업 대신 <b>줄 아래로 펼쳐서</b> 품목과 진행 단계(출고요청 → 출고팀 확인 → 출고완료), 처리 버튼을 바로 보여줌. 다른 줄을 누르면 그 줄이 펼쳐짐.'}[V];
+}
+function rowClick(id){const d=D.find(x=>x.id===id);if(V==='C'){open=open===id?0:id;render();return}
+ $('ph').textContent=`출고요청 · ${d.no} ${d.c}`;$('pst').innerHTML=st(d.st);
+ $('pb').innerHTML=`<div><h4 style="font-size:12.5px;color:#475569;margin-bottom:8px">출고 품목 ${d.items.length}개</h4>${itemsTable(d)}</div><div><h4 style="font-size:12.5px;color:#475569;margin-bottom:8px">진행 단계</h4>${steps(d)}${info(d)}</div>`;
+ $('pf').innerHTML=acts(d);$('ov').classList.add('on')}
+$('all').onchange=e=>{shown().forEach(d=>sel[d.id]=e.target.checked);render()};
+document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{V=b.dataset.v;open=0;sel={};mf='all';document.querySelectorAll('.pick button').forEach(x=>x.classList.toggle('on',x===b));render()});
+render();
+</script>
+</body>
+</html>
