@@ -1,7 +1,8 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {isShipCode} from './shipCode';
+import {autoFinish} from './finish';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {CheckCircle2,ClipboardList,Clock,Factory,ListChecks,RefreshCw,Truck} from 'lucide-react';
+import {CheckCircle2,ClipboardList,Clock,Factory,ListChecks,PackageCheck,PackageOpen,RefreshCw,Send,Truck} from 'lucide-react';
 import './insightsBoard.css';
 
 // 운영 대시보드(2026-12-15 디자인 시안 적용, 공정 등록 폐지 후 흐름 기준)
@@ -13,9 +14,9 @@ import './insightsBoard.css';
 // - 읽기 전용 화면. 데이터를 바꾸지 않는다.
 
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;shipment_status?:string;created_at?:string};
-type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;order_qty:number};
+type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;order_qty:number;treatment?:string|null};
 type Dispatch={id:string;status:string;created_at:string;dispatched_at?:string|null;dispatch_request_items:{line_id:string;qty:number}[]};
-type Props={db:SupabaseClient;orders:Order[];lines:Line[];dispatches:Dispatch[];ready:Record<string,{at:string;name:string}>;
+type Props={db:SupabaseClient;orders:Order[];lines:Line[];dispatches:Dispatch[];ready:Record<string,{at:string;name:string}>;isShipped?:(o:Order,l:Line)=>boolean;
   onGo:(tab:string,view?:string)=>void;onOpenOrder?:(a:Pick<OrderAlert,'order_id'|'sales_order_id'>)=>void;onRefresh:()=>void};
 // 취소·수정 알림(DB list_mes_order_alerts). 취소 해제·작업지시 취소는 보여주지 않는다(2026-12-16 사용자 요청)
 export type OrderAlert={id:string;kind:'cancel'|'restore'|'return'|'edit';at:string;by:string;order_id:string|null;sales_order_id:string|null;order_no:string;customer:string;project:string;
@@ -29,7 +30,14 @@ const localYmd=(iso?:string|null)=>{if(!iso)return '';const d=new Date(iso);retu
 const pct=(a:number,b:number)=>b?Math.round(a/b*100):0;
 const ACTIVE=['requested','confirmed'];
 
-export default function InsightsBoard({db,orders,lines,dispatches,ready,onGo,onOpenOrder,onRefresh}:Props){
+// 후처리 현황(2026-12-17 사용자 요청): 후처리 관리(list_mes_finish)와 같은 기준. 도금·도장 따로 보낼 품목 / 진행중(업체에 가 있음) / 최근 7일 입고, 업체별 진행중 표
+type FinShip={id:string;line_id:string;kind:'plate'|'paint';vendor:string;qty:number;got:number;sent_on:string;last_on:string|null;receipts:{qty:number;received_on:string}[]};
+type FinData={kinds:Record<string,string>;sent:{line_id:string;kind:string;qty:number}[];shipments:FinShip[]};
+const KIND_NAME:Record<string,string>={plate:'도금',paint:'도장'};
+
+export default function InsightsBoard({db,orders,lines,dispatches,ready,isShipped,onGo,onOpenOrder,onRefresh}:Props){
+ const [fin,setFin]=useState<FinData|null>(null);const [finError,setFinError]=useState('');
+ useEffect(()=>{let live=true;void db.rpc('list_mes_finish').then(({data,error})=>{if(!live)return;setFinError(error?error.message:'');if(!error)setFin(data as FinData);});return ()=>{live=false};},[db,orders]);
  const [unissued,setUnissued]=useState<Unissued[]|null>(null);const queue=unissued?unissued.length:null;
  useEffect(()=>{let live=true;void db.rpc('list_mes_unissued_orders').then(({data,error})=>{if(!live)return;setUnissued(error||!Array.isArray(data)?null:data as Unissued[]);});return ()=>{live=false};},[db,orders]);
  // 취소·수정 알림
@@ -79,6 +87,31 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,onGo,onO
  ].sort((a,b)=>a.rank-b.rank||a.no.localeCompare(b.no));
  const dueLeft=dueToday.filter(x=>x.rank<3).length;
 
+ const f=useMemo(()=>{
+  if(!fin)return null;
+  const orderById=new Map(orders.map(o=>[o.id,o])),lineById=new Map(lines.map(l=>[l.id,l]));
+  const sent=new Map(fin.sent.map(x=>[x.line_id+':'+x.kind,Number(x.qty)]));
+  // 보낼 품목: 완료 체크·출고완료·택배 코드·취소(목록에 없음) 제외, 그 후처리로 아직 안 보낸 수량이 남은 것
+  const toSend={plate:0,paint:0};
+  for(const l of lines){const o=orderById.get(l.order_id);if(!o||ready[l.id]||isShipCode(l.item_name)||(isShipped&&isShipped(o,l)))continue;
+   const k=fin.kinds[l.id]||autoFinish(l.item_name,l.treatment).kind;if(k!=='plate'&&k!=='paint')continue;
+   if(Number(l.order_qty)-(sent.get(l.id+':'+k)||0)>0.0005)toSend[k]++;}
+  const away=fin.shipments.filter(s=>Number(s.qty)-Number(s.got)>0.0005);
+  // 업체별 묶음: 품목 수, 발주서 수, 가장 오래 나가 있는 날
+  const byVendor=new Map<string,{vendor:string;kind:string;items:number;orders:Set<string>;oldest:string}>();
+  for(const s of away){const key=s.kind+':'+s.vendor;const v=byVendor.get(key)||{vendor:s.vendor,kind:s.kind,items:0,orders:new Set<string>(),oldest:s.sent_on};
+   v.items++;const l=lineById.get(s.line_id);if(l)v.orders.add(l.order_id);if(s.sent_on<v.oldest)v.oldest=s.sent_on;byVendor.set(key,v);}
+  const vendors=[...byVendor.values()].sort((a,b)=>a.oldest.localeCompare(b.oldest)||a.vendor.localeCompare(b.vendor,'ko'));
+  const weekAgo=ymd(new Date(Date.now()-6*86400000));
+  // 도금·도장 따로(2026-12-17 사용자 요청)
+  const kinds=(['plate','paint'] as const).map(k=>{const a=away.filter(s=>s.kind===k);
+   return {k,name:KIND_NAME[k],send:toSend[k],away:a.length,oldest:a.reduce((m,s)=>!m||s.sent_on<m?s.sent_on:m,''),
+    back:fin.shipments.filter(s=>s.kind===k&&(s.receipts||[]).some(r=>r.received_on>=weekAgo)).length};});
+  return {kinds,vendors:vendors.sort((a,b)=>(a.kind===b.kind?0:a.kind==='plate'?-1:1))};
+ },[fin,orders,lines,ready,isShipped]);
+ const daysOut=(d:string)=>{const n=Math.round((new Date(today+'T00:00:00').getTime()-new Date(d.slice(0,10)+'T00:00:00').getTime())/86400000);return Number.isFinite(n)?n:0;};
+ const outTag=(d:string)=>{const n=daysOut(d);return <span className={'ib-tag '+(n>=7?'late':n>=3?'soon':'done')}>{n<=0?'오늘 보냄':n+'일째'}</span>;};
+
  const kpis=[
   {icon:<ClipboardList/>,t:'진행 발주서',v:m.live.length,go:'lookup',view:'all'},
   {icon:<ListChecks/>,t:'작업지시 전',v:queue,go:'lookup',view:'waiting'},
@@ -87,29 +120,47 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,onGo,onO
   {icon:<CheckCircle2/>,t:'출고가능',v:m.doneOrders.length,cls:'green',go:'lookup',view:'ready'},
   {icon:<Truck/>,t:'출고요청',v:m.activeDisp.length,go:'dispatch',view:'all'},
  ];
- const flow=[
+ // 그림 색은 예전 숫자 카드와 같게(파랑, 출고가능 초록)
+ const flow:{icon:React.ReactNode;n:string;c:number|null;sub?:string;bar?:number;go:string;view?:string;cls?:string;warn?:{t:string;go:string}}[]=[
+  {icon:<ClipboardList/>,n:'진행 발주서',c:m.live.length,sub:'출고완료 전 전체',go:'lookup',view:'all',warn:m.soon.length+m.late.length?{t:`납기임박·지연 ${m.soon.length+m.late.length}건`,go:'work'}:undefined},
   {icon:<ListChecks/>,n:'작업지시 전',c:queue,sub:'임시저장 포함',go:'lookup',view:'waiting'},
   {icon:<Factory/>,n:'진행중',c:m.working.length,sub:`품목 ${pct(m.wDone,m.wLines.length)}% 완료`,bar:pct(m.wDone,m.wLines.length),go:'lookup',view:'in_progress'},
-  {icon:<CheckCircle2/>,n:'출고가능',c:m.doneOrders.length,sub:'품목 모두 완료',go:'lookup',view:'ready'},
+  {icon:<CheckCircle2/>,n:'출고가능',c:m.doneOrders.length,sub:'품목 모두 완료',go:'lookup',view:'ready',cls:'green'},
   {icon:<Truck/>,n:'출고요청',c:m.activeDisp.length,sub:'처리 중',go:'dispatch',view:'all'},
   {icon:<Truck/>,n:'출고완료',c:m.shippedWeek,sub:'최근 7일',go:'dispatch',view:'dispatched'},
  ];
 
  return <div className="ib">
   <div className="ib-head"><span>{today.replace(/-/g,'.')} 기준 · 작업지시서 완료 체크를 바탕으로 계산한 참고 지표</span><button type="button" className="secondary" onClick={onRefresh}><RefreshCw size={14}/> 새로고침</button></div>
-  <div className="ib-kpis">{kpis.map(k=><button type="button" key={k.t} className={'ib-card ib-kpi '+(k.cls||'')} onClick={()=>onGo(k.go,k.view)}>{k.icon}<div><div className="t">{k.t}{k.em&&<em> {k.em}</em>}</div><div className="v">{k.v??'—'}<small>건</small></div></div></button>)}</div>
+  {/* 위쪽 숫자 카드 6개는 업무 진행 흐름과 겹쳐 뺌(2026-12-17 사용자 요청). 납기임박은 흐름의 진행 발주서 칸 아래에 빨간 글씨로 남김. kpis 목록은 참고용으로 둠 */}
 
   <div className="ib-row r2">
    <div className="ib-card"><div className="ib-h"><h3>업무 진행 흐름</h3></div>
     <div className="ib-flow">{flow.map((f,i)=><React.Fragment key={f.n}>{i>0&&<span className="ib-arrow">›</span>}
-     <button type="button" className={'ib-step'+(i===1?' on':'')} onClick={()=>onGo(f.go,f.view)}>{f.icon}<b>{f.n}</b><span className="c">{f.c??'—'} <small>건</small></span>
-      {f.bar!==undefined?<span className="p"><span className="ib-bar"><i style={{width:f.bar+'%'}}/></span>{f.bar}%</span>:<span className="p">{f.sub}</span>}</button></React.Fragment>)}</div>
+     <button type="button" className={'ib-step ib-flow-step '+(f.cls||'')+(f.n==='진행중'?' on':'')} onClick={()=>onGo(f.go,f.view)}>{f.icon}<b>{f.n}</b><span className="c">{f.c??'—'} <small>건</small></span>
+      {f.bar!==undefined?<span className="p"><span className="ib-bar"><i style={{width:f.bar+'%'}}/></span>{f.bar}%</span>:<span className="p">{f.sub}</span>}
+      {f.warn&&<span className="ib-step-warn" role="link" title="작업지시서에서 보기" onClick={e=>{e.stopPropagation();onGo(f.warn!.go);}}>{f.warn.t}</span>}</button></React.Fragment>)}</div>
    </div>
    <div className="ib-card"><div className="ib-h"><h3>오늘 납기 <small>({dueToday.length}건{dueLeft<dueToday.length?` · 남은 것 ${dueLeft}건`:''})</small></h3></div>
     {!dueToday.length?<p className="ib-empty">오늘 납기인 발주서가 없습니다.</p>:
     <div className="ib-table ib-due-list"><table><thead><tr><th>발주번호</th><th>거래처 / 현장</th><th>진행도</th><th className="num">완료 품목</th></tr></thead>
      <tbody>{dueToday.map(x=><tr key={x.key} className="static"><td>{onOpenOrder?<button type="button" className="ib-no" title="발주서 상세 보기" onClick={()=>onOpenOrder(x.ref)}>{x.no}</button>:x.no}</td><td className="wrap">{x.customer}{x.project&&x.project!==x.customer?` / ${x.project}`:''}</td><td><span className={'ib-tag '+x.tag}>{x.name}</span></td><td className="num">{x.items}</td></tr>)}</tbody></table></div>}
    </div>
+  </div>
+
+  <div className="ib-card ib-fin"><div className="ib-h"><h3>후처리 현황 <small>(도금·도장)</small></h3><button type="button" className="ib-fin-link" onClick={()=>onGo('finish')}>후처리 관리 ›</button></div>
+   {finError?<p className="ib-empty">후처리 현황을 불러오지 못했습니다: {finError}</p>:!f?<p className="ib-empty">불러오는 중…</p>:<>
+   {f.kinds.map(x=><div key={x.k} className={'ib-fin-steps is-'+x.k}><span className={'ib-fin-kind fin-'+x.k}>{x.name}</span>
+    <button type="button" className="ib-step" onClick={()=>onGo('finish','send:'+x.k)}><Send/><b>보낼 품목</b><span className="c">{x.send} <small>개</small></span><span className="p">아직 안 보냄</span></button>
+    <span className="ib-arrow">›</span>
+    <button type="button" className={'ib-step'+(x.away?' on':'')} onClick={()=>onGo('finish','away:'+x.k)}><PackageOpen/><b>진행중</b><span className="c">{x.away} <small>개</small></span><span className="p">{x.away?`업체에 가 있음 · 최장 ${Math.max(0,daysOut(x.oldest))}일`:'업체에 가 있음'}</span></button>
+    <span className="ib-arrow">›</span>
+    <button type="button" className="ib-step" onClick={()=>onGo('finish','back:'+x.k)}><PackageCheck/><b>입고 완료</b><span className="c">{x.back} <small>개</small></span><span className="p">최근 7일</span></button>
+   </div>)}
+   {!f.vendors.length?<p className="ib-empty">지금 후처리 업체에서 진행중인 품목이 없습니다.</p>:
+   <div className="ib-table ib-fin-list"><table><thead><tr><th>업체</th><th>구분</th><th className="num">발주서</th><th className="num">품목</th><th>가장 먼저 보낸 날</th><th>진행 기간</th></tr></thead>
+    <tbody>{f.vendors.map(v=><tr key={v.kind+':'+v.vendor} onClick={()=>onGo('finish','away:'+v.kind)} title="후처리 관리 '진행중'에서 보기"><td><b>{v.vendor}</b></td><td><span className={'ib-tag fin-'+v.kind}>{KIND_NAME[v.kind]||v.kind}</span></td><td className="num">{v.orders.size}건</td><td className="num">{v.items}개</td><td>{v.oldest.slice(5).replace('-','/')}</td><td>{outTag(v.oldest)}</td></tr>)}</tbody></table></div>}
+   </>}
   </div>
 
   <div className="ib-card"><div className="ib-h"><h3>취소·수정 알림 <small>({alertWeek?'최근 1주일':'오늘'})</small></h3>

@@ -5,7 +5,7 @@ import {isShipCode} from './shipCode';
 import {autoFinish,finishName,finishVendors,type FinishKind} from './finish';
 import './finishBoard.css';
 
-// 후처리 관리(2026-12-16 사용자 선택 시안 A 목록형): 보낼 품목 → 나가 있음 → 입고 완료
+// 후처리 관리(2026-12-16 사용자 선택 시안 A 목록형): 보낼 품목 → 진행중(2026-12-17 '나가 있음'에서 이름 변경) → 입고 완료
 // DB: supabase/migrations/20261216120000_finish_moves.sql. 완료 체크·출고는 건드리지 않는다.
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null};
 type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;treatment:string;order_qty:number;order_unit:string};
@@ -13,7 +13,7 @@ type Receipt={id:string;qty:number;received_on:string;note:string;by:string};
 type Shipment={id:string;line_id:string;kind:'plate'|'paint';vendor:string;qty:number;got:number;sent_on:string;last_on:string|null;note:string;by:string;receipts:Receipt[]};
 type Data={can_manage:boolean;kinds:Record<string,FinishKind>;sent:{line_id:string;kind:string;qty:number}[];shipments:Shipment[]};
 type Props={db:SupabaseClient;orders:Order[];lines:Line[];cancelled:Record<string,string>;ready:Record<string,unknown>;isShipped:(o:Order,l:Line)=>boolean;
- shortDate:(d?:string|null)=>string;dueTag:(d?:string|null)=>React.ReactNode;onOpenOrder?:(orderId:string)=>void};
+ shortDate:(d?:string|null)=>string;dueTag:(d?:string|null)=>React.ReactNode;onOpenOrder?:(orderId:string)=>void;startTab?:'send'|'away'|'back';startKind?:'plate'|'paint'};
 type Tab='send'|'away'|'back';
 type Form={mode:'send'|'receive';date:string;note:string;qty:Record<string,string>;plate:string;other:string};
 
@@ -21,9 +21,9 @@ const num=(n:number)=>(Math.round(n*1000)/1000).toLocaleString('ko-KR',{maximumF
 const ymd=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const daysFrom=(d:string,to=ymd(new Date()))=>Math.round((new Date(to+'T00:00:00').getTime()-new Date(d+'T00:00:00').getTime())/86400000);
 
-export default function FinishBoard({db,orders,lines,cancelled,ready,isShipped,shortDate,dueTag,onOpenOrder}:Props){
+export default function FinishBoard({db,orders,lines,cancelled,ready,isShipped,shortDate,dueTag,onOpenOrder,startTab,startKind}:Props){
  const [data,setData]=useState<Data|null>(null);const [error,setError]=useState('');const [notice,setNotice]=useState('');
- const [tab,setTab]=useState<Tab>('send');const [kindView,setKindView]=useState<'all'|FinishKind>('all');const [vendor,setVendor]=useState('');const [search,setSearch]=useState('');
+ const [tab,setTab]=useState<Tab>(startTab||'send');const [kindView,setKindView]=useState<'all'|FinishKind>(startKind||'all');const [vendor,setVendor]=useState('');const [search,setSearch]=useState('');
  const [picked,setPicked]=useState<Record<string,boolean>>({});const [open,setOpen]=useState<Record<string,boolean>>({});const [form,setForm]=useState<Form|null>(null);const [formError,setFormError]=useState('');const [busy,setBusy]=useState(false);
  const load=async()=>{const {data:d,error:e}=await db.rpc('list_mes_finish');if(e)setError('후처리 목록을 불러오지 못했습니다: '+e.message);else{setError('');setData(d as Data);}};
  useEffect(()=>{void load();},[db,orders]);
@@ -77,7 +77,7 @@ export default function FinishBoard({db,orders,lines,cancelled,ready,isShipped,s
    const wrong=pickedSend.find(r=>bad(form.qty[r.l.id],r.left));if(wrong)return setFormError(`${wrong.l.item_name}: 수량은 ${num(wrong.left)}까지 적을 수 있습니다.`);
    const plate=form.plate==='기타'&&form.other.trim()?`기타(${form.other.trim()})`:form.plate;
    const items=pickedSend.map(r=>({line_id:r.l.id,kind:r.kind,vendor:r.kind==='plate'?plate:finishVendors.paint[0],qty:Number(form.qty[r.l.id])}));
-   if(await run(()=>db.rpc('send_mes_finish',{p_items:items,p_sent_on:form.date,p_note:form.note}),`${items.length}품목을 보냈습니다. "나가 있음" 탭에서 볼 수 있습니다.`,setFormError))setForm(null);
+   if(await run(()=>db.rpc('send_mes_finish',{p_items:items,p_sent_on:form.date,p_note:form.note}),`${items.length}품목을 보냈습니다. "진행중" 탭에서 볼 수 있습니다.`,setFormError))setForm(null);
   }else{
    const wrong=pickedAway.find(x=>bad(form.qty[x.s.id],x.left));if(wrong)return setFormError(`${wrong.l?.item_name||'품목'}: 수량은 ${num(wrong.left)}까지 적을 수 있습니다.`);
    const items=pickedAway.map(x=>({shipment_id:x.s.id,qty:Number(form.qty[x.s.id])}));
@@ -85,7 +85,7 @@ export default function FinishBoard({db,orders,lines,cancelled,ready,isShipped,s
   }
  }
  const cancelSend=()=>{const n=pickedAway.length;if(n&&window.confirm(`선택한 ${n}품목의 보내기 기록을 취소합니다.\n\n잘못 눌렀을 때만 쓰세요. "보낼 품목"으로 돌아갑니다.\n\n계속할까요?`))void run(()=>db.rpc('cancel_mes_finish',{p_shipment_ids:pickedAway.map(x=>x.s.id)}),`${n}품목의 보내기를 취소했습니다.`);};
- const cancelReceipt=(s:Shipment,name:string)=>{if(window.confirm(`${name}\n\n이 품목의 입고 기록을 모두 취소합니다. "나가 있음"으로 돌아갑니다.\n\n계속할까요?`))void run(()=>db.rpc('cancel_mes_finish_receipts',{p_receipt_ids:s.receipts.map(r=>r.id)}),'입고를 취소했습니다.');};
+ const cancelReceipt=(s:Shipment,name:string)=>{if(window.confirm(`${name}\n\n이 품목의 입고 기록을 모두 취소합니다. "진행중"으로 돌아갑니다.\n\n계속할까요?`))void run(()=>db.rpc('cancel_mes_finish_receipts',{p_receipt_ids:s.receipts.map(r=>r.id)}),'입고를 취소했습니다.');};
 
  const pick=(id:string,i:number,name:string,disabled=false)=><button type="button" className={'fb-pick'+(picked[id]?' on':'')} aria-pressed={!!picked[id]} aria-label={`${i+1}번 ${name} 선택`} disabled={!can||disabled} onClick={()=>setPicked(p=>({...p,[id]:!p[id]}))}>{i+1}</button>;
  const orderNo=(o?:Order)=>!o?'—':onOpenOrder?<button type="button" className="fb-no" title="발주서 상세 보기" onClick={()=>onOpenOrder(o.id)}>{o.order_no}</button>:<b>{o.order_no}</b>;
@@ -106,7 +106,7 @@ export default function FinishBoard({db,orders,lines,cancelled,ready,isShipped,s
   </div></td></tr>;};
  const countTags=(list:{k:FinishKind;v?:string}[])=>[...new Map(list.map(x=>[(x.v||'')+x.k,x])).values()].sort((a,b)=>['plate','paint','none'].indexOf(a.k)-['plate','paint','none'].indexOf(b.k)).map(x=><span key={(x.v||'')+x.k} className={'fb-tag k-'+x.k}>{x.v&&x.v+' · '}{finishName[x.k]} {list.filter(y=>y.k===x.k&&y.v===x.v).length}</span>);
  const dayTag=(d:number)=><span className={'fb-tag '+(d>=5?'is-late':d>=2?'is-soon':'is-new')}>{d<=0?'오늘':`${d}일째`}</span>;
- const tabs:[Tab,string,number][]=[['send','보낼 품목',sendRows.filter(r=>r.kind!=='none').length],['away','나가 있음',away.length],['back','입고 완료',back.length]];
+ const tabs:[Tab,string,number][]=[['send','보낼 품목',sendRows.filter(r=>r.kind!=='none').length],['away','진행중',away.length],['back','입고 완료',back.length]];
  const kinds:['all'|FinishKind,string][]=[['all','전체'],['plate','도금'],['paint','도장'],...(tab==='send'?[['none','후처리 없음'] as [FinishKind,string]]:[])];
 
  return <section className="fb">

@@ -72,3 +72,41 @@ button.ib-card{font:inherit;color:inherit;text-align:left;cursor:pointer}
 @media(max-width:700px){.ib-h:has(.ib-tabs){flex-wrap:wrap}.ib-tabs{margin-left:0}}
 /* 오늘 납기(2026-12-16): 건수가 많으면 카드 안에서 스크롤 */
 .ib-due-list{max-height:260px;overflow:auto}.ib-due-list thead th{position:sticky;top:0}
+
+/* 후처리 현황(2026-12-17): 보낼 품목 → 나가 있음 → 입고 완료, 아래에 업체별 나가 있는 품목 */
+.ib-fin .ib-h{justify-content:space-between}
+.ib-fin-link{border:0;background:transparent;box-shadow:none;color:#2f6bff;font-size:13px;font-weight:600;padding:4px 6px;min-height:0;height:auto;cursor:pointer}
+.ib-fin-link:hover{text-decoration:underline;background:transparent}
+.ib-fin-steps{display:flex;align-items:center;gap:6px;margin-bottom:14px}
+.ib-fin-list{margin-top:2px}
+.ib-tag.soon{background:#fef3c7;color:#b45309}
+.ib-tag.fin-plate{background:#e0f2fe;color:#0369a1}
+.ib-tag.fin-paint{background:#f3e8ff;color:#7e22ce}
+/* 도금·도장 줄 구분(2026-12-17) */
+.ib-fin-steps{margin-bottom:10px}
+.ib-fin-steps+.ib-fin-steps{margin-bottom:14px}
+.ib-fin-kind{flex:0 0 54px;align-self:stretch;display:grid;place-items:center;border-radius:12px;font-size:14px;font-weight:800;writing-mode:horizontal-tb}
+.ib-fin-kind.fin-plate{background:#e0f2fe;color:#0369a1}
+.ib-fin-kind.fin-paint{background:#f3e8ff;color:#7e22ce}
+.ib-fin-steps.is-paint .ib-step.on{background:#faf5ff;border-color:#e9d5ff}
+.ib-fin-steps.is-plate .ib-step.on{background:#f0f9ff;border-color:#bae6fd}
+/* 업무 진행 흐름 그림 색(2026-12-17: 뺀 숫자 카드의 색을 옮김 — 파랑, 출고가능 초록) + 진행 발주서 칸의 납기임박 빨간 글씨 */
+.ib-flow-step>svg{stroke:#2f6bff;stroke-width:1.7}
+.ib-flow-step.green>svg{stroke:#16a34a}
+.ib-step-warn{font-size:11.5px;font-weight:700;color:#ef4444;white-space:nowrap;cursor:pointer}
+.ib-step-warn:hover{text-decoration:underline}
+/* 흐름 칸이 6개가 되어 왼쪽 칸을 넓힘, 좁으면 납기임박 글씨는 줄바꿈 */
+@media(min-width:901px){.ib-row.r2{grid-template-columns:1.9fr 1fr}}
+.ib-step-warn{white-space:normal;text-align:center;line-height:1.3}
+/* 후처리 현황 낮게(2026-12-17 사용자 요청: 위아래로 너무 큼) — 칸을 가로 한 줄(그림·이름·숫자·설명)로 */
+.ib-fin .ib-h{margin-bottom:10px}
+.ib-fin .ib-fin-steps{gap:6px;margin-bottom:6px}
+.ib-fin .ib-fin-steps+.ib-fin-steps{margin-bottom:10px}
+.ib-fin .ib-fin-kind{flex-basis:46px;border-radius:9px;font-size:13px}
+.ib-fin .ib-step{flex-direction:row;justify-content:flex-start;gap:8px;padding:7px 12px;border-radius:9px;text-align:left}
+.ib-fin .ib-step>svg{width:18px;height:18px;flex:0 0 18px;stroke:#2f6bff;stroke-width:1.8}
+.ib-fin .ib-step b{font-size:13px}
+.ib-fin .ib-step .c{font-size:16px;margin-left:auto;order:3;white-space:nowrap}
+.ib-fin .ib-step .p{width:auto;padding:0;order:2;font-size:11px;justify-content:flex-start}
+.ib-fin .ib-table td,.ib-fin .ib-table th{padding:6px 10px}
+.ib-fin .ib-empty{padding:8px 0}
