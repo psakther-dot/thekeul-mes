@@ -134,3 +134,16 @@
 .sk:not(#_) .sk-item-code{display:block;margin-top:2px}
 /* 왼쪽 메뉴: 재고관리 아래 품목관리(하위 메뉴) */
 @media(min-width:851px){.mes-shell:not(.mes-sidebar-collapsed) .mes-side-nav button.mes-nav-sub{padding-left:34px!important;min-height:36px;font-size:13px}}
+/* 품목관리: 재고 사용 알약 버튼, 쪽 넘기기 */
+.sk:not(#_) .sk-pill{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 12px 0 4px;border-radius:999px;border:1px solid #cbd5e1;background:#f1f5f9;color:#64748b;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;min-width:72px}
+.sk:not(#_) .sk-pill i{width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.sk:not(#_) .sk-pill.on{background:#16a34a;border-color:#16a34a;color:#fff;flex-direction:row-reverse;padding:0 4px 0 12px}
+.sk:not(#_) .sk-pill:disabled{opacity:.6;cursor:default}
+.sk:not(#_) tr.is-on td{background:#f3fbf5}
+.sk:not(#_) .sk-pager{display:flex;align-items:center;gap:6px;margin-left:auto}
+.sk:not(#_) .sk-pager .sk-total{margin:0}
+.sk:not(#_) .sk-field.is-wide{max-width:360px}
+.sk:not(#_) table.is-loading{opacity:.55}
+.sk:not(#_) .sk-seg.sm button{padding:3px 8px;font-size:11.5px}
+.sk:not(#_) .sk-unit-pick{display:flex;gap:8px}
+.sk:not(#_) .sk-unit-pick .sk-btn{min-width:70px}

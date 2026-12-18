@@ -187,7 +187,8 @@ declare
 begin
   if auth.uid() is null then raise exception '로그인이 필요합니다.'; end if;
   if length(q) not between 1 and 100 then return; end if;
-  w := array(select '%'||replace(replace(replace(lower(x), chr(92), chr(92)||chr(92)), '%', chr(92)||'%'), '_', chr(92)||'_')||'%'
+  -- ? = 아무 글자(여러 글자도 됨). 예: 2HSB40*40*?H2.0 → 2HSB40*40*1.5H2.0, 2HSB40*40*2.0H2.0 …
+  w := array(select '%'||replace(replace(replace(replace(lower(x), chr(92), chr(92)||chr(92)), '%', chr(92)||'%'), '_', chr(92)||'_'), '?', '%')||'%'
                from regexp_split_to_table(q, '\s+') x where x <> '' limit 5);
   -- 낱말마다 조건을 따로 붙여야 글자 조각 색인(idx_ecount_products_code_trgm·name·size)을 쓴다
   for i in 1..coalesce(array_length(w,1),0) loop
