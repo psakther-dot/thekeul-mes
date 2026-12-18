@@ -71,14 +71,16 @@ function StagePicker({all,value,onChange,open,onOpen,disabled,cls}:{all:Process[
 
 // isAdmin: 관리자는 고른 발주서를 완전 삭제(되살리기 불가, admin_delete_mes_orders)할 수 있다. '삭제'(작업대기에서 빼기)는 되살릴 수 있다.
 // 발주서 조회에서 바로 작업지시(2026-12-15, 작업대기 메뉴 없앰): 작업대기의 '선택 작업지시'와 같은 방식(모든 품목 공정 없음, 저장된 구분·특이사항은 그대로).
-export async function instructSalesOrders(db:SupabaseClient,targets:{id:string;order_no:string}[]):Promise<{ok:string[];fail:string[]}>{
+// stockUse(2026-12-18 재고관리): 발주서 id → 품목 순서대로 재고에서 쓸 수량. 작업지시 계획에 stockUse로 넣으면 DB 트리거가 재고를 예약
+export async function instructSalesOrders(db:SupabaseClient,targets:{id:string;order_no:string}[],stockUse?:Record<string,number[]>):Promise<{ok:string[];fail:string[]}>{
  const ok:string[]=[],fail:string[]=[];
  for(const r of targets){
   const {data,error}=await db.rpc('get_mes_work_order',{p_order_id:r.id});
   const d=data as Detail|null;
   if(error||!d){fail.push(`${r.order_no}(불러오기 실패)`);continue;}
   const saved=d.plan&&d.plan.revision===d.revision&&Array.isArray(d.plan.lines)&&d.plan.lines.length===d.lines.length?d.plan.lines:null;
-  const linesToSend=toPayload(d.lines.map((item,i)=>simplePlan(saved?normalize(saved[i],item):emptyPlan(item),item)));
+  const use=stockUse?.[r.id];
+  const linesToSend=toPayload(d.lines.map((item,i)=>simplePlan(saved?normalize(saved[i],item):emptyPlan(item),item))).map((p,i)=>use&&use[i]>0?{...p,stockUse:use[i]}:p);
   const res=await db.rpc('instruct_mes_work_order',{p_order_id:r.id,p_revision:d.revision,p_lines:linesToSend});
   if(res.error)fail.push(`${r.order_no}(${res.error.message})`);else ok.push(r.order_no);
  }

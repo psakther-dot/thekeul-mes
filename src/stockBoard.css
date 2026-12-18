@@ -1,0 +1,123 @@
+/* 재고관리(2026-12-18, 시안 C: docs/mockup/inventory.html). 출고관리(dispatchList.css)와 같은 모양 */
+.sk:not(#_){--sk-blue:#2f6bff;--sk-ink:#1d2433;--sk-sub:#64748b;--sk-line:#dfe5ee;color:var(--sk-ink);font-size:13px;letter-spacing:-.01em}
+.sk:not(#_) button{font:inherit;box-shadow:none;min-height:0}
+.sk:not(#_) small{font-size:11.5px}
+.sk:not(#_) .sk-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px}
+.sk:not(#_) .sk-head h2{margin:0;font-size:18px;font-weight:800}
+.sk:not(#_) .sk-head .hint{margin:4px 0 0;color:var(--sk-sub);font-size:12.5px}
+.sk:not(#_) .sk-head-r{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0}
+.sk:not(#_) .sk-btn{height:34px;padding:0 14px;border:1px solid var(--sk-line);border-radius:8px;background:#fff;color:#334155;font-size:12.5px;font-weight:700;white-space:nowrap;cursor:pointer}
+.sk:not(#_) .sk-btn.sm{height:28px;padding:0 10px;font-size:12px}
+.sk:not(#_) .sk-btn.pri{background:var(--sk-blue);border-color:var(--sk-blue);color:#fff}
+.sk:not(#_) .sk-btn.grn{background:#16a34a;border-color:#16a34a;color:#fff}
+.sk:not(#_) .sk-btn.org{border-color:#fdba74;color:#c2410c}
+.sk:not(#_) .sk-btn.ghost{border-color:transparent;background:#f1f4f9;color:#64748b}
+.sk:not(#_) .sk-btn:disabled{opacity:.45;cursor:default}
+.sk:not(#_) .sk-msg{margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#f3f7ff;color:#1e3a8a;font-size:12.5px}
+.sk:not(#_) .sk-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.sk:not(#_) .sk-kpis button{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #eef0f5;border-radius:10px;background:#fff;padding:10px 14px;text-align:left;cursor:pointer;color:var(--sk-ink);height:auto}
+.sk:not(#_) .sk-kpis button:hover{background:#f8fafd}
+.sk:not(#_) .sk-kpis button.on{border-color:#b9cdfb;background:#f3f7ff}
+.sk:not(#_) .sk-kpis span{display:flex;flex-direction:column;gap:2px}
+.sk:not(#_) .sk-kpis b{font-size:12.5px;color:#475569}
+.sk:not(#_) .sk-kpis small{font-size:11px;color:#94a3b8;font-weight:600;white-space:nowrap}
+.sk:not(#_) .sk-kpis strong{font-size:20px;font-weight:800}
+.sk:not(#_) .k2 strong{color:#b91c1c}.sk:not(#_) .k3 strong{color:#15803d}.sk:not(#_) .k4 strong{color:#c2410c}
+.sk:not(#_) .sk-panel{border:1px solid #fde68a;background:#fffbeb;border-radius:10px;padding:10px 14px;margin-bottom:12px}
+.sk:not(#_) .sk-panel.is-cand{border-color:#bbf7d0;background:#f0fdf4}
+.sk:not(#_) .sk-panel h4{margin:0;font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sk:not(#_) .sk-panel h4 small{color:var(--sk-sub);font-weight:500}
+.sk:not(#_) .sk-panel table{width:100%;border-collapse:collapse;margin-top:8px}
+.sk:not(#_) .sk-panel th{text-align:left;color:#78716c;font-size:11.5px;font-weight:700;padding:5px 8px;border-bottom:1px solid rgba(0,0,0,.06)}
+.sk:not(#_) .sk-panel td{padding:6px 8px;border-bottom:1px solid rgba(0,0,0,.04);font-size:12.5px}
+.sk:not(#_) .sk-panel td small{color:var(--sk-sub)}
+.sk:not(#_) .sk-fold{border:0;background:none;padding:0 2px;color:#92400e;cursor:pointer;font-size:13px}
+.sk:not(#_) .sk-count{margin-left:auto;font-size:12px;color:#92400e;font-weight:700}
+.sk:not(#_) .sk-empty-s{margin:6px 0 2px;color:var(--sk-sub);font-size:12px}
+.sk:not(#_) .sk-acts{display:flex;gap:4px;justify-content:flex-end}
+.sk:not(#_) .sk-new{margin-left:6px;padding:1px 6px;border-radius:5px;background:#dbeafe;color:#1d4ed8;font-size:11px;font-weight:700}
+.sk:not(#_) .sk-tabs{display:flex;gap:2px;border-bottom:1px solid #e9edf3;margin:4px 0 0}
+.sk:not(#_) .sk-tabs button{border:0;background:none;padding:10px 16px;font-weight:700;color:#94a3b8;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;border-radius:0}
+.sk:not(#_) .sk-tabs button.on{color:var(--sk-ink);border-bottom-color:var(--sk-blue)}
+.sk:not(#_) .sk-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 10px}
+.sk:not(#_) .sk-field{position:relative;flex:1;min-width:140px;max-width:230px;margin:0}
+.sk:not(#_) .sk-field input{width:100%;height:34px;border:1px solid var(--sk-line);border-radius:8px;padding:0 10px 0 30px;font:inherit;font-size:12.5px;background:#fff;margin:0}
+.sk:not(#_) .sk-field::before{content:"";position:absolute;left:11px;top:50%;width:9px;height:9px;border:1.6px solid #94a3b8;border-radius:50%;transform:translateY(-60%)}
+.sk:not(#_) .sk-field::after{content:"";position:absolute;left:20px;top:50%;width:1.6px;height:5px;background:#94a3b8;transform:translateY(2px) rotate(-45deg)}
+.sk:not(#_) .sk-seg{display:inline-flex;background:#f1f4f9;border-radius:10px;padding:3px;gap:2px}
+.sk:not(#_) .sk-seg button{border:0;background:transparent;border-radius:8px;padding:6px 12px;height:auto;font-size:12px;font-weight:650;color:#64748b;display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.sk:not(#_) .sk-seg button i{font-style:normal;background:#e2e8f0;color:#475569;border-radius:9px;padding:0 7px;font-size:11px;line-height:17px}
+.sk:not(#_) .sk-seg button.on{background:#fff;color:var(--sk-ink);box-shadow:0 1px 3px rgba(20,30,60,.12)}
+.sk:not(#_) .sk-seg button.on i{background:var(--sk-blue);color:#fff}
+.sk:not(#_) .sk-total{margin-left:auto;color:var(--sk-sub);font-size:12px;white-space:nowrap}
+.sk:not(#_) .sk-table{border:1px solid #e9edf3;border-radius:10px;overflow-x:auto;background:#fff}
+.sk:not(#_) .sk-table table{width:100%;border-collapse:collapse}
+.sk:not(#_) .sk-table th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:12px;text-align:left;padding:9px 10px;border-bottom:1px solid #e9edf3;white-space:nowrap}
+.sk:not(#_) .sk-table td{padding:9px 10px;border-bottom:1px solid #f1f4f8;white-space:nowrap;vertical-align:middle}
+.sk:not(#_) .num{text-align:right;font-variant-numeric:tabular-nums}
+.sk:not(#_) .sk-table th.num{text-align:right}
+.sk:not(#_) .sk-row{cursor:pointer}
+.sk:not(#_) .sk-row:hover td{background:#f7faff}
+.sk:not(#_) .sk-row.is-off td{opacity:.55}
+.sk:not(#_) .sk-day td{background:#f7f9fc;color:#475569;font-weight:700;font-size:12px;padding:7px 12px}
+.sk:not(#_) .sk-empty{text-align:center;color:#94a3b8;padding:26px 10px}
+.sk:not(#_) .sk-sub{color:var(--sk-sub);font-size:11.5px}
+.sk:not(#_) .sk-big{font-size:14px;font-weight:800}
+.sk:not(#_) .sk-red{color:#b91c1c}
+.sk:not(#_) .sk-blue{color:var(--sk-blue)}
+.sk:not(#_) .sk-gauge{position:relative;display:inline-block;width:70px;height:6px;border-radius:4px;background:#eef1f6;vertical-align:middle;margin-left:8px;overflow:hidden}
+.sk:not(#_) .sk-gauge i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#22c55e}
+.sk:not(#_) .sk-gauge.is-low i{background:#f59e0b}.sk:not(#_) .sk-gauge.is-out i{background:#ef4444}
+.sk:not(#_) .sk-st{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11.5px;font-weight:700}
+.sk:not(#_) .sk-st.ok{background:#dcfce7;color:#15803d}.sk:not(#_) .sk-st.low{background:#fff1dc;color:#b45309}.sk:not(#_) .sk-st.out{background:#fee2e2;color:#b91c1c}
+.sk:not(#_) .sk-kd{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:700}
+.sk:not(#_) .sk-kd.fg{background:#e0e7ff;color:#3b4fd8}.sk:not(#_) .sk-kd.buy{background:#e0f2fe;color:#0369a1}
+.sk:not(#_) .sk-io{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:700}
+.sk:not(#_) .sk-io.in{background:#dcfce7;color:#15803d}.sk:not(#_) .sk-io.out{background:#fee2e2;color:#b91c1c}.sk:not(#_) .sk-io.adj{background:#fef3c7;color:#b45309}
+.sk:not(#_) .sk-q-in{color:#15803d}.sk:not(#_) .sk-q-out{color:#b91c1c}.sk:not(#_) .sk-q-adj{color:#b45309}
+/* 팝업 */
+.sk:not(#_) .sk-ov,.sk.sk-ov:not(#_){position:fixed;inset:0;z-index:2100;background:rgba(15,23,42,.38);display:grid;place-items:center;padding:20px}
+.sk:not(#_) .sk-pop{width:min(820px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column;background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.25);overflow:hidden;text-align:left}
+.sk:not(#_) .sk-pop.is-form{width:min(600px,100%)}
+.sk:not(#_) .sk-pop.is-wide{width:min(960px,100%)}
+.sk:not(#_) .sk-pop-h{display:flex;align-items:center;gap:8px;padding:14px 20px;border-bottom:1px solid #eef1f6;flex-wrap:wrap}
+.sk:not(#_) .sk-pop-h h3{margin:0 4px 0 0;font-size:16px;font-weight:800}
+.sk:not(#_) .sk-x{margin-left:auto;width:32px;height:32px;padding:0;border:1px solid var(--sk-line);border-radius:8px;background:#fff;color:#475569;font-size:14px;cursor:pointer}
+.sk:not(#_) .sk-pop-b{padding:14px 20px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.sk:not(#_) .sk-pop-b h4{margin:0 0 6px;font-size:12.5px;color:#475569}
+.sk:not(#_) .sk-pop-b p{margin:0}
+.sk:not(#_) .sk-pop-f{display:flex;align-items:center;gap:6px;padding:12px 20px;border-top:1px solid #eef1f6;background:#fafbfd}
+.sk:not(#_) .sk-fill{flex:1}
+.sk:not(#_) .sk-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sk:not(#_) .sk-nums div{border:1px solid #edf0f5;border-radius:8px;padding:9px 12px}
+.sk:not(#_) .sk-nums small{color:var(--sk-sub);font-weight:600}
+.sk:not(#_) .sk-nums b{display:block;font-size:17px;margin-top:2px}
+.sk:not(#_) .sk-form{display:grid;grid-template-columns:100px 1fr;gap:10px 12px;align-items:center}
+.sk:not(#_) .sk-form>label{color:#475569;font-weight:700;font-size:12.5px;margin:0}
+.sk:not(#_) .sk-form input,.sk:not(#_) .sk-form select{height:36px;border:1px solid var(--sk-line);border-radius:8px;padding:0 10px;font:inherit;font-size:13px;width:100%;margin:0;background:#fff}
+.sk:not(#_) .sk-form input[type=checkbox]{width:16px;height:16px}
+.sk:not(#_) .sk-check{display:flex;align-items:center;gap:6px;font-weight:500 !important}
+.sk:not(#_) .sk-pick{display:flex;gap:6px}
+.sk:not(#_) .sk-pick select{flex:1;min-width:0}
+.sk:not(#_) .sk-newitem{display:grid;grid-template-columns:1fr 1fr 80px 90px;gap:6px;align-items:center}
+.sk:not(#_) .sk-newitem small{grid-column:1/-1}
+.sk:not(#_) .sk-newitem button{grid-column:1/-1;justify-self:start}
+.sk:not(#_) .sk-qty{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sk:not(#_) .sk-qty input{width:160px}
+.sk:not(#_) .sk-warn{color:#b91c1c;font-weight:700;font-size:12.5px}
+.sk:not(#_) .sk-inst{border:1px solid #edf0f5;border-radius:10px;overflow:hidden}
+.sk:not(#_) .sk-inst .sk-table{border:0;border-radius:0}
+.sk:not(#_) .sk-inst-h{display:flex;align-items:baseline;gap:8px;padding:8px 12px;background:#fafbfd;border-bottom:1px solid #edf0f5}
+.sk:not(#_) .sk-inst-h span{color:var(--sk-sub);flex:1}
+.sk:not(#_) .sk-inst-h small{color:#94a3b8}
+.sk:not(#_) .sk-inst tr.is-stock td{background:#fffbeb}
+.sk:not(#_) .sk-use{width:80px;height:30px;text-align:right;border:1px solid var(--sk-line);border-radius:6px;padding:0 6px;font:inherit;margin:0}
+.sk:not(#_) .sk-use.is-bad{border-color:#ef4444;background:#fef2f2}
+@media(max-width:900px){
+ .sk:not(#_) .sk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sk:not(#_) .sk-head{flex-direction:column}
+ .sk:not(#_) .sk-nums{grid-template-columns:repeat(2,1fr)}
+ .sk:not(#_) .sk-newitem{grid-template-columns:1fr 1fr}
+}
+/* 작업지시서 수량 칸의 재고 사용 표시(FieldWorkOrder) */
+.fw-stock-use{display:block;color:#b45309 !important;font-weight:700}
