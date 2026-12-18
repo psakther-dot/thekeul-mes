@@ -121,3 +121,16 @@
 }
 /* 작업지시서 수량 칸의 재고 사용 표시(FieldWorkOrder) */
 .fw-stock-use{display:block;color:#b45309 !important;font-weight:700}
+/* 품목관리(StockItemMaster) */
+.sk:not(#_) .sk-pop.is-form.is-wide{width:min(820px,100%)}
+.sk:not(#_) .sk-code{display:inline-block;padding:2px 8px;border-radius:6px;background:#eef2f7;color:#334155;font-family:ui-monospace,Consolas,monospace;font-size:12px;font-weight:700;white-space:nowrap}
+.sk:not(#_) .sk-code.big{font-size:14px;padding:5px 10px}
+.sk:not(#_) .sk-pick .sk-code,.sk:not(#_) .sk-pick .sk-st{align-self:center}
+.sk:not(#_) .sk-esearch{display:flex;flex-direction:column;gap:10px}
+.sk:not(#_) .sk-esearch-bar{display:flex;gap:6px}
+.sk:not(#_) .sk-esearch-bar input{flex:1;min-width:0;height:38px;border:1px solid var(--sk-line);border-radius:8px;padding:0 12px;font:inherit;font-size:14px;margin:0}
+.sk:not(#_) .sk-esearch-list{max-height:min(420px,50vh);overflow:auto}
+.sk:not(#_) .sk-link{border:0;background:none;padding:0;color:#176ad4;font:inherit;text-decoration:underline;cursor:pointer}
+.sk:not(#_) .sk-item-code{display:block;margin-top:2px}
+/* 왼쪽 메뉴: 재고관리 아래 품목관리(하위 메뉴) */
+@media(min-width:851px){.mes-shell:not(.mes-sidebar-collapsed) .mes-side-nav button.mes-nav-sub{padding-left:34px!important;min-height:36px;font-size:13px}}
