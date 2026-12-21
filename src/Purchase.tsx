@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {Pager,savedPageSize} from './StockBoard';
+import {Pager,savedPageSize,matchStock,type StockItem} from './StockBoard';
 import type {OrderStockRow} from './orderStock';
 import './stockBoard.css';
 import './purchase.css';
@@ -120,10 +120,12 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
   setMsg(error?'처리 실패: '+error.message:action==='order'?`${r.item_name} → 주문함`:action==='unorder'?`${r.item_name} → 요청됨으로 되돌림`:`${r.item_name} 구매요청을 취소했습니다.`);
   void load();
  }
- function openRecv(r:PurchaseRow){const has=!!r.stock_item_id;setRecv({r,qty:String(Math.max(0,r.qty-r.received_qty)),toStock:has,reserve:has&&!!r.line_id});}
+ // 입고할 재고 품목: 요청 때 찾아 둔 것, 없으면 지금 다시 찾기(그사이 품목관리에서 재고 사용을 켰을 수 있음)
+ const stockFor=(r:PurchaseRow)=>(r.stock_item_id?stock[r.stock_item_id]:undefined)||(matchStock(Object.values(stock) as unknown as StockItem[],r.item_code,r.item_name,r.spec,r.unit) as unknown as StockLite|undefined);
+ function openRecv(r:PurchaseRow){const has=!!stockFor(r);setRecv({r,qty:String(Math.max(0,r.qty-r.received_qty)),toStock:has,reserve:has&&!!r.line_id});}
  async function receive(){
   if(!recv)return;const n=Number(recv.qty);if(!(n>0)){setMsg('입고 수량을 확인하세요.');return;}
-  setBusy(true);const {data,error}=await db.rpc('receive_mes_purchase_request',{p_id:recv.r.id,p_qty:n,p_to_stock:recv.toStock,p_reserve:recv.toStock&&recv.reserve});setBusy(false);
+  setBusy(true);const {data,error}=await db.rpc('receive_mes_purchase_request',{p_id:recv.r.id,p_qty:n,p_to_stock:!!recvItem&&recv.toStock,p_reserve:!!recvItem&&recv.toStock&&recv.reserve});setBusy(false);
   if(error){setMsg('입고 실패: '+error.message);return;}
   const d=(data||{}) as {status?:string;stock_in?:boolean;reserved?:number};
   setMsg(`${recv.r.item_name} ${fmt(n)} ${recv.r.unit} 입고${d.stock_in?' · 재고관리에 구매 입고로 기록':''}${Number(d.reserved)>0?` · ${recv.r.order_no}에 ${fmt(Number(d.reserved))} 예약`:''}${d.status==='ordered'?' (덜 들어와 나머지는 주문함으로 남음)':''}`);
@@ -133,7 +135,7 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
   return d<0?<span className="pr-late">{md(r.need_date)} · {-d}일 지남</span>:d<=2?<span className="pr-soon">{md(r.need_date)} · {d?`${d}일 남음`:'오늘'}</span>:<span>{md(r.need_date)}</span>;};
  const KPI:[Filter,string,string,number][]=[['requested','요청됨','주문 기다림',cnt('requested')],['ordered','주문함','입고 기다림',cnt('ordered')],['late','필요일 지남','요청됨·주문함',rows.filter(isLate).length],['received','이번 달 입고','입고 처리한 건',monthIn]];
  const kcls:Record<string,string>={requested:'k-req',ordered:'k-ord',late:'k-late',received:'k-in'};
- const recvItem=recv?.r.stock_item_id?stock[recv.r.stock_item_id]:undefined;
+ const recvItem=recv?stockFor(recv.r):undefined;
  return <section className="sk pr">
   <div className="sk-head"><div><h2>구매</h2><p className="hint">발주서 조회 팝업에서 올린 구매요청을 모아 봅니다. 구매 담당이 주문하면 "주문함 표시", 물건이 오면 "입고"를 누릅니다(재고관리 구매품에 구매 입고로 기록). 이카운트로는 보내지 않습니다.</p></div>
    <div className="sk-head-r"><button type="button" className="sk-btn ghost" onClick={()=>void load()}>새로고침</button></div></div>
@@ -173,10 +175,13 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
      <label>주문 수량</label><div>{fmt(recv.r.qty)} {recv.r.unit} <span className="sk-sub">(이전 입고 {fmt(recv.r.received_qty)})</span></div>
      <label htmlFor="pr-recv-qty">이번 입고</label><div className="sk-qty"><input id="pr-recv-qty" className="pr-in" type="number" min="0" step="any" inputMode="decimal" value={recv.qty} onChange={e=>setRecv({...recv,qty:e.target.value})}/> {recv.r.unit}{Number(recv.qty)>0&&Number(recv.qty)<recv.r.qty-recv.r.received_qty&&<small className="sk-sub">나머지 {fmt(recv.r.qty-recv.r.received_qty-Number(recv.qty))}는 주문함으로 남음</small>}</div>
     </div>
-    <label className="pr-chk"><input type="checkbox" checked={recv.toStock} onChange={e=>setRecv({...recv,toStock:e.target.checked,reserve:e.target.checked&&recv.reserve})}/><span><b>재고관리에 구매 입고로 기록</b>
-     <small>{recvItem?`${recvItem.kind} · ${recvItem.item_name}${recvItem.item_code?` (코드 ${recvItem.item_code}, ${recvItem.unit})`:` (${recvItem.unit})`} · 지금 재고 ${fmt(recvItem.on_hand)} → ${fmt(recvItem.on_hand+(Number(recv.qty)||0))}`:'요청할 때 맞는 재고 품목이 없었습니다. 켜고 입고하면 지금 다시 찾아보고, 없으면 품목관리에서 먼저 재고 품목으로 등록하라고 알려 드립니다.'}</small></span></label>
-    {recv.r.line_id&&<label className="pr-chk is-grey"><input type="checkbox" checked={recv.toStock&&recv.reserve} disabled={!recv.toStock} onChange={e=>setRecv({...recv,reserve:e.target.checked})}/><span><b>{recv.r.order_no} {recv.r.line_no}번 품목에 바로 예약</b>
-     <small>그 품목이 출고완료될 때 이 재고에서 빠지도록 잡아 둡니다(아직 출고 안 된 수량까지만). 재고관리 "예약"에 보입니다.</small></span></label>}
+    {recvItem?<>
+     <label className="pr-chk"><input type="checkbox" checked={recv.toStock} onChange={e=>setRecv({...recv,toStock:e.target.checked,reserve:e.target.checked&&recv.reserve})}/><span><b>재고에 더하기</b>
+      <small>재고관리 "{recvItem.item_name}{recvItem.spec?` ${recvItem.spec}`:''}" 재고가 {fmt(recvItem.on_hand)} → <b>{fmt(recvItem.on_hand+(Number(recv.qty)||0))} {recvItem.unit}</b>로 늘어납니다.</small></span></label>
+     {recv.r.line_id&&<label className="pr-chk is-grey"><input type="checkbox" checked={recv.toStock&&recv.reserve} disabled={!recv.toStock} onChange={e=>setRecv({...recv,reserve:e.target.checked})}/><span><b>{recv.r.order_no} 발주서 몫으로 찜해 두기</b>
+      <small>들어온 물건을 이 발주서({recv.r.line_no}번 품목)가 쓰도록 잡아 둡니다. 다른 발주서가 가져다 쓰지 못하고, 이 발주서가 출고될 때 재고에서 빠집니다.</small></span></label>}
+    </>:<p className="pr-chk is-grey" style={{cursor:'default'}}><span><b>재고 수량은 바뀌지 않습니다</b>
+     <small>"{recv.r.item_name}{recv.r.spec?` ${recv.r.spec}`:''}"은(는) 재고관리에서 관리하는 품목이 아니라서, 입고를 눌러도 구매 상태만 "입고됨"으로 바뀝니다. 재고로도 관리하려면 먼저 왼쪽 메뉴 "품목관리"에서 이 품목을 찾아 "재고 사용"을 켠 뒤 입고하세요.</small></span></p>}
    </div>
    <div className="sk-pop-f"><span className="sk-fill"/><button type="button" className="sk-btn" onClick={()=>setRecv(null)} disabled={busy}>취소</button><button type="button" className="sk-btn grn" disabled={busy||!(Number(recv.qty)>0)} onClick={()=>void receive()}>{busy?'저장 중…':'입고'}</button></div>
   </div></div>}
