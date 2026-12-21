@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>작업지시서 상세 화면 — 시안 5개 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--ink:#1d2433;--sub:#64748b;--mute:#94a3b8;--line:#e3e8f0;--blue:#2f6bff;--navy:#1e3a5f;--green:#15803d;--red:#b91c1c}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#dfe4ec;color:var(--ink);font-size:13.5px;letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar b{margin-right:6px}
+.bar button{border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px;font-weight:700;font-size:12.5px}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.bar .sep{width:1px;height:22px;background:#475569;margin:0 6px}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:9px 18px;font-size:13px;color:#5b4a14;line-height:1.6}
+.wrap{padding:22px;display:flex;justify-content:center}
+.frame{background:#f4f6fa;border-radius:14px;box-shadow:0 8px 30px rgba(15,23,42,.15);padding:20px;transition:width .2s}
+.v{display:none}
+small.l{display:block;font-size:11.5px;font-weight:600;color:#8a93a6;margin-bottom:2px}
+.empty{color:#b3bccb}
+.warn{color:#b91c1c;font-weight:800}
+.navbtn{display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px}
+.navbtn span{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-weight:700;font-size:12.5px;color:#334155}
+.chk{display:inline-grid;place-items:center;min-width:64px;height:34px;border-radius:8px;font-weight:800;font-size:13px;border:0;background:var(--navy);color:#fff}
+.chk.done{background:#dcfce7;color:var(--green);border:1px solid #86efac}
+.by{display:block;font-size:11px;color:#17664e;margin-top:3px}
+.stk{display:flex;flex-direction:column;line-height:1.25}.stk b{color:var(--green)}.stk b.o{color:var(--red)}.stk small{color:var(--mute);font-size:11px}
+.tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:800}
+.tag.ok{background:#dcfce7;color:var(--green)}.tag.st{background:#e0f2fe;color:#0369a1}.tag.wait{background:#eef2f7;color:#64748b}
+.pbar{height:8px;background:#e5e9f0;border-radius:6px;overflow:hidden}.pbar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#16a34a)}
+.filters{display:flex;gap:6px;align-items:center}
+.filters span{border-radius:16px;padding:5px 13px;font-weight:700;font-size:12.5px;background:#eef2f7;color:#475569}
+.filters span.on{background:var(--navy);color:#fff}
+.filters em{font-style:normal;opacity:.7;margin-left:3px}
+.mbtn{border-radius:8px;padding:7px 14px;font-weight:800;font-size:13px;border:1px solid var(--line);background:#fff;color:#334155}
+.mbtn.pri{background:var(--navy);color:#fff;border-color:var(--navy)}
+
+/* 1 종이 다듬기 */
+.p1 .paper{background:#fff;border:1px solid #cfd6e0;border-radius:6px;padding:22px 26px}
+.p1 .tt{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;border-bottom:3px double #1d2433;padding-bottom:8px;margin-bottom:12px}
+.p1 .tt .lg{font-weight:800}.p1 .tt .lg b{color:#c81e1e;margin-right:4px}.p1 .tt strong{font-size:24px;letter-spacing:.3em}.p1 .tt .no{text-align:right;font-weight:800}
+.p1 table.meta{width:100%;border-collapse:collapse;font-size:13.5px}
+.p1 table.meta th{background:#f3f5f8;width:100px;text-align:center;font-weight:700;color:#475569;border:1px solid #cfd6e0;padding:7px}
+.p1 table.meta td{border:1px solid #cfd6e0;padding:7px 10px}
+.p1 table.meta td.big{font-size:16px;font-weight:800}
+.p1 table.meta tr.note th{background:#fff1d6;color:#b45309}.p1 table.meta tr.note td{background:#fffaf0}
+.p1 .sum{display:flex;align-items:center;gap:14px;margin:14px 0 8px}
+.p1 .sum .pbar{flex:1;max-width:260px}
+.p1 table.it{width:100%;border-collapse:collapse;font-size:13.5px}
+.p1 table.it th{background:#eef1f6;border:1px solid #cfd6e0;padding:6px;font-weight:700;color:#334155}
+.p1 table.it td{border:1px solid #dfe4ec;padding:7px 8px;text-align:center}
+.p1 table.it td.l{text-align:left}.p1 table.it tr.d td{background:#f6fdf8}
+
+/* 2 카드 (발주서 팝업과 같은 모양) */
+.p2 .head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.p2 .head .no{background:#eaf1ff;color:#1d4ed8;font-weight:800;font-size:12px;border-radius:6px;padding:3px 8px}
+.p2 .head strong{font-size:19px}.p2 .head .due{border:1px solid #fecaca;background:#fef2f2;color:var(--red);font-weight:700;font-size:12px;border-radius:12px;padding:2px 10px}
+.p2 .top{display:grid;grid-template-columns:1fr 250px;gap:10px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;min-width:0}
+.card h5{font-size:12px;color:#3b5bdb;margin-bottom:6px}
+.p2 .ci{display:grid;grid-template-columns:1fr 1fr;gap:16px}.p2 .ci .pp{border-left:1px solid #eef1f6;padding-left:16px;display:grid;gap:6px}
+.p2 .when .r{display:flex;justify-content:space-between;margin-bottom:5px}.p2 .when .r span{color:var(--sub);font-weight:700;font-size:12px}.p2 .when .r b.big{font-size:20px;color:var(--red)}
+.p2 .row{display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-top:10px}
+.p2 .note{background:#fff7e6;border-color:#fde2a8}.p2 .note h5{color:#b45309}
+.p2 .tbl{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:8px}
+.p2 table{width:100%;border-collapse:collapse}.p2 th{background:#f6f8fb;color:#5b6b82;font-size:12px;text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+.p2 td{padding:10px;border-bottom:1px solid #f1f4f8}.p2 td.n{text-align:right;font-weight:800}.p2 tr.d{background:#f7fdf9}
+.p2 .bar2{display:flex;align-items:center;gap:12px;margin-top:14px}
+
+/* 3 체크리스트 (현장 태블릿) */
+.p3 .hd{background:#fff;border-radius:14px;border:1px solid var(--line);padding:14px 18px;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
+.p3 .hd strong{font-size:19px}.p3 .hd .sub{color:var(--sub);margin-top:2px}
+.p3 .ring{width:78px;height:78px;border-radius:50%;background:conic-gradient(#16a34a 0 33%,#e5e9f0 33% 100%);display:grid;place-items:center}
+.p3 .ring div{width:60px;height:60px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;line-height:1.1;text-align:center}
+.p3 .ring small{display:block;font-size:10.5px;color:var(--sub);font-weight:700}
+.p3 .alert{margin-top:10px;border-radius:12px;background:#fff7e6;border:1px solid #fde2a8;padding:10px 14px;color:#92400e;font-weight:800;font-size:14px}
+.p3 .info{margin-top:8px;color:var(--sub);font-size:12.5px;display:flex;flex-wrap:wrap;gap:4px 16px}
+.p3 .list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.p3 .it{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:36px 1fr auto auto;gap:12px;align-items:center}
+.p3 .it .no{width:30px;height:30px;border-radius:8px;border:1px solid #d5dbe5;display:grid;place-items:center;font-weight:800;color:#64748b}
+.p3 .it .nm{font-weight:800;font-size:15px}.p3 .it .sp{color:var(--sub);font-size:12.5px;margin-top:2px}
+.p3 .it .q{text-align:right}.p3 .it .q b{font-size:20px}.p3 .it .q span{color:var(--sub);margin-left:3px}
+.p3 .it .big{width:96px;height:48px;border-radius:12px;font-size:15px;font-weight:800;border:2px solid var(--navy);background:#fff;color:var(--navy)}
+.p3 .it.d{background:#f3fbf6;border-color:#bbf7d0}.p3 .it.d .big{background:#16a34a;border-color:#16a34a;color:#fff}
+.p3 .it.st{border-left:5px solid #0ea5e9}
+
+/* 4 좌우 분할 */
+.p4 .sp{display:grid;grid-template-columns:300px 1fr;gap:14px;align-items:start}
+.p4 .side{display:flex;flex-direction:column;gap:10px;position:sticky;top:60px}
+.p4 .side .cust{font-size:18px;font-weight:800}
+.p4 .side .dates{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.p4 .side .dates b.r{color:var(--red);font-size:17px}
+.p4 .tbl{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.p4 table{width:100%;border-collapse:collapse}.p4 th{background:#f6f8fb;color:#5b6b82;font-size:12px;text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+.p4 td{padding:10px;border-bottom:1px solid #f1f4f8}.p4 td.n{text-align:right;font-weight:800}.p4 tr.d{background:#f7fdf9}
+.p4 .tophead{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+
+/* 5 진행 강조 + 상태별 묶음 */
+.p5 .kpi{display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:10px}
+.p5 .kpi .card b{font-size:26px;display:block;line-height:1.1}.p5 .kpi .card span{color:var(--sub);font-weight:700;font-size:12px}
+.p5 .kpi .main strong{font-size:18px}.p5 .kpi .main .sub{color:var(--sub)}
+.p5 .strip{display:flex;flex-wrap:wrap;gap:6px 18px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-top:10px;font-size:13px}
+.p5 .strip b{color:var(--sub);font-size:12px;margin-right:4px}
+.p5 .grp{margin-top:14px}
+.p5 .grp h4{display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:6px}
+.p5 .grp h4 em{font-style:normal;background:#eef2f7;border-radius:10px;padding:0 8px;font-size:12px;color:#475569}
+.p5 .grp.done h4{color:var(--green)}
+.p5 .tbl{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.p5 table{width:100%;border-collapse:collapse}.p5 th{background:#f6f8fb;color:#5b6b82;font-size:12px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+.p5 td{padding:9px 10px;border-bottom:1px solid #f1f4f8}.p5 td.n{text-align:right;font-weight:800}
+.p5 .fold{background:#f7fdf9;border:1px dashed #86efac;border-radius:12px;padding:10px 14px;color:var(--green);font-weight:700}
+</style>
+</head>
+<body>
+<div class="bar">
+ <b>작업지시서 상세</b>
+ <button data-v="1" class="on">시안 1 · 종이 서류 다듬기</button>
+ <button data-v="2">시안 2 · 발주서 팝업과 같은 카드</button>
+ <button data-v="3">시안 3 · 큰 체크리스트(태블릿)</button>
+ <button data-v="4">시안 4 · 왼쪽 정보 + 오른쪽 품목</button>
+ <button data-v="5">시안 5 · 진행 숫자 + 상태별 묶음</button>
+ <span class="sep"></span><b>화면 폭</b>
+ <button data-w="1180" class="on">PC</button>
+ <button data-w="768">태블릿</button>
+</div>
+<div class="desc" id="desc"></div>
+<div class="wrap"><div class="frame" id="frame"><div id="area"></div></div></div>
+
+<script>
+// 예시 데이터(가짜). [품목명, 두께, 규격, 단위, 수량, 재고(현재고,이 발주서 사용,0이면 빨강), 적요, 상태(done/stock/wait), 완료한 사람]
+const O={no:'S-0114',cust:'(주)가나이엔지',proj:'(주)○○ 데이터센터 신축공사',due:'2026-12-16',dueS:'12-16(수)',late:5,odate:'2026-12-11',remark:'TH26A-00000',note:'****층별 포장**** 하차 시 지게차 없음',cc:'홍길동 차장님',oc:'김철수 부장 010-0000-0000',addr:'경기도 ○○시 ○○구 ○○로 641 N4번 게이트',freight:'가나청구/대신-현택'};
+const L=[
+ ['C/D VER ELBOW(OUT)(GI+주황)','2.3T','W400*H100(렁조립)','EA',1,null,'R300','wait'],
+ ['C/D V/E COVER(OUT)(GI+주황)','1.6T','W400*H100','EA',2,null,'R300','wait'],
+ ['CABLE TRAY(H.D.G)','1.8T','W300*H100','M',60,['200 M','60 사용',false],'','stock'],
+ ['C/T COVER(H.D.G)','2.3T','W300F','M',30,['0 M','',true],'','done','이출하 12-20'],
+ ['HANGER CHANNEL(H.D.G)','2.3T','40*40*L950','EA',24,null,'9장','wait'],
+ ['전산볼트','','3/8 3M','EA',60,null,'','done','이출하 12-19'],
+];
+const SHIP=['대신-현불택배','','','EA',1];
+const nDone=L.filter(l=>l[7]==='done').length, N=L.length, pct=Math.round(nDone/N*100);
+const stk=s=>s?`<span class="stk"><b class="${s[2]?'o':''}">${s[0]}</b>${s[1]?`<small>${s[1]}</small>`:''}</span>`:'<span class="empty">—</span>';
+const state=l=>l[7]==='done'?'<span class="tag ok">완료</span>':l[7]==='stock'?'<span class="tag st">재고있음</span>':'<span class="tag wait">미완료</span>';
+const act=l=>l[7]==='done'?`<span class="chk done">완료 ✓</span><span class="by">${l[8]}</span>`:'<span class="chk">완료</span>';
+const noteLines=O.note.replace(/(\*{2,}[^*]+\*{2,})/,'<span class="warn">$1</span>');
+const filters=`<div class="filters"><span class="on">전체<em>${N}</em></span><span>미완료<em>${N-nDone}</em></span><span>완료<em>${nDone}</em></span></div>`;
+const navbtn='<div class="navbtn"><span>⛶ 전체화면</span><span>🖨 인쇄</span></div>';
+
+const V={
+1:()=>`<div class="p1">${navbtn}<div class="paper">
+ <div class="tt"><span class="lg"><b>TK</b>더클이엔지</span><strong>작업지시서</strong><span class="no">${O.no}</span></div>
+ <table class="meta"><tr><th>거래처명</th><td class="big">${O.cust}</td><th>납기일자</th><td class="big" style="color:#b91c1c">${O.due} <span class="tag" style="background:#fef2f2;color:#b91c1c">${O.late}일 지남</span></td></tr>
+ <tr><th>프로젝트</th><td colspan="3">${O.proj}</td></tr>
+ <tr><th>거래처 담당자</th><td>${O.cc}</td><th>당사 담당자</th><td>${O.oc}</td></tr>
+ <tr><th>현장주소</th><td>${O.addr}</td><th>운임부담</th><td>${O.freight}</td></tr>
+ <tr><th>비고</th><td colspan="3">${O.remark}</td></tr>
+ <tr class="note"><th>특이사항</th><td colspan="3">${noteLines}</td></tr></table>
+ <div class="sum"><b>품목 완료 현황</b><div class="pbar"><i style="width:${pct}%"></i></div><span><b style="color:#15803d">완료 ${nDone}</b> / ${N}품목</span><span style="margin-left:auto">${filters}</span><span class="mbtn pri">완료 체크 0</span></div>
+ <table class="it"><tr><th style="width:44px">No.</th><th>품목명</th><th>두께</th><th>규격</th><th>단위</th><th>수량</th><th>재고</th><th>적요</th><th style="width:110px">처리</th></tr>
+ ${L.map((l,i)=>`<tr class="${l[7]==='done'?'d':''}"><td><b>${i+1}</b></td><td class="l"><b>${l[0]}</b></td><td>${l[1]||'—'}</td><td class="l">${l[2]}</td><td>${l[3]}</td><td><b>${l[4]}</b></td><td class="l">${stk(l[5])}</td><td class="l">${l[6]||''}</td><td>${act(l)}</td></tr>`).join('')}
+ <tr><td style="color:#94a3b8">7</td><td class="l" style="color:#64748b">${SHIP[0]}</td><td>—</td><td></td><td>EA</td><td>1</td><td></td><td></td><td></td></tr></table>
+ </div></div>`,
+2:()=>`<div class="p2">${navbtn}
+ <div class="head"><span class="no">${O.no}</span><strong>${O.cust}</strong><span class="due">⏱ 납기 ${O.dueS} · ${O.late}일 지남</span></div>
+ <div class="top"><div class="card"><div class="ci"><div style="display:grid;gap:8px"><div><h5>👤 거래처</h5><b style="font-size:18px">${O.cust}</b></div><div><h5>🏗️ 프로젝트</h5><b style="color:#334155">${O.proj}</b></div></div><div class="pp"><div><small class="l">거래처 담당자</small>${O.cc}</div><div><small class="l">당사 담당자</small>${O.oc}</div></div></div></div>
+ <div class="card when"><h5>📅 일정</h5><div class="r"><span>발주일자</span><b>${O.odate}</b></div><div class="r"><span>납기일자</span><b class="big">${O.dueS}</b></div></div></div>
+ <div class="row"><div class="card"><h5>📍 현장주소</h5>${O.addr}</div><div class="card"><h5>🚚 운임부담</h5>${O.freight}</div></div>
+ <div class="row" style="grid-template-columns:1fr 2fr"><div class="card"><h5>💬 비고</h5>${O.remark}</div><div class="card note"><h5>📝 특이사항</h5>${noteLines}</div></div>
+ <div class="bar2"><b style="font-size:14px">품목 ${N}</b><div class="pbar" style="width:180px"><i style="width:${pct}%"></i></div><span>완료 <b style="color:#15803d">${nDone}</b> / ${N}</span><span style="margin-left:auto">${filters}</span><span class="mbtn pri">완료 체크 0</span></div>
+ <div class="tbl"><table><tr><th style="width:44px">No.</th><th>품목명</th><th>규격</th><th>두께</th><th style="text-align:right">수량</th><th>단위</th><th>재고</th><th>적요</th><th>상태</th><th style="width:104px">처리</th></tr>
+ ${L.map((l,i)=>`<tr class="${l[7]==='done'?'d':''}"><td>${i+1}</td><td><b>${l[0]}</b></td><td>${l[2]}</td><td>${l[1]}</td><td class="n">${l[4]}</td><td>${l[3]}</td><td>${stk(l[5])}</td><td>${l[6]}</td><td>${state(l)}</td><td>${act(l)}</td></tr>`).join('')}</table></div></div>`,
+3:()=>`<div class="p3">${navbtn}
+ <div class="hd"><div><span class="tag" style="background:#eaf1ff;color:#1d4ed8">${O.no}</span><div style="margin-top:6px"><strong>${O.cust}</strong></div><div class="sub">${O.proj}</div>
+  <div class="info"><span>📅 납기 <b style="color:#b91c1c">${O.dueS} · ${O.late}일 지남</b></span><span>🚚 ${O.freight}</span><span>📍 ${O.addr}</span></div></div>
+  <div class="ring"><div>${nDone}/${N}<small>완료</small></div></div></div>
+ <div class="alert">📝 ${noteLines}</div>
+ <div style="display:flex;align-items:center;gap:10px;margin-top:12px">${filters}<span class="mbtn" style="margin-left:auto">☐ 전체 선택</span><span class="mbtn pri">선택 완료 체크 0</span></div>
+ <div class="list">${L.map((l,i)=>`<div class="it ${l[7]==='done'?'d':''} ${l[7]==='stock'?'st':''}"><span class="no">${i+1}</span><div><div class="nm">${l[0]}</div><div class="sp">${l[2]} · ${l[1]||'두께 —'}${l[6]?` · 적요 <b style="color:#334155">${l[6]}</b>`:''}${l[5]?` · 재고 ${l[5][0]}${l[5][1]?' ('+l[5][1]+')':''}`:''}${l[7]==='done'?` · <span style="color:#15803d">${l[8]}</span>`:''}</div></div><div class="q"><b>${l[4]}</b><span>${l[3]}</span></div><button class="big">${l[7]==='done'?'완료 ✓':'완료'}</button></div>`).join('')}</div></div>`,
+4:()=>`<div class="p4">${navbtn}<div class="sp">
+ <div class="side">
+  <div class="card"><span class="tag" style="background:#eaf1ff;color:#1d4ed8">${O.no}</span><h5 style="margin-top:8px">👤 거래처</h5><div class="cust">${O.cust}</div><h5 style="margin-top:8px">🏗️ 프로젝트</h5>${O.proj}</div>
+  <div class="card"><div class="dates"><div><small class="l">발주일자</small><b>${O.odate}</b></div><div><small class="l">납기일자</small><b class="r">${O.dueS}</b><div class="warn" style="font-size:11.5px">${O.late}일 지남</div></div></div></div>
+  <div class="card" style="background:#fff7e6;border-color:#fde2a8"><h5 style="color:#b45309">📝 특이사항</h5>${noteLines}</div>
+  <div class="card"><h5>💬 비고</h5>${O.remark}<h5 style="margin-top:8px">📍 현장주소</h5>${O.addr}<h5 style="margin-top:8px">🚚 운임부담</h5>${O.freight}<h5 style="margin-top:8px">👥 담당자</h5>${O.cc}<br>${O.oc}</div>
+ </div>
+ <div><div class="tophead"><b style="font-size:15px">품목 ${N}</b><div class="pbar" style="width:160px"><i style="width:${pct}%"></i></div><span>완료 <b style="color:#15803d">${nDone}</b>/${N}</span><span style="margin-left:auto">${filters}</span><span class="mbtn pri">완료 체크 0</span></div>
+ <div class="tbl"><table><tr><th style="width:40px">No.</th><th>품목명</th><th>규격</th><th>두께</th><th style="text-align:right">수량</th><th>단위</th><th>재고</th><th>적요</th><th style="width:100px">처리</th></tr>
+ ${L.map((l,i)=>`<tr class="${l[7]==='done'?'d':''}"><td>${i+1}</td><td><b>${l[0]}</b><div>${l[7]==='stock'?'<span class="tag st">재고있음</span>':''}</div></td><td>${l[2]}</td><td>${l[1]}</td><td class="n">${l[4]}</td><td>${l[3]}</td><td>${stk(l[5])}</td><td>${l[6]}</td><td>${act(l)}</td></tr>`).join('')}</table></div></div>
+ </div></div>`,
+5:()=>{const todo=L.map((l,i)=>[l,i]).filter(([l])=>l[7]!=='done'),done=L.map((l,i)=>[l,i]).filter(([l])=>l[7]==='done');
+ const rows=a=>a.map(([l,i])=>`<tr><td>${i+1}</td><td><b>${l[0]}</b></td><td>${l[2]}</td><td>${l[1]}</td><td class="n">${l[4]}</td><td>${l[3]}</td><td>${stk(l[5])}</td><td>${l[6]}</td><td>${state(l)}</td><td>${act(l)}</td></tr>`).join('');
+ const th='<tr><th style="width:40px">No.</th><th>품목명</th><th>규격</th><th>두께</th><th style="text-align:right">수량</th><th>단위</th><th>재고</th><th>적요</th><th>상태</th><th style="width:100px">처리</th></tr>';
+ return `<div class="p5">${navbtn}
+ <div class="kpi"><div class="card main"><span class="tag" style="background:#eaf1ff;color:#1d4ed8">${O.no}</span><div style="margin-top:4px"><strong>${O.cust}</strong></div><div class="sub">${O.proj}</div></div>
+  <div class="card"><span>남은 품목</span><b>${N-nDone}</b></div><div class="card"><span>완료</span><b style="color:#15803d">${nDone} <small style="font-size:13px;color:#94a3b8">/ ${N}</small></b><div class="pbar" style="margin-top:6px"><i style="width:${pct}%"></i></div></div>
+  <div class="card" style="background:#fef2f2;border-color:#fecaca"><span>납기 ${O.dueS}</span><b style="color:#b91c1c">${O.late}일 지남</b></div></div>
+ <div class="strip"><span><b>특이사항</b><span>${noteLines}</span></span><span><b>비고</b>${O.remark}</span><span><b>운임</b>${O.freight}</span><span><b>현장</b>${O.addr}</span><span><b>담당</b>${O.cc} · ${O.oc}</span></div>
+ <div class="grp"><h4>⏳ 해야 할 품목 <em>${todo.length}</em><span style="margin-left:auto;display:flex;gap:8px"><span class="mbtn">☐ 전체 선택</span><span class="mbtn pri">완료 체크 0</span></span></h4><div class="tbl"><table>${th}${rows(todo)}</table></div></div>
+ <div class="grp done"><h4>✅ 완료한 품목 <em>${done.length}</em></h4><div class="tbl"><table>${th}${rows(done)}</table></div></div>
+ </div>`;}
+};
+const D={
+1:'<b>시안 1 · 종이 서류 다듬기</b>: 지금 종이 작업지시서 모양 그대로, 숨어 있던 담당자·현장주소·운임을 표 안에 바로 보이게(펼치기 없음). 납기는 빨강+"N일 지남", 특이사항 줄은 노랗게. 완료 현황에 진행 막대, 완료한 줄은 연한 초록, 처리 칸에 누가·언제 완료했는지. 인쇄물과 가장 비슷.',
+2:'<b>시안 2 · 발주서 팝업과 같은 카드</b>: 발주서 조회 팝업(시안 G)과 같은 카드 모양으로 통일. 거래처/프로젝트·담당자, 일정, 현장·운임, 비고·특이사항 카드 아래 품목 표. 품목 표에 상태 칸(완료/재고있음/미완료)을 따로 둠.',
+3:'<b>시안 3 · 큰 체크리스트(태블릿)</b>: 출하팀이 태블릿으로 손가락으로 누르기 좋게 품목마다 큰 줄 카드 + 오른쪽 큰 "완료" 버튼. 위에 완료 원그래프(2/6), 특이사항은 노란 띠로 맨 위. 재고있음 품목은 왼쪽에 하늘색 줄.',
+4:'<b>시안 4 · 왼쪽 정보 + 오른쪽 품목</b>: 넓은 PC용. 왼쪽 세로칸에 거래처·일정·특이사항·나머지 정보(스크롤해도 고정), 오른쪽은 품목 표만. 품목이 많아도 정보가 늘 보임. (태블릿 폭에서는 위아래로 바뀌어야 함)',
+5:'<b>시안 5 · 진행 숫자 + 상태별 묶음</b>: 맨 위에 남은 품목·완료·납기를 큰 숫자로. 정보는 한 줄 띠로 짧게. 품목을 "해야 할 품목"과 "완료한 품목"으로 나눠, 할 일이 위에 모임.'
+};
+let cur='1',w=1180;const area=document.getElementById('area'),frame=document.getElementById('frame');
+function show(){document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===cur));document.querySelectorAll('[data-w]').forEach(b=>b.classList.toggle('on',+b.dataset.w===w));document.getElementById('desc').innerHTML=D[cur];frame.style.width=w+'px';area.innerHTML=V[cur]();
+ if(w<900){frame.querySelectorAll('.p4 .sp').forEach(e=>e.style.gridTemplateColumns='1fr');frame.querySelectorAll('.p4 .side').forEach(e=>e.style.position='static');frame.querySelectorAll('.p2 .top,.p2 .row,.p5 .kpi').forEach(e=>e.style.gridTemplateColumns='1fr 1fr');frame.querySelectorAll('table').forEach(t=>{t.parentElement.style.overflowX='auto';t.style.minWidth='760px'});}}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{cur=b.dataset.v;show();});
+document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{w=+b.dataset.w;show();});
+show();
+</script>
+</body>
+</html>

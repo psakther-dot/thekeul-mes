@@ -386,3 +386,14 @@ body.fw-fullscreen .field-work{border-radius:0;padding:6px!important}
 .field-work .fw-paper .fw-detail-table td.fw-act .fw-act-by{margin-top:3px;color:#17664e;line-height:1.25}
 .field-work .fw-paper .fw-detail-table td.fw-act .fw-act-done{color:#17664e;font-weight:700}
 .field-work .fw-paper .fw-detail-table td.fw-act .fw-act-wait{color:#6b7280}
+/* 작업지시서 상세 시안 1(2026-12-21): 납기 강조, 특이사항 줄 노랗게, 완료 진행 막대, 완료 버튼 초록 */
+.field-work .fw-paper-meta td.fw-due-late strong{color:#b91c1c}
+.field-work .fw-paper-meta td.fw-due-soon strong{color:#b45309}
+.field-work .fw-paper-meta .fw-due-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:6px;font-size:12px;font-weight:800;vertical-align:2px;background:#eef2f7;color:#475569}
+.field-work .fw-paper-meta td.fw-due-late .fw-due-tag{background:#fef2f2;color:#b91c1c}
+.field-work .fw-paper-meta td.fw-due-soon .fw-due-tag{background:#fff7e6;color:#b45309}
+.field-work .fw-paper-meta tr.fw-note-row th{background:#fff1d6;color:#b45309}
+.fw-paper-summary .fw-sum-bar{flex:1;max-width:240px;height:8px;border-radius:6px;background:#e5e9f0;overflow:hidden}
+.fw-paper-summary .fw-sum-bar i{display:block;height:100%;background:#16a34a;border-radius:6px}
+.field-work .fw-paper .fw-detail-table td.fw-act button.fw-act-ok{background:#dcfce7;color:#15803d;border:1px solid #86efac}
+@media print{.fw-paper-summary .fw-sum-bar{display:none}.field-work .fw-paper-meta .fw-due-tag{display:none}}
