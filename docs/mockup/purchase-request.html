@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>구매요청 · 구매 메뉴 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--blue:#2f6bff;--ink:#1d2433;--sub:#64748b;--line:#dfe5ee;--grn:#15803d;--org:#c2410c;--vio:#6d28d9}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#e9edf3;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;padding:22px 28px 80px}
+button,select,input,textarea{font:inherit}
+button{cursor:pointer}
+.pick{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.pick b{font-size:15px;margin-right:6px}
+.pick button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 16px;font-weight:700;color:#475569}
+.pick button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.desc{color:#475569;font-size:12.5px;margin:4px 0 18px;line-height:1.7;max-width:1180px}
+.step{display:flex;align-items:center;gap:8px;margin:26px 0 10px;font-size:14px;font-weight:800}
+.step i{font-style:normal;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px}
+.step span{font-weight:500;color:var(--sub);font-size:12.5px}
+.pop{background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(15,30,60,.14);padding:18px 22px 22px;max-width:1180px}
+.ph{display:flex;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid #eef1f6}
+.no{background:#eaf1ff;color:#1d4ed8;font-weight:800;font-size:12px;border-radius:6px;padding:3px 8px}
+.ph strong{font-size:17px}.ph strong span{color:#64748b;font-weight:600}
+.ph .x{margin-left:auto;border:0;background:#f1f4f9;border-radius:8px;width:30px;height:30px;color:#64748b}
+.ih{display:flex;align-items:center;gap:8px;margin:16px 0 8px;flex-wrap:wrap}
+.ih h4{font-size:14px}.ih h4 em{font-style:normal;color:var(--blue);margin-left:4px}
+.ih .r{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 13px;font-weight:700;font-size:12.5px;color:#334155;display:inline-flex;align-items:center;gap:6px}
+.btn:disabled{color:#a3afc0;cursor:default}
+.btn.blue{background:var(--blue);border-color:var(--blue);color:#fff}.btn.blue:disabled{background:#c7d6fb;border-color:#c7d6fb;color:#fff}
+.btn.org{background:#ea580c;border-color:#ea580c;color:#fff}.btn.org:disabled{background:#fbd3bb;border-color:#fbd3bb;color:#fff}
+.btn.org-line{border-color:#fdba74;color:#c2410c;background:#fff7ed}
+.btn.org-line.on{background:#ea580c;color:#fff;border-color:#ea580c}
+.btn.sm{padding:4px 9px;font-size:11.5px;border-radius:7px}
+table{width:100%;border-collapse:collapse;border:1px solid #dfe5ee;font-size:12.5px}
+th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:11.5px;text-align:left;padding:9px 8px;border-bottom:1px solid #e3e8f0;white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid #eef1f6;vertical-align:middle}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.sel{display:inline-grid;place-items:center;min-width:26px;height:26px;border:1px solid #cbd5e1;border-radius:6px;font-size:11.5px;color:#64748b;background:#fff;font-weight:700}
+.sel.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.sel.po{border-color:#fdba74;color:#c2410c}
+.sel.po.on{background:#ea580c;border-color:#ea580c;color:#fff}
+.sel:disabled{opacity:.35;cursor:default}
+.name b{display:block}.name small{color:#94a3b8;font-size:11px}
+.sc{white-space:nowrap}.sc small{display:block;color:#94a3b8;font-size:11px}.sc b.r{color:#b91c1c}
+.prog{background:#dcfce7;color:#15803d;border-radius:10px;padding:2px 8px;font-weight:700;font-size:11px;white-space:nowrap}
+.prog.w{background:#f1f5f9;color:#64748b}
+.ptag{display:inline-flex;align-items:center;gap:3px;margin-top:4px;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700;white-space:nowrap;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
+.ptag.ord{background:#f3eefe;color:var(--vio);border-color:#ddd0fb}
+.ptag.in{background:#e8f7ee;color:#15803d;border-color:#bfe8cd}
+.modebar{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:9px 14px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;font-size:12.5px}
+.modebar b{font-size:13px}.modebar .r{margin-left:auto;display:flex;gap:8px}
+.cart{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 14px;border-radius:12px;background:#1d2433;color:#fff}
+.cart .chips{display:flex;gap:6px;flex-wrap:wrap}
+.cart .chip{background:#ffffff1f;border-radius:14px;padding:3px 10px;font-size:12px}
+.cart .r{margin-left:auto;display:flex;gap:8px}
+.addb{border:1px dashed #fdba74;background:#fff;color:#c2410c;border-radius:7px;padding:3px 8px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.addb.on{border-style:solid;background:#ea580c;color:#fff;border-color:#ea580c}
+
+/* 확인 창 */
+.dlg-wrap{background:#0f172a40;border-radius:16px;padding:26px;max-width:1180px;display:flex;justify-content:center}
+.dlg{background:#fff;border-radius:14px;box-shadow:0 18px 50px rgba(15,30,60,.25);width:760px;max-width:100%;padding:20px 22px}
+.dlg h3{font-size:17px;display:flex;align-items:center;gap:8px}
+.dlg .sub{color:var(--sub);font-size:12.5px;margin:4px 0 14px}
+.dlg td input,.dlg td select{height:32px;border:1px solid var(--line);border-radius:7px;padding:0 8px;width:100%}
+.dlg td input.q{width:84px;text-align:right;font-weight:700}
+.dlg td input.d{width:136px}
+.row2{display:flex;gap:12px;margin-top:12px}
+.row2 label{flex:1;display:flex;flex-direction:column;gap:5px;font-weight:700;font-size:12.5px}
+.row2 textarea,.row2 input,.row2 select{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.row2 textarea{min-height:58px;resize:vertical}
+.hint{color:var(--sub);font-size:11.5px;font-weight:500}
+.lk{display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700;background:#f3eefe;color:var(--vio);border:1px solid #ddd0fb;white-space:nowrap}
+.lk.no{background:#f1f5f9;color:#94a3b8;border-color:#e2e8f0}
+.acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+/* 구매 메뉴 */
+.card{background:#fff;border:1px solid #e6ecf4;border-radius:14px;padding:20px 22px;box-shadow:0 3px 18px rgba(27,56,97,.035);max-width:1180px}
+.head{display:flex;align-items:flex-end;gap:10px}
+.head h2{font-size:18px;font-weight:800}
+.head p{color:var(--sub);font-size:12.5px;margin-top:4px}
+.kpis{display:flex;gap:10px;margin:14px 0 4px;flex-wrap:wrap}
+.kpi{flex:1;min-width:150px;border:1px solid #e9edf3;border-radius:12px;padding:11px 14px;cursor:pointer;background:#fff}
+.kpi small{color:var(--sub);font-size:12px;font-weight:700}
+.kpi b{display:block;font-size:22px;margin-top:2px}
+.kpi.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.kpi.req b{color:#c2410c}.kpi.ord b{color:var(--vio)}.kpi.in b{color:#15803d}.kpi.late b{color:#b91c1c}
+.tools{display:flex;align-items:center;gap:8px;margin:14px 0 10px;flex-wrap:wrap}
+.field{position:relative;flex:1;min-width:150px;max-width:230px}
+.field input{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px 0 30px;font-size:12.5px;background:#fff}
+.field::before{content:"⌕";position:absolute;left:10px;top:50%;transform:translateY(-52%);color:#94a3b8;font-size:15px}
+.seg{display:inline-flex;background:#f1f4f9;border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:650;color:#64748b}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,30,60,.12)}
+.seg button em{font-style:normal;color:#94a3b8;margin-left:3px}
+.tw{border:1px solid #e9edf3;border-radius:10px;overflow:auto}
+.tw table{border:0}
+.st{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.st.req{background:#ffedd5;color:#c2410c}.st.ord{background:#ede9fe;color:var(--vio)}.st.in{background:#dcfce7;color:#15803d}.st.cx{background:#f1f5f9;color:#94a3b8;text-decoration:line-through}
+.late{color:#b91c1c;font-weight:700}.soon{color:#c2410c;font-weight:700}
+.sm{color:var(--sub);font-size:11.5px}
+a.ono{color:#1d4ed8;font-weight:700;text-decoration:none}
+.empty{text-align:center;color:var(--sub);padding:30px}
+.flow{display:inline-flex;align-items:center;gap:0}
+.flow span{font-size:11px;font-weight:700;color:#a3afc0;padding:2px 0}
+.flow span.on{color:var(--ink)}
+.flow span+span:before{content:"›";margin:0 4px;color:#cbd5e1}
+/* 페이지 바(재고관리와 같은 시안 2 모양) */
+.pg{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pg.top{margin:0 0 8px}.pg.bot{margin-top:10px;justify-content:flex-end}
+.pg .info{color:var(--sub);font-size:12.5px}.pg .info b{color:var(--ink)}
+.nums{display:flex;align-items:center;gap:2px;margin-left:auto}
+.nums button{min-width:28px;height:28px;border:0;background:transparent;border-radius:6px;font-size:12.5px;font-weight:700;color:#334155;padding:0 7px}
+.nums button.on{background:var(--ink);color:#fff}
+.nums button:disabled{opacity:.35;cursor:default}
+.nums .dots{color:#94a3b8;padding:0 2px}
+.sizes{display:inline-flex;background:#f1f4f9;border-radius:8px;padding:2px;margin-left:12px}
+.sizes button{border:0;background:transparent;border-radius:6px;padding:4px 9px;font-size:11.5px;font-weight:700;color:#64748b}
+.sizes button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,30,60,.12)}
+.szl{color:var(--sub);font-size:12px;margin-left:12px}
+/* B: 발주서별 묶음 */
+.grp td{background:#f7f9fc;font-weight:700;border-top:1px solid #e3e8f0}
+.grp td .sm{font-weight:500;margin-left:8px}
+/* C: 칸반 */
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.col{background:#f5f7fb;border-radius:12px;padding:10px}
+.col h5{font-size:13px;display:flex;align-items:center;gap:6px;margin:2px 4px 10px}
+.col h5 em{font-style:normal;color:var(--sub);font-weight:600}
+.tk{background:#fff;border:1px solid #e6ecf4;border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.tk b{display:block;font-size:13px}
+.tk .m{display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:6px}
+.tk .q{font-weight:800}
+.more{text-align:center;color:var(--sub);font-size:12px;padding:6px}
+/* 재고 연결 */
+.link{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:1180px}
+.mini{background:#fff;border-radius:14px;border:1px solid #e6ecf4;padding:16px 18px}
+.mini h4{font-size:14px;margin-bottom:4px}
+.mini p{color:var(--sub);font-size:12px;margin-bottom:10px;line-height:1.6}
+.kd{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;background:#f3eefe;color:var(--vio)}
+.incoming{color:var(--vio);font-weight:700}
+.chk{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:10px;background:#f3fbf5;border:1px solid #d5efdd;margin-top:10px;font-size:12.5px}
+.chk input{width:17px;height:17px;margin-top:1px}
+.note{margin-top:14px;color:#64748b;font-size:12px;line-height:1.75;max-width:1180px}
+.note b{color:var(--ink)}
+.v{display:none}.A .vA,.B .vB,.C .vC{display:revert}
+.A .kpis.vA,.B .kpis.vB{display:flex}.A .seg.vA,.B .seg.vB{display:inline-flex}
+</style>
+</head>
+<body class="A">
+<div class="pick"><b>구매요청 · 구매 메뉴 시안</b>
+ <button data-v="A" class="on">시안 A · 같은 번호 칸 + 버튼 하나 더</button>
+ <button data-v="B">시안 B · "구매요청 고르기" 모드</button>
+ <button data-v="C">시안 C · 줄마다 [+구매] 담기</button>
+</div>
+<p class="desc" id="desc"></p>
+
+<!-- ① 발주서 조회 팝업 -->
+<div class="step"><i>1</i>발주서 조회 팝업에서 품목 고르기 <span>— 번호를 눌러 보세요(가짜 데이터)</span></div>
+<div class="pop">
+ <div class="ph"><span class="no">261220-101</span><strong>가나건설 <span>· 샘플 현장 A</span></strong><button class="x">✕</button></div>
+ <div class="ih">
+  <h4>품목<em>6</em></h4>
+  <div class="r">
+   <span class="v vA"><button class="btn blue" id="aShip" disabled>🚚 선택 0품목 출고요청</button></span>
+   <span class="v vA"><button class="btn org" id="aBuy" disabled>🛒 선택 0품목 구매요청</button></span>
+   <span class="v vB"><button class="btn blue" disabled>🚚 선택 0품목 출고요청</button></span>
+   <span class="v vB"><button class="btn org-line" id="bMode">🛒 구매요청</button></span>
+   <span class="v vC"><button class="btn blue" disabled>🚚 선택 0품목 출고요청</button></span>
+  </div>
+ </div>
+ <div class="v vB" id="bBar" style="display:none"><div class="modebar"><b>🛒 구매요청할 품목을 고르세요</b> 번호 칸이 주황색으로 바뀌었어요. 출고요청 선택과 섞이지 않습니다.<span class="r"><button class="btn sm" id="bCancel">그만두기</button><button class="btn org sm" id="bGo" disabled>선택 0품목 구매요청 →</button></span></div></div>
+ <table>
+  <thead><tr><th style="width:44px">선택</th><th style="width:34px">No</th><th>진행</th><th>품목명</th><th>규격</th><th class="n">수량</th><th>단위</th><th>재고</th><th class="v vC" style="width:84px">구매</th></tr></thead>
+  <tbody id="lines"></tbody>
+ </table>
+ <div class="v vC" id="cCart" style="display:none"><div class="cart"><b>🛒 구매요청 바구니</b><span class="chips" id="cChips"></span><span class="r"><button class="btn sm" id="cClear" style="background:transparent;color:#cbd5e1;border-color:#ffffff40">비우기</button><button class="btn org sm" id="cGo">구매요청 →</button></span></div></div>
+</div>
+
+<!-- ② 확인 창 -->
+<div class="step"><i>2</i>수량·필요일·메모 적는 확인 창 <span>— 위에서 고른 품목이 들어옵니다</span></div>
+<div class="dlg-wrap"><div class="dlg">
+ <h3>🛒 구매요청</h3>
+ <p class="sub">261220-101 · 가나건설 · 샘플 현장 A — 요청자 홍길동(관리자)</p>
+ <table><thead><tr><th>No</th><th>품목명 · 규격</th><th class="n">요청 수량</th><th>단위</th><th>필요일</th><th>재고관리</th></tr></thead><tbody id="dlgRows"></tbody></table>
+ <div class="row2">
+  <label>메모 <span class="hint">구매 담당에게 전할 말(업체, 색상, 급한 이유 등)</span><textarea placeholder="예) 아연도금 제품으로, 금요일 오전까지 필요"></textarea></label>
+ </div>
+ <p class="hint" style="margin-top:8px">· 요청 수량 처음 값 = 주문 수량 − 지금 재고(0보다 작으면 주문 수량). 필요일 처음 값 = 납기일자 3일 전. 줄마다 고칠 수 있어요.<br>· 같은 품목을 이미 요청해 둔 게 있으면 "이미 요청 N" 경고가 뜹니다(막지는 않음).</p>
+ <div class="acts"><button class="btn">취소</button><button class="btn org" id="dlgOk">구매요청 2품목</button></div>
+</div></div>
+
+<!-- ③ 구매 메뉴 -->
+<div class="step"><i>3</i>새 메뉴 "구매" <span>— 왼쪽 메뉴 "재고관리" 위에 생깁니다. 요청됨 → 주문함 → 입고됨</span></div>
+<div class="card">
+ <div class="head"><div><h2>구매</h2><p>발주서 조회에서 올린 구매요청을 모아 봅니다. 구매 담당이 주문하고, 물건이 오면 입고 처리합니다.</p></div></div>
+ <div class="kpis v vA vB" id="kpis"></div>
+ <div class="tools">
+  <label class="field"><input id="q" placeholder="품목·발주번호·거래처 검색"></label>
+  <span class="seg v vA vB" id="stSeg"></span>
+  <span class="seg"><button class="on">요청일순</button><button>필요일순</button></span>
+  <label class="sm" style="display:flex;gap:5px;align-items:center;margin-left:auto"><input type="checkbox"> 내 요청만</label>
+ </div>
+ <div class="v vA vB"><div id="pgTop"></div><div class="tw"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div><div id="pgBot"></div></div>
+ <div class="v vC"><div class="board" id="board"></div></div>
+</div>
+
+<!-- ④ 재고 연결 -->
+<div class="step"><i>4</i>구매품 재고(재고관리)와 잇기</div>
+<div class="link">
+ <div class="mini">
+  <h4>입고 처리 창 (구매 메뉴에서 "입고" 누르면)</h4>
+  <p>들어온 수량을 적으면 상태가 <b>입고됨</b>으로 바뀌고, 재고관리 구매품에 <b>"구매 입고"</b>로 바로 기록됩니다. 덜 들어오면 나머지는 "주문함"으로 남아요.</p>
+  <table><tbody>
+   <tr><td class="sm">품목</td><td><b>앵커볼트 M12</b> <span class="sm">· 12*150</span></td></tr>
+   <tr><td class="sm">주문 수량</td><td>200 EA <span class="sm">(이전 입고 0)</span></td></tr>
+   <tr><td class="sm">이번 입고</td><td><input value="200" style="width:90px;height:30px;border:1px solid var(--line);border-radius:7px;text-align:right;padding:0 8px;font-weight:700"> EA</td></tr>
+  </tbody></table>
+  <label class="chk"><input type="checkbox" checked><span><b>재고관리에 구매 입고로 기록</b><br><span class="sm">구매품 · 앵커볼트 M12 (코드 AB-012, EA) · 지금 재고 40 → 240</span></span></label>
+  <label class="chk" style="background:#f8fafc;border-color:#e2e8f0"><input type="checkbox" checked><span><b>261220-101 3번 품목에 바로 예약</b><br><span class="sm">작업지시 때 이 재고를 쓰도록 잡아 둡니다(작업지시 전이면 작업지시 창에서 자동으로 채워짐)</span></span></label>
+  <p style="margin-top:10px">재고 품목이 아직 없으면 "구매품으로 품목 새로 만들기"가 대신 보입니다(품목관리와 같은 코드·단위 규칙).</p>
+ </div>
+ <div class="mini">
+  <h4>재고관리 화면 (구매품 줄에 "입고 예정" 칸 추가)</h4>
+  <p>주문함 상태 수량을 "입고 예정"으로 보여 줘서, 재고가 모자라도 곧 들어올 양을 알 수 있어요. 숫자를 누르면 구매 메뉴가 그 품목으로 걸러져 열립니다.</p>
+  <table>
+   <thead><tr><th>구분</th><th>품목명</th><th class="n">현재고</th><th class="n">가용</th><th class="n">입고 예정</th><th>상태</th></tr></thead>
+   <tbody>
+    <tr><td><span class="kd">구매품</span></td><td><b>앵커볼트 M12</b></td><td class="n">40 EA</td><td class="n">10</td><td class="n incoming">+200</td><td><span class="st req">부족</span></td></tr>
+    <tr><td><span class="kd">구매품</span></td><td><b>엔드캡 50각</b></td><td class="n">0 EA</td><td class="n">0</td><td class="n incoming">+120</td><td><span class="st" style="background:#fee2e2;color:#b91c1c">없음</span></td></tr>
+    <tr><td><span class="kd">구매품</span></td><td><b>브라켓 ㄱ형</b></td><td class="n">350 EA</td><td class="n">350</td><td class="n sm">—</td><td><span class="st in">충분</span></td></tr>
+   </tbody>
+  </table>
+  <p style="margin-top:10px">재고관리 위쪽 "부족" 칸 옆에 <b>[부족한 구매품 구매요청]</b> 버튼도 둘 수 있어요(발주서 없이 재고 채우기용, 원하면).</p>
+ </div>
+</div>
+
+<div class="note">
+ <b>공통</b> · 구매요청은 관리자·생산관리·영업 계정이 할 수 있고, 주문함·입고 처리는 관리자·생산관리(필요하면 구매 담당 계정을 따로)만. 요청한 사람·시각, 주문한 사람·시각, 입고한 사람·시각이 남습니다.<br>
+ · 발주서 조회 팝업 품목명 밑에 <span class="ptag">🛒 구매 요청됨 200</span> <span class="ptag ord">🛒 주문함 200</span> <span class="ptag in">🛒 입고 200</span> 꼬리표가 붙어 다시 요청하지 않게 해요.<br>
+ · 요청됨 상태에서는 요청자가 수량·필요일을 고치거나 취소할 수 있고, 주문함부터는 구매 담당만 바꿀 수 있습니다. 이카운트로는 아무것도 보내지 않습니다.
+</div>
+
+<script>
+const DESC={
+ A:'팝업 위쪽에 [출고요청] 옆으로 주황색 [구매요청] 버튼을 하나 더 둡니다. 번호 칸은 지금처럼 하나만 쓰고, 고른 품목을 출고요청할지 구매요청할지 버튼으로 정해요. 가장 단순하지만, 출고가 다 끝난 품목은 번호 칸이 막혀 있어 고를 수 없습니다. 구매 메뉴는 품목 한 줄씩 표 + 위쪽 숫자 카드.',
+ B:'[🛒 구매요청]을 누르면 "구매요청 고르기" 모드가 켜져 번호 칸이 주황색으로 바뀌고 모든 품목을 고를 수 있어요. 출고요청 선택과 섞이지 않아 헷갈림이 적습니다. 구매 메뉴는 발주서별로 묶은 표(한 발주서에서 여러 개 요청하는 경우가 많을 때 보기 좋음).',
+ C:'줄 끝에 작은 [+구매] 버튼을 눌러 바구니에 담고, 아래 검은 바구니 막대에서 한 번에 요청합니다. 번호 칸은 출고요청 전용 그대로. 구매 메뉴는 요청됨·주문함·입고됨 세 칸 보드(카드를 보고 한눈에 할 일 파악, 칸마다 20개 넘으면 "더 보기").'
+};
+const L=[
+ {no:1,name:'각파이프',spec:'50*50*2.3T',qty:120,unit:'M',stock:'0 M',stockRed:true,prog:'생산중',ship:true},
+ {no:2,name:'각파이프',spec:'100*50*3.2T',qty:48,unit:'M',stock:'',prog:'생산중',ship:true},
+ {no:3,name:'앵커볼트 M12',spec:'12*150',qty:240,unit:'EA',stock:'40 EA',prog:'대기',ship:true,buy:true,code:'AB-012',on:40},
+ {no:4,name:'엔드캡 50각',spec:'50*50',qty:120,unit:'EA',stock:'0 EA',stockRed:true,prog:'대기',ship:true,buy:true,code:'EC-050',on:0,tag:['','🛒 구매 요청됨 120']},
+ {no:5,name:'브라켓 ㄱ형',spec:'75*75*6T',qty:60,unit:'EA',stock:'350 EA',prog:'출고완료',ship:false,buy:true,code:'BR-075',on:350},
+ {no:6,name:'운반비',spec:'',qty:1,unit:'식',stock:'',prog:'—',ship:false},
+];
+let v='A',selShip=new Set(),selBuy=new Set([3,4]),bMode=false;
+const $=id=>document.getElementById(id);
+function line(l){
+ let selCell;
+ if(v==='A'){const on=selShip.has(l.no);selCell=`<button class="sel ${on?'on':''}" data-s="${l.no}" ${l.ship?'':'disabled title="출고할 수량이 없어 고를 수 없음"'}>${l.no}</button>`;}
+ else if(v==='B'){if(bMode){const on=selBuy.has(l.no);selCell=`<button class="sel po ${on?'on':''}" data-b="${l.no}">${l.no}</button>`;}else selCell=`<button class="sel" ${l.ship?'':'disabled'}>${l.no}</button>`;}
+ else selCell=`<button class="sel" ${l.ship?'':'disabled'}>${l.no}</button>`;
+ const tag=l.tag?`<span class="ptag">${l.tag[1]}</span>`:'';
+ const cCell=v==='C'?`<td>${l.tag?'<span class="sm">요청됨</span>':`<button class="addb ${selBuy.has(l.no)?'on':''}" data-c="${l.no}">${selBuy.has(l.no)?'✓ 담음':'+ 구매'}</button>`}</td>`:'';
+ return `<tr><td>${selCell}</td><td class="sm">${l.no}</td><td><span class="prog ${l.prog==='대기'?'w':''}">${l.prog}</span></td><td class="name"><b>${l.name}</b>${tag}</td><td class="sm">${l.spec}</td><td class="n"><b>${l.qty}</b></td><td>${l.unit}</td><td class="sc">${l.stock?`<b class="${l.stockRed?'r':''}">${l.stock}</b>`:''}</td>${cCell}</tr>`;
+}
+function renderPop(){
+ $('lines').innerHTML=L.map(line).join('');
+ const nA=selShip.size;$('aShip').disabled=!nA;$('aShip').textContent=`🚚 선택 ${nA}품목 출고요청`;$('aBuy').disabled=!nA;$('aBuy').textContent=`🛒 선택 ${nA}품목 구매요청`;
+ $('bBar').style.display=v==='B'&&bMode?'block':'none';$('bMode').classList.toggle('on',bMode);$('bGo').disabled=!selBuy.size;$('bGo').textContent=`선택 ${selBuy.size}품목 구매요청 →`;
+ $('cCart').style.display=v==='C'&&selBuy.size?'block':'none';$('cChips').innerHTML=[...selBuy].map(n=>{const l=L.find(x=>x.no===n);return `<span class="chip">${n}. ${l.name}</span>`;}).join('');
+ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const n=+b.dataset.s;selShip.has(n)?selShip.delete(n):selShip.add(n);renderPop();renderDlg();});
+ document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const n=+b.dataset.b;selBuy.has(n)?selBuy.delete(n):selBuy.add(n);renderPop();renderDlg();});
+ document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const n=+b.dataset.c;selBuy.has(n)?selBuy.delete(n):selBuy.add(n);renderPop();renderDlg();});
+}
+function renderDlg(){
+ const picked=(v==='A'?[...selShip]:[...selBuy]).map(n=>L.find(x=>x.no===n)).filter(Boolean);
+ $('dlgRows').innerHTML=picked.length?picked.map(l=>{const def=l.on!=null&&l.qty-l.on>0?l.qty-l.on:l.qty;const dup=l.tag?`<br><span class="ptag" style="margin-top:3px">이미 요청 120</span>`:'';return `<tr><td class="sm">${l.no}</td><td><b>${l.name}</b> <span class="sm">${l.spec}</span>${dup}</td><td class="n"><input class="q" value="${def}"></td><td>${l.unit}</td><td><input class="d" type="date" value="2026-12-23"></td><td>${l.buy?`<span class="lk">구매품 · 재고 ${l.on}</span>`:'<span class="lk no">재고 품목 없음</span>'}</td></tr>`;}).join(''):'<tr><td colspan="6" class="empty">위 팝업에서 품목을 골라 보세요</td></tr>';
+ $('dlgOk').textContent=`구매요청 ${picked.length}품목`;$('dlgOk').className='btn org';$('dlgOk').disabled=!picked.length;
+}
+// 구매 메뉴 가짜 데이터
+const items=[['앵커볼트 M12','12*150','EA'],['엔드캡 50각','50*50','EA'],['각파이프','50*50*2.3T','M'],['브라켓 ㄱ형','75*75*6T','EA'],['아연각관','40*40*1.6T','M'],['볼트세트','M10','SET'],['덮개판','300*300*3T','EA'],['환봉','Ø16','M']];
+const custs=[['가나건설','샘플 현장 A'],['다라산업','B동 증축'],['마바철강','창고 신축'],['사아종합','공장 리모델링'],['자차기계','라인 증설']];
+const ST=['req','ord','in','cx'],STN={req:'요청됨',ord:'주문함',in:'입고됨',cx:'취소'};
+const people=['홍길동','김영희','이철수','박민수'];
+const reqs=Array.from({length:64},(_,i)=>{const it=items[(i*5)%items.length],c=custs[Math.floor(i/3)%custs.length];const st=i<14?'req':i<30?'ord':i<60?'in':'cx';const day=21-Math.floor(i/3);const need=st==="req"||st==="ord"?19+(i%9):day+2;return {id:i,st,name:it[0],spec:it[1],unit:it[2],qty:[20,40,60,120,200,240][i%6],ono:`2612${String(Math.max(1,day)).padStart(2,"0")}-1${String(10+Math.floor(i/3)).padStart(2,"0")}`,cust:c[0],proj:c[1],req:`12-${String(Math.max(1,day)).padStart(2,'0')}`,need:need,who:people[i%4]};});
+let fst='all',page=0,size=20,q='';
+function needCell(r){const d=r.need-21;const txt=`12-${String(Math.max(1,r.need)).padStart(2,'0')}`;if(r.st==='in'||r.st==='cx')return `<span class="sm">${txt}</span>`;if(d<0)return `<span class="late">${txt} · ${-d}일 지남</span>`;if(d<=2)return `<span class="soon">${txt} · ${d?d+'일 남음':'오늘'}</span>`;return txt;}
+function act(r){return r.st==='req'?'<button class="btn sm" style="border-color:#c4b5fd;color:#6d28d9">주문함 표시</button> <button class="btn sm">취소</button>':r.st==='ord'?'<button class="btn sm" style="border-color:#86efac;color:#15803d">입고</button>':r.st==='in'?'<span class="sm">재고 +'+r.qty+'</span>':'';}
+function flow(r){return `<span class="flow">${['req','ord','in'].map(s=>`<span class="${ST.indexOf(s)<=ST.indexOf(r.st)&&r.st!=='cx'?'on':''}">${STN[s]}</span>`).join('')}</span>`;}
+function rows(){return reqs.filter(r=>(fst==='all'?r.st!=='cx':fst==='late'?(r.st==='req'||r.st==='ord')&&r.need<21:r.st===fst)&&(r.name+r.ono+r.cust).includes(q));}
+function pages(cur,last){if(last<=6)return [...Array(last+1).keys()];const s=new Set([0,last,cur-1,cur,cur+1]);if(cur<=3)[1,2,3,4].forEach(x=>s.add(x));if(cur>=last-3)[last-4,last-3,last-2,last-1].forEach(x=>s.add(x));const a=[...s].filter(x=>x>=0&&x<=last).sort((x,y)=>x-y),o=[];a.forEach((x,i)=>{if(i&&x-a[i-1]>1)o.push('…');o.push(x);});return o;}
+function nums(last){return `<span class="nums"><button data-p="${page-1}" ${page===0?'disabled':''}>‹</button>${pages(page,last).map(p=>p==='…'?'<span class="dots">…</span>':`<button data-p="${p}" class="${p===page?'on':''}">${p+1}</button>`).join('')}<button data-p="${page+1}" ${page>=last?'disabled':''}>›</button></span>`;}
+function renderList(){
+ const cnt=s=>reqs.filter(r=>r.st===s).length,late=reqs.filter(r=>(r.st==='req'||r.st==='ord')&&r.need<21).length;
+ $('kpis').innerHTML=[['req','요청됨 · 주문 기다림',cnt('req')],['ord','주문함 · 입고 기다림',cnt('ord')],['late','필요일 지남',late],['in','이번 달 입고',cnt('in')]].map(([k,t,n])=>`<div class="kpi ${k} ${fst===k?'on':''}" data-f="${k}"><small>${t}</small><b>${n}</b></div>`).join('');
+ $('stSeg').innerHTML=[['all','전체',reqs.filter(r=>r.st!=='cx').length],['req','요청됨',cnt('req')],['ord','주문함',cnt('ord')],['in','입고됨',cnt('in')],['cx','취소',cnt('cx')]].map(([k,t,n])=>`<button data-f="${k}" class="${fst===k?'on':''}">${t}<em>${n}</em></button>`).join('');
+ const r=rows(),total=r.length,last=Math.max(0,Math.ceil(total/size)-1);if(page>last)page=last;const from=total?page*size+1:0,to=Math.min(total,(page+1)*size);const pr=r.slice(page*size,(page+1)*size);
+ $('pgTop').innerHTML=`<div class="pg top"><span class="info">전체 <b>${total}</b>건 중 <b>${from}–${to}</b></span>${total>size?nums(last):'<span style="margin-left:auto"></span>'}<span class="szl">한 번에</span><span class="sizes" style="margin-left:6px">${[20,50,100].map(n=>`<button data-z="${n}" class="${n===size?'on':''}">${n}</button>`).join('')}</span></div>`;
+ $('pgBot').innerHTML=total>size?`<div class="pg bot">${nums(last)}</div>`:'';
+ if(v==='A'){
+  $('th').innerHTML='<tr><th>요청일</th><th>발주번호</th><th>거래처 · 프로젝트</th><th>품목명</th><th>규격</th><th class="n">수량</th><th>필요일</th><th>요청자</th><th>상태</th><th>처리</th></tr>';
+  $('tb').innerHTML=pr.length?pr.map(x=>`<tr><td class="sm">${x.req}</td><td><a class="ono" href="#">${x.ono}</a></td><td>${x.cust} <span class="sm">· ${x.proj}</span></td><td><b>${x.name}</b></td><td class="sm">${x.spec}</td><td class="n"><b>${x.qty}</b> <span class="sm">${x.unit}</span></td><td>${needCell(x)}</td><td class="sm">${x.who}</td><td><span class="st ${x.st}">${STN[x.st]}</span></td><td style="white-space:nowrap">${act(x)}</td></tr>`).join(''):'<tr><td colspan="10" class="empty">조건에 맞는 구매요청이 없습니다.</td></tr>';
+ }else if(v==='B'){
+  $('th').innerHTML='<tr><th style="width:30px"></th><th>품목명</th><th>규격</th><th class="n">수량</th><th>필요일</th><th>진행</th><th>요청자 · 요청일</th><th>처리</th></tr>';
+  const g=new Map();pr.forEach(x=>{if(!g.has(x.ono))g.set(x.ono,[]);g.get(x.ono).push(x);});
+  $('tb').innerHTML=pr.length?[...g.entries()].map(([o,xs])=>`<tr class="grp"><td colspan="8"><a class="ono" href="#">${o}</a> ${xs[0].cust}<span class="sm">${xs[0].proj} · ${xs.length}품목</span></td></tr>`+xs.map(x=>`<tr><td><input type="checkbox"></td><td><b>${x.name}</b></td><td class="sm">${x.spec}</td><td class="n"><b>${x.qty}</b> <span class="sm">${x.unit}</span></td><td>${needCell(x)}</td><td>${x.st==='cx'?'<span class="st cx">취소</span>':flow(x)}</td><td class="sm">${x.who} · ${x.req}</td><td style="white-space:nowrap">${act(x)}</td></tr>`).join('')).join(''):'<tr><td colspan="8" class="empty">조건에 맞는 구매요청이 없습니다.</td></tr>';
+ }
+ // C 보드
+ $('board').innerHTML=['req','ord','in'].map(s=>{const xs=reqs.filter(r=>r.st===s&&(r.name+r.ono+r.cust).includes(q));return `<div class="col"><h5><span class="st ${s}">${STN[s]}</span><em>${xs.length}</em></h5>${xs.slice(0,5).map(x=>`<div class="tk"><b>${x.name} <span class="sm">${x.spec}</span></b><div class="sm">${x.ono} · ${x.cust}</div><div class="m"><span class="q">${x.qty} ${x.unit}</span><span>${needCell(x)}</span></div><div class="m"><span class="sm">${x.who} · ${x.req}</span>${s==='req'?'<button class="btn sm" style="border-color:#c4b5fd;color:#6d28d9">주문함 →</button>':s==='ord'?'<button class="btn sm" style="border-color:#86efac;color:#15803d">입고 →</button>':''}</div></div>`).join('')}${xs.length>5?`<div class="more">${xs.length-5}건 더 보기 ▾</div>`:''}</div>`;}).join('');
+ document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{fst=fst===b.dataset.f&&b.classList.contains('kpi')?'all':b.dataset.f;page=0;renderList();});
+ document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{page=+b.dataset.p;renderList();});
+ document.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{size=+b.dataset.z;page=0;renderList();});
+}
+$('q').oninput=e=>{q=e.target.value.trim();page=0;renderList();};
+$('bMode').onclick=()=>{bMode=!bMode;renderPop();};$('bCancel').onclick=()=>{bMode=false;renderPop();};
+$('cClear').onclick=()=>{selBuy.clear();renderPop();renderDlg();};
+function setV(x){v=x;document.body.className=x;document.querySelectorAll('.pick button').forEach(b=>b.classList.toggle('on',b.dataset.v===x));$('desc').textContent=DESC[x];
+ if(x==='A'){selShip=new Set([3,4]);}else{selBuy=new Set([3,4]);bMode=x==='B';}
+ renderPop();renderDlg();renderList();}
+document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>setV(b.dataset.v));
+setV('A');
+</script>
+</body>
+</html>

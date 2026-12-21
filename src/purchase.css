@@ -1,0 +1,42 @@
+/* 구매요청·구매 메뉴(2026-12-22 사용자 선택 시안 A, docs/mockup/purchase-request.html). 모양은 재고관리(stockBoard.css .sk)를 같이 쓴다 */
+.sk:not(#_) .pr-kpis .k-req strong{color:#c2410c}
+.sk:not(#_) .pr-kpis .k-ord strong{color:#6d28d9}
+.sk:not(#_) .pr-kpis .k-late strong{color:#b91c1c}
+.sk:not(#_) .pr-kpis .k-in strong{color:#15803d}
+.sk:not(#_) .pr-st{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.sk:not(#_) .pr-st.requested{background:#ffedd5;color:#c2410c}
+.sk:not(#_) .pr-st.ordered{background:#ede9fe;color:#6d28d9}
+.sk:not(#_) .pr-st.received{background:#dcfce7;color:#15803d}
+.sk:not(#_) .pr-st.cancelled{background:#f1f5f9;color:#94a3b8;text-decoration:line-through}
+.sk:not(#_) .pr-late{color:#b91c1c;font-weight:700}
+.sk:not(#_) .pr-soon{color:#c2410c;font-weight:700}
+.sk:not(#_) .pr-ono{border:0;background:none;padding:0;color:#1d4ed8;font-weight:700;cursor:pointer;font-size:inherit}
+.sk:not(#_) .pr-ono:hover{text-decoration:underline}
+.sk:not(#_) .sk-btn.pr-vio{border-color:#c4b5fd;color:#6d28d9}
+.sk:not(#_) .sk-btn.pr-grn{border-color:#86efac;color:#15803d}
+.sk:not(#_) .pr-memo{max-width:220px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}
+.sk:not(#_) .pr-mine{display:flex;align-items:center;gap:5px;margin-left:auto;color:var(--sk-sub);font-size:12px;cursor:pointer}
+.sk:not(#_) .pr-mine input{width:15px;height:15px;margin:0}
+.sk:not(#_) .pr-in{width:90px;height:32px;text-align:right;border:1px solid var(--sk-line);border-radius:7px;padding:0 8px;font:inherit;font-weight:700;margin:0}
+.sk:not(#_) .pr-date{width:140px;height:32px;border:1px solid var(--sk-line);border-radius:7px;padding:0 8px;font:inherit;margin:0}
+.sk:not(#_) .pr-memo-in{width:100%;min-height:58px;border:1px solid var(--sk-line);border-radius:8px;padding:8px 10px;font:inherit;resize:vertical;margin:0;box-sizing:border-box}
+.sk:not(#_) .pr-lk{display:inline-flex;align-items:center;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700;background:#f3eefe;color:#6d28d9;border:1px solid #ddd0fb;white-space:nowrap}
+.sk:not(#_) .pr-lk.no{background:#f1f5f9;color:#94a3b8;border-color:#e2e8f0}
+.sk:not(#_) .pr-dup{display:inline-flex;margin-left:6px;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;white-space:nowrap}
+.sk:not(#_) .pr-chk{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:10px;background:#f3fbf5;border:1px solid #d5efdd;font-size:12.5px;cursor:pointer;margin:0}
+.sk:not(#_) .pr-chk.is-grey{background:#f8fafc;border-color:#e2e8f0}
+.sk:not(#_) .pr-chk input{width:17px;height:17px;margin:1px 0 0}
+.sk:not(#_) .pr-chk small{display:block;color:var(--sk-sub);font-weight:500;margin-top:2px}
+.sk:not(#_) .pr-hint{color:var(--sk-sub);font-size:11.5px;line-height:1.6}
+.sk:not(#_) .sk-btn.pr-org{background:#ea580c;border-color:#ea580c;color:#fff}
+.sk:not(#_) .pr-incoming{color:#6d28d9;font-weight:700}
+/* 발주서 조회 팝업: 구매요청 버튼·품목명 밑 꼬리표 */
+.order-lookup:not(#_) .mes-lookup-purchase-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:9px;border:1px solid #ea580c;background:#ea580c;color:#fff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 2px 6px rgba(234,88,12,.22);margin-left:4px}
+.order-lookup:not(#_) .mes-lookup-purchase-btn:hover:not(:disabled){background:#c2410c}
+.order-lookup:not(#_) .mes-lookup-purchase-btn:disabled{background:#fff;border-color:var(--ol-line,#dfe5ee);color:#94a3b8;box-shadow:none;cursor:default}
+.order-lookup:not(#_) .mes-lookup-items-head .mes-lookup-purchase-btn:first-of-type:not(.mes-lookup-select-all+*):not(.mes-lookup-dispatch-btn+*){margin-left:auto}
+.mes-purchase-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+.mes-purchase-tag{display:inline-flex;align-items:center;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700;white-space:nowrap;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;line-height:16px}
+.mes-purchase-tag.ordered{background:#f3eefe;color:#6d28d9;border-color:#ddd0fb}
+.mes-purchase-tag.received{background:#e8f7ee;color:#15803d;border-color:#bfe8cd}
+.sk:not(#_) .sk-table td.pr-wrap{white-space:normal;min-width:150px;max-width:220px;word-break:keep-all}
