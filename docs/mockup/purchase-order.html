@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>구매발주서(구매처에 보내기) 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--blue:#2f6bff;--ink:#1d2433;--sub:#64748b;--line:#dfe5ee;--org:#ea580c;--vio:#6d28d9;--grn:#15803d}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#e9edf3;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;padding:22px 28px 80px}
+button,select,input,textarea{font:inherit}button{cursor:pointer}
+.pick{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.pick b{font-size:15px;margin-right:6px}
+.pick button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 16px;font-weight:700;color:#475569}
+.pick button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.desc{color:#475569;font-size:12.5px;margin:4px 0 18px;line-height:1.7;max-width:1180px}
+.step{display:flex;align-items:center;gap:8px;margin:26px 0 10px;font-size:14px;font-weight:800}
+.step i{font-style:normal;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px}
+.step span{font-weight:500;color:var(--sub);font-size:12.5px}
+.card{background:#fff;border:1px solid #e6ecf4;border-radius:14px;padding:18px 20px;box-shadow:0 3px 18px rgba(27,56,97,.035);max-width:1180px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 13px;font-weight:700;font-size:12.5px;color:#334155;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.sm{padding:4px 9px;font-size:11.5px}
+.btn.blue{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.org{background:var(--org);border-color:var(--org);color:#fff}
+.btn.grn{background:#16a34a;border-color:#16a34a;color:#fff}
+.btn.vio{border-color:#c4b5fd;color:var(--vio)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:11.5px;text-align:left;padding:8px;border-bottom:1px solid #e3e8f0;white-space:nowrap}
+td{padding:8px;border-bottom:1px solid #eef1f6;vertical-align:middle}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.sm{color:var(--sub);font-size:11.5px}
+.tw{border:1px solid #e9edf3;border-radius:10px;overflow:auto}
+.st{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap}
+.st.req{background:#ffedd5;color:#c2410c}.st.ord{background:#ede9fe;color:var(--vio)}.st.sent{background:#dbeafe;color:#1d4ed8}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:#1d2433;color:#fff;margin-top:10px}
+.bar .r{margin-left:auto;display:flex;gap:8px}
+.vend{display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700;background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;white-space:nowrap}
+.vend.auto{background:#eef4ff;color:#1d4ed8;border-color:#c9d9ff}
+/* 작성 창 */
+.ov{background:#0f172a40;border-radius:16px;padding:22px;max-width:1180px}
+.dlg{background:#fff;border-radius:14px;box-shadow:0 18px 50px rgba(15,30,60,.25);overflow:hidden}
+.dh{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid #eef1f6}
+.dh h3{font-size:16px}
+.dh .x{margin-left:auto;border:1px solid var(--line);background:#fff;border-radius:8px;width:30px;height:30px}
+.df{display:flex;gap:8px;align-items:center;padding:12px 20px;border-top:1px solid #eef1f6;background:#fafbfd}
+.df .fill{flex:1}
+.split{display:grid;grid-template-columns:420px 1fr;min-height:520px}
+.left{padding:16px 20px;border-right:1px solid #eef1f6;display:flex;flex-direction:column;gap:12px}
+.right{background:#eef1f6;padding:18px;display:flex;justify-content:center;align-items:flex-start;overflow:auto}
+.f{display:flex;flex-direction:column;gap:5px}
+.f>label{font-weight:700;font-size:12.5px;color:#334155}
+.f input,.f select,.f textarea{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:#fff}
+.f textarea{height:auto;min-height:54px;padding:8px 10px;resize:vertical}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.vcard{border:1px solid #c9d9ff;background:#f5f8ff;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.7}
+.vcard b{font-size:13.5px}
+.vcard .edit{float:right;font-size:11.5px;color:#1d4ed8;font-weight:700}
+.seg{display:inline-flex;background:#f1f4f9;border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:650;color:#64748b}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,30,60,.12)}
+.send{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.send label{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;gap:8px;align-items:flex-start;cursor:pointer;background:#fff}
+.send label.on{border-color:var(--blue);background:#f3f7ff}
+.send small{display:block;color:var(--sub);font-size:11px;margin-top:2px;line-height:1.5}
+/* A4 문서 */
+.paper{width:560px;background:#fff;box-shadow:0 4px 20px rgba(15,30,60,.15);padding:34px 36px;font-size:11.5px;color:#111;font-family:"Malgun Gothic","Noto Sans KR",sans-serif;letter-spacing:0}
+.paper h1{text-align:center;font-size:22px;letter-spacing:12px;margin-bottom:14px}
+.paper .meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.paper .box{border:1px solid #333}
+.paper .box div{display:flex;border-bottom:1px solid #999}.paper .box div:last-child{border-bottom:0}
+.paper .box span{padding:4px 6px}
+.paper .box span:first-child{width:72px;background:#f2f2f2;border-right:1px solid #999;font-weight:700}
+.paper table{border:1px solid #333;font-size:11px}
+.paper th{background:#f2f2f2;color:#111;border:1px solid #999;font-size:11px;text-align:center;padding:4px}
+.paper td{border:1px solid #999;padding:4px 6px}
+.paper .tot td{font-weight:700;background:#fafafa}
+.paper .foot{margin-top:10px;line-height:1.7}
+.paper .sign{text-align:right;margin-top:16px;font-weight:700}
+/* 단계 */
+.steps{display:flex;gap:6px;align-items:center;padding:12px 20px;border-bottom:1px solid #eef1f6;background:#fafbfd}
+.steps span{display:flex;align-items:center;gap:6px;color:#94a3b8;font-weight:700;font-size:12.5px}
+.steps span i{font-style:normal;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#e2e8f0;color:#64748b;font-size:11px}
+.steps span.on{color:var(--ink)}.steps span.on i{background:var(--blue);color:#fff}
+.steps span.done i{background:#16a34a;color:#fff}
+.steps em{font-style:normal;color:#cbd5e1}
+.wiz{padding:16px 20px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.wiz .pane{border:1px solid #eef1f6;border-radius:12px;padding:12px}
+.wiz .pane h4{font-size:13px;margin-bottom:8px;display:flex;gap:6px;align-items:center}
+.vlist div{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;border:1px solid #eef1f6;margin-bottom:6px}
+.vlist div.on{border-color:var(--blue);background:#f3f7ff}
+/* 시안 C 묶음 */
+.baskets{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.bk{border:1px solid #e6ecf4;border-radius:12px;background:#fff;overflow:hidden}
+.bk h5{display:flex;align-items:center;gap:6px;padding:10px 12px;background:#f7f9fc;border-bottom:1px solid #eef1f6;font-size:13px}
+.bk h5 small{color:var(--sub);font-weight:500}
+.bk ul{list-style:none;padding:6px 12px}
+.bk li{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #eef1f6;font-size:12.5px}
+.bk .ft{display:flex;gap:6px;padding:10px 12px;border-top:1px solid #eef1f6;align-items:center}
+.bk.none h5{background:#fff7ed}
+.note{margin-top:14px;color:#64748b;font-size:12px;line-height:1.75;max-width:1180px}
+.note b{color:var(--ink)}
+.box2{background:#fff;border:1px solid #e6ecf4;border-radius:14px;padding:16px 18px;max-width:1180px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.box2 h4{font-size:14px;margin-bottom:6px}
+.box2 p,.box2 li{color:#475569;font-size:12.5px;line-height:1.75}
+.box2 ul{padding-left:16px}
+.tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700;background:#dcfce7;color:#15803d;margin-left:4px}
+.tag.y{background:#fef3c7;color:#b45309}
+.v{display:none}.A .vA,.B .vB,.C .vC{display:block}
+</style>
+</head>
+<body class="A">
+<div class="pick"><b>구매발주서 · 구매처에 보내기 시안</b>
+ <button data-v="A" class="on">시안 A · 한 창에서 쓰고 바로 미리보기</button>
+ <button data-v="B">시안 B · 3단계(구매처 → 품목 → 보내기)</button>
+ <button data-v="C">시안 C · 구매처별 바구니로 자동 묶음</button>
+</div>
+<p class="desc" id="desc"></p>
+
+<!-- ① 구매 메뉴 -->
+<div class="step"><i>1</i>구매 메뉴 — 들어온 구매요청에서 고르기 <span>— 출하·생산관리가 발주서 팝업에서 올린 요청(가짜 데이터)</span></div>
+<div class="card">
+ <div class="v vA vB">
+  <div class="tw"><table>
+   <thead><tr><th style="width:30px"><input type="checkbox" checked></th><th>요청일</th><th>발주번호</th><th>거래처 · 현장</th><th>품목명</th><th>규격</th><th class="n">수량</th><th>필요일</th><th>요청자</th><th>최근 구매처</th><th>상태</th></tr></thead>
+   <tbody>
+    <tr><td><input type="checkbox" checked></td><td class="sm">12-22</td><td><b style="color:#1d4ed8">261220-101</b></td><td>가나건설 <span class="sm">· 샘플 현장 A</span></td><td><b>앵커볼트 M12</b></td><td class="sm">12*150</td><td class="n"><b>200</b> EA</td><td style="color:#c2410c;font-weight:700">12-24 · 2일 남음</td><td class="sm">출하 홍길동</td><td><span class="vend auto">다라볼트상사</span></td><td><span class="st req">요청됨</span></td></tr>
+    <tr><td><input type="checkbox" checked></td><td class="sm">12-22</td><td><b style="color:#1d4ed8">261220-101</b></td><td>가나건설 <span class="sm">· 샘플 현장 A</span></td><td><b>전산볼트 3/8</b></td><td class="sm">3M</td><td class="n"><b>60</b> EA</td><td>12-26</td><td class="sm">출하 홍길동</td><td><span class="vend auto">다라볼트상사</span></td><td><span class="st req">요청됨</span></td></tr>
+    <tr><td><input type="checkbox"></td><td class="sm">12-21</td><td><b style="color:#1d4ed8">261219-114</b></td><td>마바산업 <span class="sm">· 창고 신축</span></td><td><b>엔드캡 50각</b></td><td class="sm">50*50</td><td class="n"><b>120</b> EA</td><td>12-27</td><td class="sm">생산 김영희</td><td><span class="vend auto">사아부품</span></td><td><span class="st req">요청됨</span></td></tr>
+    <tr><td><input type="checkbox"></td><td class="sm">12-21</td><td><b style="color:#1d4ed8">261218-108</b></td><td>자차종합 <span class="sm">· 공장 증설</span></td><td><b>아연각관</b></td><td class="sm">40*40*1.6T</td><td class="n"><b>300</b> M</td><td>12-30</td><td class="sm">생산 김영희</td><td><span class="vend">— 처음</span></td><td><span class="st req">요청됨</span></td></tr>
+    <tr><td><input type="checkbox" disabled></td><td class="sm">12-20</td><td><b style="color:#1d4ed8">261217-102</b></td><td>가나건설 <span class="sm">· 샘플 현장 B</span></td><td><b>브라켓 ㄱ형</b></td><td class="sm">75*75*6T</td><td class="n"><b>80</b> EA</td><td>12-23</td><td class="sm">출하 홍길동</td><td><span class="vend">사아부품</span></td><td><span class="st sent">발주 보냄 · 팩스</span></td></tr>
+   </tbody>
+  </table></div>
+  <div class="bar"><b>2건 선택</b><span class="sm" style="color:#cbd5e1">앵커볼트 M12 200 EA, 전산볼트 3/8 60 EA — 같은 구매처(다라볼트상사)</span><span class="r"><button class="btn org">📄 구매발주서 만들기 →</button></span></div>
+ </div>
+ <div class="v vC">
+  <p class="sm" style="margin-bottom:10px">요청됨 상태인 요청을 <b>품목마다 마지막으로 산 구매처</b>로 자동으로 나눠 담습니다. 처음 사는 품목은 "구매처 정하기" 칸으로. 줄을 다른 바구니로 옮길 수 있어요.</p>
+  <div class="baskets">
+   <div class="bk"><h5>🏪 다라볼트상사 <small>· 팩스 02-000-1111</small></h5><ul><li><span><b>앵커볼트 M12</b> <span class="sm">261220-101</span></span><b>200 EA</b></li><li><span><b>전산볼트 3/8</b> <span class="sm">261220-101</span></span><b>60 EA</b></li><li><span><b>볼트세트 M10</b> <span class="sm">261219-110</span></span><b>40 SET</b></li></ul><div class="ft"><span class="sm">3품목 · 가장 급한 날 12-24</span><span style="flex:1"></span><button class="btn org sm">📄 발주서 보내기</button></div></div>
+   <div class="bk"><h5>🏪 사아부품 <small>· 메일 order@example.com</small></h5><ul><li><span><b>엔드캡 50각</b> <span class="sm">261219-114</span></span><b>120 EA</b></li></ul><div class="ft"><span class="sm">1품목 · 12-27</span><span style="flex:1"></span><button class="btn org sm">📄 발주서 보내기</button></div></div>
+   <div class="bk none"><h5>❓ 구매처 정하기 <small>· 처음 사는 품목</small></h5><ul><li><span><b>아연각관</b> <span class="sm">261218-108</span></span><b>300 M</b></li></ul><div class="ft"><select class="btn sm" style="flex:1"><option>구매처 고르기…</option><option>다라볼트상사</option><option>사아부품</option><option>+ 새 구매처</option></select></div></div>
+  </div>
+ </div>
+</div>
+
+<!-- ② 작성 창 -->
+<div class="step"><i>2</i>구매발주서 작성 <span>— 요청 내용이 자동으로 채워져 새로 입력할 게 거의 없음</span></div>
+<div class="ov">
+ <div class="dlg">
+  <div class="dh"><h3>📄 구매발주서</h3><span class="sm">PO-261222-001 · 요청 2건</span><button class="x">✕</button></div>
+  <div class="v vB"><div class="steps"><span class="done"><i>✓</i>구매처</span><em>›</em><span class="done"><i>✓</i>품목·수량</span><em>›</em><span class="on"><i>3</i>미리보기·보내기</span></div></div>
+  <div class="v vA vC">
+   <div class="split">
+    <div class="left">
+     <div class="f"><label>구매처</label>
+      <div class="vcard"><span class="edit">바꾸기</span><b>다라볼트상사</b> <span class="sm">(이카운트 거래처 0042)</span><br>담당 이사원 · ☎ 02-000-1110<br>📠 팩스 02-000-1111 · ✉ sales@example.com<br><span class="sm">지난 구매 12-15 · 처음 고를 때 한 번만 적어 두면 다음부터 자동</span></div></div>
+     <div class="row"><div class="f"><label>납품 요청일</label><input type="date" value="2026-12-24"></div><div class="f"><label>납품 장소</label><select><option>당사 공장</option><option>현장 직송 (샘플 현장 A)</option></select></div></div>
+     <div class="f"><label>품목 <span class="sm">(요청에서 자동 · 수량·단가 고칠 수 있음)</span></label>
+      <div class="tw"><table><thead><tr><th>품목</th><th class="n">수량</th><th class="n">단가</th></tr></thead><tbody>
+       <tr><td><b>앵커볼트 M12</b> <span class="sm">12*150</span></td><td class="n"><input value="200" style="width:60px;height:28px;text-align:right;border:1px solid var(--line);border-radius:6px"> EA</td><td class="n"><input placeholder="선택" style="width:70px;height:28px;text-align:right;border:1px solid var(--line);border-radius:6px"></td></tr>
+       <tr><td><b>전산볼트 3/8</b> <span class="sm">3M</span></td><td class="n"><input value="60" style="width:60px;height:28px;text-align:right;border:1px solid var(--line);border-radius:6px"> EA</td><td class="n"><input placeholder="선택" style="width:70px;height:28px;text-align:right;border:1px solid var(--line);border-radius:6px"></td></tr>
+      </tbody></table></div></div>
+     <div class="f"><label>전달 사항</label><textarea>아연도금 제품으로 부탁드립니다. 도착 전 연락 바랍니다.</textarea></div>
+     <div class="f"><label>보내는 방법</label>
+      <div class="send" id="send">
+       <label class="on"><input type="radio" name="s" checked><span><b>📠 팩스</b><small>02-000-1111</small></span></label>
+       <label><input type="radio" name="s"><span><b>✉ 이메일</b><small>sales@example.com</small></span></label>
+       <label><input type="radio" name="s"><span><b>🖨 인쇄·PDF</b><small>직접 보내기</small></span></label>
+      </div></div>
+    </div>
+    <div class="right"><div class="paper" id="paper"></div></div>
+   </div>
+  </div>
+  <div class="v vB">
+   <div class="wiz">
+    <div class="pane"><h4>① 구매처 <span class="tag">완료</span></h4><div class="vlist"><div class="on"><span><b>다라볼트상사</b><br><span class="sm">📠 02-000-1111</span></span>✓</div><div><span>사아부품<br><span class="sm">✉ order@example.com</span></span></div><div><span class="sm">+ 이카운트 거래처에서 찾기 (535곳)</span></div></div></div>
+    <div class="pane"><h4>② 품목·수량 <span class="tag">완료</span></h4><table><tbody><tr><td><b>앵커볼트 M12</b></td><td class="n">200 EA</td></tr><tr><td><b>전산볼트 3/8</b></td><td class="n">60 EA</td></tr></tbody></table><p class="sm" style="margin-top:8px">납품 12-24 · 당사 공장</p></div>
+    <div class="pane"><h4>③ 미리보기·보내기</h4><div style="transform:scale(.46);transform-origin:top left;height:330px;width:260px"><div class="paper" id="paper2"></div></div>
+     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm">📠 팩스</button><button class="btn sm">✉ 이메일</button><button class="btn sm">🖨 인쇄·PDF</button></div></div>
+   </div>
+  </div>
+  <div class="df"><span class="sm">보내면 고른 요청 2건이 "주문함"으로 바뀌고, 보낸 시각·방법·문서가 남습니다.</span><span class="fill"></span><button class="btn">임시 저장</button><button class="btn">🖨 인쇄·PDF</button><button class="btn org">📠 팩스로 보내기</button></div>
+ </div>
+</div>
+
+<!-- ③ 보낸 기록 -->
+<div class="step"><i>3</i>보낸 구매발주서 기록 <span>— 구매 메뉴 안 "발주서" 탭</span></div>
+<div class="card">
+ <div class="tw"><table>
+  <thead><tr><th>발주서 번호</th><th>보낸 날</th><th>구매처</th><th>품목</th><th class="n">합계</th><th>납품 요청</th><th>보낸 방법</th><th>상태</th><th></th></tr></thead>
+  <tbody>
+   <tr><td><b>PO-261222-001</b></td><td class="sm">12-22 10:14</td><td>다라볼트상사</td><td>앵커볼트 M12 외 1</td><td class="n">—</td><td>12-24</td><td>📠 팩스 <span class="tag">전송됨</span></td><td><span class="st ord">입고 기다림</span></td><td><button class="btn sm">다시 보내기</button> <button class="btn sm">PDF</button></td></tr>
+   <tr><td><b>PO-261220-003</b></td><td class="sm">12-20 16:40</td><td>사아부품</td><td>브라켓 ㄱ형</td><td class="n">1,240,000</td><td>12-23</td><td>✉ 이메일 <span class="tag">전송됨</span></td><td><span class="st ord">일부 입고 40/80</span></td><td><button class="btn sm">다시 보내기</button> <button class="btn sm">PDF</button></td></tr>
+   <tr><td><b>PO-261219-002</b></td><td class="sm">12-19 09:02</td><td>다라볼트상사</td><td>볼트세트 M10</td><td class="n">—</td><td>12-21</td><td>📠 팩스 <span class="tag y">전송 실패 · 통화중</span></td><td><span class="st req">다시 보내야 함</span></td><td><button class="btn sm org">다시 보내기</button></td></tr>
+  </tbody>
+ </table></div>
+</div>
+
+<!-- ④ 보내는 방법 -->
+<div class="step"><i>4</i>팩스·이메일은 어떻게 보내나 <span>— 고르셔야 하는 부분</span></div>
+<div class="box2">
+ <div><h4>① 지금 바로 되는 방법 (추가 비용·설정 없음)</h4><ul>
+  <li><b>인쇄·PDF</b>: 구매발주서를 PDF로 저장하거나 복합기로 인쇄 → <b>복합기 팩스</b>로 보냄.</li>
+  <li><b>이메일</b>: [이메일] 누르면 PC 메일 프로그램(아웃룩 등)이 받는 사람·제목·내용이 채워진 채 열림 → PDF를 끌어다 붙이고 보내기.</li>
+  <li>MES에는 "언제, 어떤 방법으로 보냈는지" 기록만 남김.</li></ul></div>
+ <div><h4>② MES에서 버튼 한 번에 바로 전송 (설정 필요)</h4><ul>
+  <li><b>이메일 자동 전송</b>: 회사 메일 계정(보내는 메일 서버) 연결이 한 번 필요. PDF 첨부까지 자동.</li>
+  <li><b>팩스 자동 전송</b>: 인터넷 팩스 서비스 가입이 필요(월 사용료·장당 요금). 대부분 "이메일로 보내면 팩스로 나가는" 방식이라 이메일 자동 전송과 같이 됨.</li>
+  <li>전송 성공·실패를 MES에서 확인, 실패하면 "다시 보내기".</li></ul></div>
+</div>
+<p class="note"><b>공통</b> · 구매처 연락처(담당자·전화·팩스·이메일)는 처음 한 번만 적어 두면 다음부터 자동으로 채워집니다. 이카운트 거래처 목록에는 팩스·이메일이 없어서 MES에 따로 저장합니다(이카운트로 보내지는 않음).<br>
+· 구매발주서 문서의 회사 정보(상호·주소·전화·담당자 도장)는 설정에서 한 번 입력합니다. 단가는 선택 — 비워 두면 문서에 수량만 나갑니다.<br>
+· 보낸 뒤 들어오는 입고는 지금처럼 구매 메뉴에서 [입고] → 재고관리에 반영.</p>
+
+<script>
+const DESC={
+ A:'구매 메뉴에서 요청 여러 건을 체크 → [구매발주서 만들기] → 한 창에서 왼쪽은 입력(대부분 자동), 오른쪽은 보낼 문서가 바로바로 보입니다. 확인하면서 고치기 좋고 클릭이 가장 적습니다.',
+ B:'같은 내용을 3단계로 나눕니다: ① 구매처 고르기 → ② 품목·수량 확인 → ③ 미리보기 후 팩스/이메일/인쇄. 화면이 단순해 처음 쓰는 사람도 헷갈리지 않지만, 넘기는 클릭이 늘어납니다.',
+ C:'요청을 체크할 필요도 없이, 품목마다 마지막으로 산 구매처 바구니에 자동으로 나눠 담아 둡니다. 바구니마다 [발주서 보내기] 한 번이면 A와 같은 작성 창이 열립니다. 같은 구매처에서 자주 사는 경우 가장 빠릅니다.'
+};
+const paper=`<h1>구 매 발 주 서</h1>
+<div class="meta"><div class="box"><div><span>수 신</span><span><b>다라볼트상사</b> 귀하</span></div><div><span>담 당</span><span>이사원</span></div><div><span>팩 스</span><span>02-000-1111</span></div></div>
+<div class="box"><div><span>발주번호</span><span>PO-261222-001</span></div><div><span>발주일자</span><span>2026-12-22</span></div><div><span>납품요청</span><span>2026-12-24 · 당사 공장</span></div></div></div>
+<table><thead><tr><th>No</th><th>품목명</th><th>규격</th><th>수량</th><th>단위</th><th>비고</th></tr></thead><tbody>
+<tr><td style="text-align:center">1</td><td>앵커볼트 M12</td><td>12*150</td><td style="text-align:right">200</td><td style="text-align:center">EA</td><td></td></tr>
+<tr><td style="text-align:center">2</td><td>전산볼트 3/8</td><td>3M</td><td style="text-align:right">60</td><td style="text-align:center">EA</td><td></td></tr>
+<tr><td style="height:22px"></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr class="tot"><td colspan="3" style="text-align:center">합 계</td><td style="text-align:right">260</td><td></td><td></td></tr></tbody></table>
+<div class="foot">전달 사항: 아연도금 제품으로 부탁드립니다. 도착 전 연락 바랍니다.</div>
+<div class="sign">샘플이엔지 · 구매담당 박민수 · ☎ 031-000-0000 · 📠 031-000-0001</div>`;
+document.getElementById('paper').innerHTML=paper;document.getElementById('paper2').innerHTML=paper;
+document.querySelectorAll('#send label').forEach(l=>l.onclick=()=>document.querySelectorAll('#send label').forEach(x=>x.classList.toggle('on',x===l)));
+function setV(v){document.body.className=v;document.querySelectorAll('.pick button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));document.getElementById('desc').textContent=DESC[v];}
+document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>setV(b.dataset.v));setV('A');
+</script>
+</body>
+</html>

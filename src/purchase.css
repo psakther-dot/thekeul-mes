@@ -40,3 +40,32 @@
 .mes-purchase-tag.ordered{background:#f3eefe;color:#6d28d9;border-color:#ddd0fb}
 .mes-purchase-tag.received{background:#e8f7ee;color:#15803d;border-color:#bfe8cd}
 .sk:not(#_) .sk-table td.pr-wrap{white-space:normal;min-width:150px;max-width:220px;word-break:keep-all}
+
+/* 구매발주서(2026-12-22 시안 A, docs/mockup/purchase-order.html) */
+.sk:not(#_) .pr-view{margin-bottom:12px}
+.sk:not(#_) .pr-ck{width:34px;text-align:center}
+.sk:not(#_) .pr-ck input{width:16px;height:16px;margin:0;cursor:pointer}
+.sk:not(#_) .sk-table tr.pr-sel td{background:#fff7ed}
+.sk:not(#_) .pr-bar{position:sticky;bottom:84px;z-index:3;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:#1d2433;color:#fff;margin-top:10px;box-shadow:0 6px 20px rgba(15,30,60,.25)}
+.sk:not(#_) .pr-bar-t{color:#cbd5e1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sk:not(#_) .pr-bar .ghost-w{background:transparent;color:#e2e8f0;border-color:#475569}
+.sk:not(#_) .sk-pop.po-pop{width:min(1180px,96vw);max-width:none;max-height:94vh;display:flex;flex-direction:column}
+.sk:not(#_) .po-split{display:grid;grid-template-columns:minmax(360px,430px) 1fr;min-height:0;flex:1;overflow:hidden}
+.sk:not(#_) .po-left{padding:14px 18px;border-right:1px solid var(--sk-line);display:flex;flex-direction:column;gap:12px;overflow:auto}
+.sk:not(#_) .po-right{background:#eef1f6;padding:18px;overflow:auto;display:flex;justify-content:center;align-items:flex-start}
+.sk:not(#_) .po-paper{width:600px;max-width:100%;background:#fff;box-shadow:0 4px 20px rgba(15,30,60,.15);padding:34px 36px}
+.sk:not(#_) .po-f{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.sk:not(#_) .po-f>label{font-weight:700;font-size:12.5px;color:#334155}
+.sk:not(#_) .po-f>label small{font-weight:500;color:var(--sk-sub);margin-left:4px}
+.sk:not(#_) .po-f input:not([type=radio]),.sk:not(#_) .po-f select{height:34px;min-height:0;border:1px solid var(--sk-line);border-radius:8px;padding:0 10px;font:inherit;background:#fff;margin:0;box-sizing:border-box;width:100%}
+.sk:not(#_) .po-row{display:flex;gap:8px;align-items:flex-end}
+.sk:not(#_) .po-vcard{border:1px solid #c9d9ff;background:#f5f8ff;border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.7;margin-top:4px}
+.sk:not(#_) .po-link{float:right;border:0;background:none;color:#1d4ed8;font-weight:700;font-size:12px;cursor:pointer;padding:0}
+.sk:not(#_) .po-vform{border:1px solid var(--sk-line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:#fafbfd}
+.sk:not(#_) .po-in{width:72px;height:28px}
+.sk:not(#_) .po-send{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.sk:not(#_) .po-send label{border:1px solid var(--sk-line);border-radius:10px;padding:8px;display:flex;gap:6px;align-items:flex-start;cursor:pointer;background:#fff;font-size:12.5px;min-width:0}
+.sk:not(#_) .po-send label.on{border-color:#2f6bff;background:#f3f7ff}
+.sk:not(#_) .po-send input[type=radio]{width:16px;height:16px;min-width:0;min-height:0;flex:none;margin:2px 0 0;padding:0;box-shadow:none}
+.sk:not(#_) .po-send small{display:block;color:var(--sk-sub);font-size:11px;word-break:break-all}
+@media (max-width:900px){.sk:not(#_) .po-split{grid-template-columns:1fr;overflow:auto}.sk:not(#_) .po-left{border-right:0;overflow:visible}.sk:not(#_) .po-paper{padding:18px}}
