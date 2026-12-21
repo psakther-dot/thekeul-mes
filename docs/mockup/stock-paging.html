@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>재고·품목 목록 페이지 나누기 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--blue:#2f6bff;--ink:#1d2433;--sub:#64748b;--line:#dfe5ee}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#f4f6fa;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;padding:22px 28px 60px}
+button,select,input{font:inherit}
+button{cursor:pointer}
+.pick{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.pick b{font-size:15px;margin-right:6px}
+.pick button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 16px;font-weight:700;color:#475569}
+.pick button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.desc{color:var(--sub);font-size:12.5px;margin:-6px 0 14px;line-height:1.6}
+.card{background:#fff;border:1px solid #e6ecf4;border-radius:14px;padding:20px 22px;box-shadow:0 3px 18px rgba(27,56,97,.035)}
+.head h2{font-size:18px;font-weight:800}
+.head p{color:var(--sub);font-size:12.5px;margin-top:4px}
+.tools{display:flex;align-items:center;gap:8px;margin:14px 0 12px;flex-wrap:wrap}
+.field{position:relative;flex:1;min-width:150px;max-width:230px}
+.field input{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px 0 30px;font-size:12.5px;background:#fff}
+.field::before{content:"⌕";position:absolute;left:10px;top:50%;transform:translateY(-52%);color:#94a3b8;font-size:15px}
+.seg{display:inline-flex;background:#f1f4f9;border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:650;color:#64748b}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,30,60,.12)}
+.total{margin-left:auto;color:var(--sub);font-size:12px;white-space:nowrap}
+.total b{color:var(--ink)}
+.tw{border:1px solid #e9edf3;border-radius:10px;overflow:auto}
+table{width:100%;border-collapse:collapse}
+th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:12px;text-align:left;padding:10px;border-bottom:1px solid #e9edf3;white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid #f1f4f8;white-space:nowrap}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.sm{color:var(--sub);font-size:11.5px}
+.kd{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;background:#eef4ff;color:#1d4ed8}
+.kd.buy{background:#f3eefe;color:#6d28d9}
+.st{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11.5px;font-weight:700;background:#dcfce7;color:#15803d}
+.st.low{background:#ffedd5;color:#c2410c}.st.no{background:#fee2e2;color:#b91c1c}
+.empty{text-align:center;color:var(--sub);padding:30px}
+.note{margin-top:14px;color:var(--sub);font-size:12px;line-height:1.7}
+
+/* 공통 페이지 바 */
+.pg{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.pg .info{color:var(--sub);font-size:12.5px}
+.pg .info b{color:var(--ink)}
+.pg .size{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--sub);font-size:12px}
+.pg select{height:30px;border:1px solid var(--line);border-radius:8px;padding:0 6px;background:#fff;color:#334155;font-weight:700}
+.nums{display:flex;align-items:center;gap:4px}
+.nums button{min-width:32px;height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#334155;font-weight:700;font-size:12.5px;padding:0 8px}
+.nums button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.nums button:disabled{opacity:.4;cursor:default}
+.nums .dots{color:#94a3b8;padding:0 2px}
+
+/* 시안 1: 가운데 번호 */
+.v1 .pg{justify-content:space-between}
+.v1 .pg .nums{position:absolute;left:50%;transform:translateX(-50%)}
+.v1 .pg{position:relative;min-height:34px}
+
+/* 시안 2: 작게(오른쪽 위·아래) */
+.v2 .nums button{min-width:28px;height:28px;border:0;background:transparent;border-radius:6px;font-size:12.5px}
+.v2 .nums button.on{background:var(--ink);color:#fff}
+.v2 .nums button:hover:not(.on):not(:disabled){background:#f1f4f9}
+.v2 .pg.top{margin:0 0 8px}
+.v2 .pg .nums{margin-left:auto}
+.v2 .pg .size{margin-left:12px}
+.v2 .sizes{display:inline-flex;background:#f1f4f9;border-radius:8px;padding:2px}
+.v2 .sizes button{border:0;background:transparent;border-radius:6px;padding:4px 9px;font-size:11.5px;font-weight:700;color:#64748b}
+.v2 .sizes button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,30,60,.12)}
+
+/* 시안 3: 태블릿용 큰 버튼 + 쪽 입력 */
+.v3 .pg{justify-content:center;background:#f7f9fc;border:1px solid #e9edf3;border-radius:10px;padding:10px 12px}
+.v3 .nums button{min-width:44px;height:44px;border-radius:10px;font-size:14px}
+.v3 .nums .wide{padding:0 14px}
+.v3 .go{display:flex;align-items:center;gap:6px;color:var(--sub);font-size:12.5px;margin-left:10px}
+.v3 .go input{width:56px;height:44px;border:1px solid var(--line);border-radius:10px;text-align:center;font-weight:800;font-size:14px}
+.v3 .pg .info{width:100%;text-align:center}
+.v3 .pg .size{margin-left:0}
+</style>
+</head>
+<body>
+<div class="pick"><b>페이지 나누기 시안</b>
+ <button data-v="1" class="on">시안 1 · 가운데 번호</button>
+ <button data-v="2">시안 2 · 작게 위·아래</button>
+ <button data-v="3">시안 3 · 태블릿용 큰 버튼</button>
+</div>
+<p class="desc" id="desc"></p>
+
+<div class="card" id="card">
+ <div class="head"><h2>재고관리</h2><p>미리보기용 가짜 데이터 237개. 검색·필터를 바꾸면 1페이지로 돌아갑니다.</p></div>
+ <div class="tools">
+  <label class="field"><input id="q" placeholder="품목명 검색"></label>
+  <span class="seg" id="kind"><button data-k="all" class="on">전체</button><button data-k="완제품">완제품</button><button data-k="구매품">구매품</button></span>
+  <span class="total" id="top"></span>
+ </div>
+ <div id="pgTop"></div>
+ <div class="tw"><table><thead><tr><th>구분</th><th>품목명</th><th>규격</th><th class="num">현재고</th><th class="num">가용</th><th>상태</th></tr></thead><tbody id="tb"></tbody></table></div>
+ <div id="pgBot"></div>
+ <p class="note">· 품목관리 화면(이카운트 품목 수천 개)도 같은 모양으로 바뀝니다. 지금 위쪽에 있는 "‹ 이전 / 다음 ›"은 없어지고 이 페이지 바로 바뀝니다.<br>· 고른 페이지당 개수는 이 PC에 기억해 두고, 다음에 열 때도 그대로 씁니다.</p>
+</div>
+
+<script>
+const DESC={
+ 1:'표 아래 한 줄: 왼쪽 "전체 N개 중 1–20", 가운데 번호 버튼(‹ 1 2 3 … 12 ›), 오른쪽 "20개씩 보기" 고르기. 가장 흔한 모양입니다.',
+ 2:'번호를 작고 가볍게, 표 위와 아래 양쪽에 둡니다. 긴 목록을 내려가지 않고도 넘길 수 있어요. 개수는 20·50·100 단추로 고릅니다.',
+ 3:'현장 태블릿에서 손가락으로 누르기 쉽게 큰 버튼(44px). 처음·끝 버튼과 "쪽 번호 입력 → 이동"이 있어 수천 개 목록에서 멀리 건너뛰기 좋습니다.'
+};
+const names=['각파이프','앵글','찬넬','평철','환봉','C형강','H빔','아연각관','스텐각관','볼트세트','앵커볼트','브라켓','엔드캡','덮개판'];
+const data=Array.from({length:237},(_,i)=>{const n=names[i%names.length];const on=(i*37)%480;return {kind:i%4===3?'구매품':'완제품',name:n+' '+String(i+1).padStart(3,'0'),spec:(40+(i%5)*10)+'*'+(40+(i%3)*10)+'*'+(1.2+(i%4)*0.4).toFixed(1)+'T',on,av:on-(i%7)*5,st:on===0?'no':on<60?'low':'ok'};});
+let v=1,page=0,size=Number(localStorage.getItem('mockPageSize')||20),q='',kind='all';
+const $=id=>document.getElementById(id);
+function rows(){return data.filter(x=>(kind==='all'||x.kind===kind)&&x.name.includes(q));}
+function pagesList(cur,last){ // 0-based, 최대 7칸
+ if(last<=6)return [...Array(last+1).keys()];
+ const s=new Set([0,last,cur-1,cur,cur+1]);if(cur<=3)[1,2,3,4].forEach(x=>s.add(x));if(cur>=last-3)[last-4,last-3,last-2,last-1].forEach(x=>s.add(x));
+ const a=[...s].filter(x=>x>=0&&x<=last).sort((x,y)=>x-y),out=[];a.forEach((x,i)=>{if(i&&x-a[i-1]>1)out.push('…');out.push(x);});return out;
+}
+function numsHtml(last,big){
+ let h='<span class="nums">';
+ if(big)h+=`<button class="wide" data-p="0" ${page===0?'disabled':''}>« 처음</button>`;
+ h+=`<button data-p="${page-1}" ${page===0?'disabled':''} aria-label="이전">‹</button>`;
+ pagesList(page,last).forEach(p=>h+=p==='…'?'<span class="dots">…</span>':`<button data-p="${p}" class="${p===page?'on':''}">${p+1}</button>`);
+ h+=`<button data-p="${page+1}" ${page>=last?'disabled':''} aria-label="다음">›</button>`;
+ if(big)h+=`<button class="wide" data-p="${last}" ${page>=last?'disabled':''}>끝 »</button>`;
+ return h+'</span>';
+}
+function sizeSel(){return `<span class="size"><select id="sz">${[20,50,100].map(n=>`<option value="${n}" ${n===size?'selected':''}>${n}개씩 보기</option>`).join('')}</select></span>`;}
+function sizeSeg(){return `<span class="size">한 번에 <span class="sizes">${[20,50,100].map(n=>`<button data-s="${n}" class="${n===size?'on':''}">${n}</button>`).join('')}</span></span>`;}
+function render(){
+ const r=rows(),total=r.length,last=Math.max(0,Math.ceil(total/size)-1);if(page>last)page=last;
+ const from=total?page*size+1:0,to=Math.min(total,(page+1)*size);
+ $('tb').innerHTML=total?r.slice(page*size,(page+1)*size).map(x=>`<tr><td><span class="kd ${x.kind==='구매품'?'buy':''}">${x.kind}</span></td><td><b>${x.name}</b></td><td class="sm">${x.spec}</td><td class="num"><b>${x.on.toLocaleString()}</b> <span class="sm">M</span></td><td class="num">${x.av.toLocaleString()}</td><td><span class="st ${x.st}">${x.st==='ok'?'충분':x.st==='low'?'부족':'없음'}</span></td></tr>`).join(''):'<tr><td colspan="6" class="empty">조건에 맞는 품목이 없습니다.</td></tr>';
+ const info=`<span class="info">전체 <b>${total.toLocaleString()}</b>개 중 <b>${from}–${to}</b></span>`;
+ $('top').innerHTML=v===2?'':`조회 ${total}품목 / 전체 ${data.length}품목`;
+ $('pgTop').innerHTML='';$('pgBot').innerHTML='';
+ if(v===1)$('pgBot').innerHTML=`<div class="pg">${info}${total>size?numsHtml(last,false):''}${sizeSel()}</div>`;
+ if(v===2){$('pgTop').innerHTML=`<div class="pg top">${info}${total>size?numsHtml(last,false):''}${sizeSeg()}</div>`;$('pgBot').innerHTML=total>size?`<div class="pg">${numsHtml(last,false)}</div>`:'';}
+ if(v===3)$('pgBot').innerHTML=`<div class="pg">${total>size?numsHtml(last,true)+`<span class="go"><input id="goIn" inputmode="numeric" value="${page+1}"> / ${last+1}쪽 <button class="wide" id="goBtn" style="height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:700;padding:0 14px">이동</button></span>`:''}${sizeSel()}${info}</div>`;
+ document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{page=Number(b.dataset.p);render();});
+ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>setSize(Number(b.dataset.s)));
+ const sz=$('sz');if(sz)sz.onchange=()=>setSize(Number(sz.value));
+ const go=$('goBtn');if(go){const f=()=>{const n=Number($('goIn').value);if(n>=1)page=Math.min(last,n-1);render();};go.onclick=f;$('goIn').onkeydown=e=>{if(e.key==='Enter')f();};}
+}
+function setSize(n){size=n;page=0;localStorage.setItem('mockPageSize',n);render();}
+$('q').oninput=e=>{q=e.target.value.trim();page=0;render();};
+document.querySelectorAll('#kind button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;page=0;document.querySelectorAll('#kind button').forEach(x=>x.classList.toggle('on',x===b));render();});
+document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{v=Number(b.dataset.v);document.querySelectorAll('.pick button').forEach(x=>x.classList.toggle('on',x===b));$('card').className='card v'+v;$('desc').textContent=DESC[v];render();});
+$('card').className='card v1';$('desc').textContent=DESC[1];render();
+</script>
+</body>
+</html>

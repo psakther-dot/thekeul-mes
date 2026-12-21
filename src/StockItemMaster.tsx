@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {useBackLayer} from './backNav';
-import type {StockItem} from './StockBoard';
+import {Pager,savedPageSize,type StockItem} from './StockBoard';
 import './stockBoard.css';
 
 // 품목관리(재고관리 하위 메뉴, 2026-12-18 사용자 요청: 재고는 품목코드로 관리).
@@ -11,7 +11,6 @@ import './stockBoard.css';
 // DB: supabase/migrations/20261218120000_stock_item_code.sql, 20261218150000_stock_product_toggle.sql
 type Product={prod_cd:string;prod_des:string;size_des:string|null;unit:string|null};
 type PRow={prod_cd:string;prod_des:string;size_des:string|null;unit:string|null;stock_id:string|null;active:boolean;kind:'완제품'|'구매품'|null;stock_unit:string|null;safety_qty:number|null;note:string|null;on_hand:number|null};
-const PAGE=100;
 // 여러 품목 한 번에 켜기/끄기(2026-12-21 사용자 요청). DB: 20261221090000_stock_product_bulk.sql
 type Bulk={on:boolean;rows:PRow[];unit:string;loading:boolean;all:boolean};
 const MAX_BULK=2000;
@@ -28,6 +27,7 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
  const[q,setQ]=useState('');
  const[view,setView]=useState<'all'|'used'|'unused'|'nocode'>('all');
  const[page,setPage]=useState(0);
+ const[size,setSize]=useState(savedPageSize); // 한 페이지 개수(20·50·100)
  const[prows,setProws]=useState<PRow[]>([]);
  const[ptotal,setPtotal]=useState(0);
  const[allTotal,setAllTotal]=useState<number|null>(null);
@@ -59,13 +59,14 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
  // 이카운트 품목 목록(검색어는 잠깐 멈춘 뒤 찾음)
  useEffect(()=>{if(view==='nocode')return;let live=true;const t=setTimeout(async()=>{
   setPloading(true);
-  const r=await db.rpc('list_mes_stock_products',{p_term:q,p_filter:view,p_offset:page*PAGE,p_limit:PAGE});
+  const r=await db.rpc('list_mes_stock_products',{p_term:q,p_filter:view,p_offset:page*size,p_limit:size});
   if(!live)return;
   if(r.error){setMsg('품목 목록을 불러오지 못했습니다: '+r.error.message);setProws([]);setPtotal(0);}
   else{const d=r.data as {total:number;rows:PRow[]};setProws((d.rows||[]).map(x=>({...x,on_hand:x.on_hand==null?null:Number(x.on_hand),safety_qty:x.safety_qty==null?null:Number(x.safety_qty)})));setPtotal(Number(d.total||0));if(view==='all'&&!q.trim())setAllTotal(Number(d.total||0));}
   setPloading(false);
- },q.trim()?350:0);return()=>{live=false;clearTimeout(t);};},[db,q,view,page,reloadKey]);
+ },q.trim()?350:0);return()=>{live=false;clearTimeout(t);};},[db,q,view,page,size,reloadKey]);
  useEffect(()=>{setPage(0);setSel(new Map());},[q,view]);
+ useEffect(()=>{setPage(0);},[size]);
 
  // 고른 품목(쪽을 넘겨도 유지) 또는 검색 결과 전체를 한 번에 켜기/끄기
  const pickRow=(p:PRow)=>setSel(m=>{const n=new Map(m);if(n.has(p.prod_cd))n.delete(p.prod_cd);else n.set(p.prod_cd,p);return n;});
@@ -165,7 +166,7 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
    <label className="sk-field is-wide"><input value={q} placeholder="품목코드·품목명·규격 (? = 아무 글자, 예: 2HSB40*40*?H2.0)" aria-label="품목 검색" onChange={e=>setQ(e.target.value)}/></label>
    <span className="sk-seg" role="group" aria-label="재고 사용 필터">{([['all','전체'],['used','재고 사용'],['unused','재고 안 씀']] as const).map(([k,t])=><button key={k} type="button" className={view===k?'on':''} aria-pressed={view===k} onClick={()=>setView(k)}>{t}</button>)}</span>
    {view==='nocode'?<span className="sk-total">코드 없는 재고 품목 {rows.length}개</span>
-    :<span className="sk-pager"><button type="button" className="sk-btn sm" disabled={page===0||ploading} onClick={()=>setPage(p=>p-1)}>‹ 이전</button><span className="sk-total">{ptotal?`${fmt(page*PAGE+1)}–${fmt(Math.min(ptotal,(page+1)*PAGE))} / ${fmt(ptotal)}개`:'0개'}</span><button type="button" className="sk-btn sm" disabled={(page+1)*PAGE>=ptotal||ploading} onClick={()=>setPage(p=>p+1)}>다음 ›</button></span>}
+    :null}
   </div>
   {canEdit&&view!=='nocode'&&<div className="sk-bulk">
    <span className="sk-total">{sel.size?<><b>{fmt(sel.size)}개</b> 선택</>:'체크 칸으로 여러 품목을 고를 수 있어요'}</span>
@@ -179,14 +180,15 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
    <tbody>{loading?<tr><td colSpan={8} className="sk-empty">불러오는 중…</td></tr>:!rows.length?<tr><td colSpan={8} className="sk-empty">코드 없는 재고 품목이 없습니다.</td></tr>:rows.map(x=><tr key={x.id} className={'sk-row'+(x.active?'':' is-off')} onClick={()=>canEdit&&edit(x)} title={canEdit?'품목 정보 수정':undefined}>
     <td><span className="sk-st low">코드 없음</span></td><td><span className={'sk-kd '+(x.kind==='구매품'?'buy':'fg')}>{x.kind}</span></td><td><b>{x.item_name}</b></td><td className="sk-sub">{x.spec}</td><td>{x.unit}</td>
     <td className="num sk-sub">{fmt(x.safety_qty)}</td><td className="num"><b>{fmt(x.on_hand)}</b> <small>{x.unit}</small></td><td>{x.active?<small>사용</small>:<small className="sk-sub">사용 안 함</small>}</td></tr>)}</tbody></table></div>
-  :<div className="sk-table"><table className={ploading?'is-loading':''}><thead><tr>{canEdit&&<th className="sk-ck"><input type="checkbox" aria-label="이 쪽 품목 모두 선택" checked={pageAll} disabled={!prows.length} onChange={pickPage}/></th>}<th>재고 사용</th><th>품목코드</th><th>품목명</th><th>규격</th><th>단위</th><th>구분</th><th className="num">안전재고</th><th className="num">현재고</th></tr></thead>
+  :<>{prows.length>0&&<Pager top total={ptotal} page={page} size={size} onPage={setPage} onSize={setSize} busy={ploading}/>}<div className="sk-table"><table className={ploading?'is-loading':''}><thead><tr>{canEdit&&<th className="sk-ck"><input type="checkbox" aria-label="이 쪽 품목 모두 선택" checked={pageAll} disabled={!prows.length} onChange={pickPage}/></th>}<th>재고 사용</th><th>품목코드</th><th>품목명</th><th>규격</th><th>단위</th><th>구분</th><th className="num">안전재고</th><th className="num">현재고</th></tr></thead>
    <tbody>{ploading&&!prows.length?<tr><td colSpan={canEdit?9:8} className="sk-empty">불러오는 중…</td></tr>:!prows.length?<tr><td colSpan={canEdit?9:8} className="sk-empty">{view==='used'?'재고 사용을 켠 품목이 없습니다. "전체"에서 알약을 켜세요.':'조건에 맞는 품목이 없습니다.'}</td></tr>:prows.map(p=>{const x=p.stock_id?items.find(i=>i.id===p.stock_id):undefined;const u=p.stock_unit||String(p.unit||'').toUpperCase();
     return <tr key={p.prod_cd} className={(p.active?'is-on':'')+(sel.has(p.prod_cd)?' is-picked':'')+(p.active&&x&&canEdit?' sk-row':'')} onClick={()=>{if(p.active&&x&&canEdit)edit(x);}} title={p.active&&x&&canEdit?'품목 정보 수정(안전재고·메모 등)':undefined}>
      {canEdit&&<td className="sk-ck" onClick={e=>{e.stopPropagation();pickRow(p);}}><input type="checkbox" aria-label={`${p.prod_cd} 선택`} checked={sel.has(p.prod_cd)} onClick={e=>e.stopPropagation()} onChange={()=>pickRow(p)}/></td>}
      <td onClick={e=>e.stopPropagation()}><button type="button" role="switch" aria-checked={p.active} aria-label={`${p.prod_cd} 재고 사용`} className={'sk-pill'+(p.active?' on':'')} disabled={!canEdit||busy} onClick={()=>void toggle(p)}><i/>{p.active?'사용':'안 씀'}</button></td>
      <td><span className="sk-code">{p.prod_cd}</span></td><td><b>{p.prod_des}</b></td><td className="sk-sub">{p.size_des}</td><td>{p.active?u:p.unit}</td>
      <td onClick={e=>e.stopPropagation()}>{p.active?<span className="sk-seg sm">{(['완제품','구매품'] as const).map(k=><button key={k} type="button" className={p.kind===k?'on':''} disabled={!canEdit||busy} onClick={()=>void setKindOf(p,k)}>{k}</button>)}</span>:<small className="sk-sub">—</small>}</td>
-     <td className="num sk-sub">{p.active?fmt(Number(p.safety_qty||0)):'—'}</td><td className="num">{p.active?<><b>{fmt(Number(p.on_hand||0))}</b> <small>{u}</small></>:<small className="sk-sub">{p.stock_id&&Number(p.on_hand||0)!==0?fmt(Number(p.on_hand))+' '+u:'—'}</small>}</td></tr>;})}</tbody></table></div>}
+     <td className="num sk-sub">{p.active?fmt(Number(p.safety_qty||0)):'—'}</td><td className="num">{p.active?<><b>{fmt(Number(p.on_hand||0))}</b> <small>{u}</small></>:<small className="sk-sub">{p.stock_id&&Number(p.on_hand||0)!==0?fmt(Number(p.on_hand))+' '+u:'—'}</small>}</td></tr>;})}</tbody></table></div>
+  <Pager total={ptotal} page={page} size={size} onPage={setPage} onSize={setSize} busy={ploading}/></>}
 
   {unitAsk&&<div className="sk-ov" role="presentation" onClick={()=>!busy&&setUnitAsk(null)}><div className="sk-pop is-form" role="dialog" aria-modal="true" aria-label="재고 단위 고르기" onClick={e=>e.stopPropagation()}>
    <div className="sk-pop-h"><h3>재고 단위 고르기</h3><button type="button" className="sk-x" aria-label="닫기" onClick={()=>setUnitAsk(null)}>✕</button></div>
