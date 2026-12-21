@@ -12,6 +12,10 @@ import './stockBoard.css';
 type Product={prod_cd:string;prod_des:string;size_des:string|null;unit:string|null};
 type PRow={prod_cd:string;prod_des:string;size_des:string|null;unit:string|null;stock_id:string|null;active:boolean;kind:'완제품'|'구매품'|null;stock_unit:string|null;safety_qty:number|null;note:string|null;on_hand:number|null};
 const PAGE=100;
+// 여러 품목 한 번에 켜기/끄기(2026-12-21 사용자 요청). DB: 20261221090000_stock_product_bulk.sql
+type Bulk={on:boolean;rows:PRow[];unit:string;loading:boolean;all:boolean};
+const MAX_BULK=2000;
+const needUnit=(p:PRow)=>!p.stock_id&&!UNITS.includes(String(p.unit||'').toUpperCase());
 type Form={id:string|null;item_code:string;item_name:string;spec:string;unit:string;kind:'완제품'|'구매품';safety_qty:string;note:string;active:boolean;used:boolean;picking:boolean};
 const fmt=(n:number)=>Number(n||0).toLocaleString('ko-KR',{maximumFractionDigits:3});
 const UNITS=['M','EA','SET'];
@@ -30,6 +34,9 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
  const[ploading,setPloading]=useState(true);
  const[unitAsk,setUnitAsk]=useState<PRow|null>(null);
  const[reloadKey,setReloadKey]=useState(0);
+ const[sel,setSel]=useState<Map<string,PRow>>(new Map());
+ const[bulk,setBulk]=useState<Bulk|null>(null);
+ const[bulkErr,setBulkErr]=useState('');
  const[form,setForm]=useState<Form|null>(null);
  const[popErr,setPopErr]=useState('');
  const[term,setTerm]=useState('');
@@ -37,7 +44,8 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
  const[searching,setSearching]=useState(false);
  useBackLayer(!!form,()=>setForm(null));
  useBackLayer(!!unitAsk,()=>setUnitAsk(null));
- useEffect(()=>{if(!form&&!unitAsk)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'){setForm(null);setUnitAsk(null);}};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[form,unitAsk]);
+ useBackLayer(!!bulk,()=>{if(!busy)setBulk(null);});
+ useEffect(()=>{if(!form&&!unitAsk&&!bulk)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'){setForm(null);setUnitAsk(null);if(!busy)setBulk(null);}};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[form,unitAsk,bulk,busy]);
  useEffect(()=>{setPopErr('');},[!!form]);
 
  async function load(){
@@ -57,7 +65,39 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
   else{const d=r.data as {total:number;rows:PRow[]};setProws((d.rows||[]).map(x=>({...x,on_hand:x.on_hand==null?null:Number(x.on_hand),safety_qty:x.safety_qty==null?null:Number(x.safety_qty)})));setPtotal(Number(d.total||0));if(view==='all'&&!q.trim())setAllTotal(Number(d.total||0));}
   setPloading(false);
  },q.trim()?350:0);return()=>{live=false;clearTimeout(t);};},[db,q,view,page,reloadKey]);
- useEffect(()=>{setPage(0);},[q,view]);
+ useEffect(()=>{setPage(0);setSel(new Map());},[q,view]);
+
+ // 고른 품목(쪽을 넘겨도 유지) 또는 검색 결과 전체를 한 번에 켜기/끄기
+ const pickRow=(p:PRow)=>setSel(m=>{const n=new Map(m);if(n.has(p.prod_cd))n.delete(p.prod_cd);else n.set(p.prod_cd,p);return n;});
+ const pageAll=prows.length>0&&prows.every(p=>sel.has(p.prod_cd));
+ const pickPage=()=>setSel(m=>{const n=new Map(m);for(const p of prows){if(pageAll)n.delete(p.prod_cd);else n.set(p.prod_cd,p);}return n;});
+ async function openBulk(on:boolean,all:boolean){
+  if(!canEdit||busy)return;setBulkErr('');setMsg('');
+  if(!all){setBulk({on,rows:[...sel.values()].filter(p=>p.active!==on),unit:'',loading:false,all});return;}
+  setBulk({on,rows:[],unit:'',loading:true,all});
+  const got:PRow[]=[];
+  for(let off=0;off<Math.min(ptotal,MAX_BULK);off+=200){
+   const r=await db.rpc('list_mes_stock_products',{p_term:q,p_filter:view,p_offset:off,p_limit:200});
+   if(r.error){setBulkErr('검색 결과를 불러오지 못했습니다: '+r.error.message);break;}
+   const d=r.data as {rows:PRow[]};got.push(...(d.rows||[]));if((d.rows||[]).length<200)break;
+  }
+  setBulk(b=>b&&{...b,rows:got.filter(p=>p.active!==on).map(x=>({...x,on_hand:x.on_hand==null?null:Number(x.on_hand)})),loading:false});
+ }
+ async function runBulk(){
+  if(!bulk||busy||bulk.loading||!bulk.rows.length)return;
+  const need=bulk.on?bulk.rows.filter(needUnit):[];
+  if(need.length&&!bulk.unit){setBulkErr('단위가 M·EA·SET가 아닌 품목의 재고 단위를 고르거나 "이 품목은 빼기"를 고르세요.');return;}
+  const codes=bulk.rows.filter(p=>!(bulk.unit==='skip'&&needUnit(p))).map(p=>p.prod_cd);
+  if(!codes.length){setBulkErr('처리할 품목이 없습니다.');return;}
+  setBusy(true);setBulkErr('');
+  const r=await db.rpc('set_mes_stock_products',{p_codes:codes,p_on:bulk.on,p_unit:bulk.unit&&bulk.unit!=='skip'?bulk.unit:null});
+  setBusy(false);
+  if(r.error){setBulkErr('바꾸지 못했습니다: '+r.error.message);return;}
+  const d=r.data as {done:number;skipped:{code:string;reason:string}[]};
+  const left=bulk.rows.length-codes.length+(d.skipped||[]).length;
+  setMsg(`${fmt(d.done)}개 품목의 재고 사용을 ${bulk.on?'켰습니다':'껐습니다'}.`+(left?` 처리 안 된 품목 ${left}개${d.skipped?.length?' (예: '+d.skipped.slice(0,3).map(x=>x.code+' '+x.reason).join(', ')+')':''}.`:''));
+  setBulk(null);setSel(new Map());setReloadKey(k=>k+1);void load();
+ }
  async function toggle(p:PRow,unit?:string){
   if(!canEdit||busy)return;
   const on=!p.active;
@@ -127,13 +167,22 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
    {view==='nocode'?<span className="sk-total">코드 없는 재고 품목 {rows.length}개</span>
     :<span className="sk-pager"><button type="button" className="sk-btn sm" disabled={page===0||ploading} onClick={()=>setPage(p=>p-1)}>‹ 이전</button><span className="sk-total">{ptotal?`${fmt(page*PAGE+1)}–${fmt(Math.min(ptotal,(page+1)*PAGE))} / ${fmt(ptotal)}개`:'0개'}</span><button type="button" className="sk-btn sm" disabled={(page+1)*PAGE>=ptotal||ploading} onClick={()=>setPage(p=>p+1)}>다음 ›</button></span>}
   </div>
+  {canEdit&&view!=='nocode'&&<div className="sk-bulk">
+   <span className="sk-total">{sel.size?<><b>{fmt(sel.size)}개</b> 선택</>:'체크 칸으로 여러 품목을 고를 수 있어요'}</span>
+   <button type="button" className="sk-btn sm grn" disabled={!sel.size||busy} onClick={()=>void openBulk(true,false)}>선택 품목 재고 사용 켜기</button>
+   <button type="button" className="sk-btn sm" disabled={!sel.size||busy} onClick={()=>void openBulk(false,false)}>선택 품목 끄기</button>
+   {sel.size>0&&<button type="button" className="sk-btn sm ghost" onClick={()=>setSel(new Map())}>선택 해제</button>}
+   {q.trim()&&ptotal>0&&view!=='used'&&<button type="button" className="sk-btn sm pri" disabled={busy||ptotal>MAX_BULK} title={ptotal>MAX_BULK?`검색 결과가 ${fmt(MAX_BULK)}개를 넘어요. 검색어를 더 자세히 넣으세요.`:undefined} onClick={()=>void openBulk(true,true)}>검색 결과 {fmt(ptotal)}개 모두 켜기</button>}
+   {q.trim()&&ptotal>0&&view==='used'&&<button type="button" className="sk-btn sm" disabled={busy||ptotal>MAX_BULK} onClick={()=>void openBulk(false,true)}>검색 결과 {fmt(ptotal)}개 모두 끄기</button>}
+  </div>}
   {view==='nocode'?<div className="sk-table"><p className="sk-sub" style={{margin:'8px 12px'}}>예전에 품목명으로 만든 재고 품목입니다. 줄을 눌러 <b>이카운트 코드 연결</b>을 해 주세요.</p><table><thead><tr><th>품목코드</th><th>구분</th><th>품목명</th><th>규격</th><th>단위</th><th className="num">안전재고</th><th className="num">현재고</th><th>사용</th></tr></thead>
    <tbody>{loading?<tr><td colSpan={8} className="sk-empty">불러오는 중…</td></tr>:!rows.length?<tr><td colSpan={8} className="sk-empty">코드 없는 재고 품목이 없습니다.</td></tr>:rows.map(x=><tr key={x.id} className={'sk-row'+(x.active?'':' is-off')} onClick={()=>canEdit&&edit(x)} title={canEdit?'품목 정보 수정':undefined}>
     <td><span className="sk-st low">코드 없음</span></td><td><span className={'sk-kd '+(x.kind==='구매품'?'buy':'fg')}>{x.kind}</span></td><td><b>{x.item_name}</b></td><td className="sk-sub">{x.spec}</td><td>{x.unit}</td>
     <td className="num sk-sub">{fmt(x.safety_qty)}</td><td className="num"><b>{fmt(x.on_hand)}</b> <small>{x.unit}</small></td><td>{x.active?<small>사용</small>:<small className="sk-sub">사용 안 함</small>}</td></tr>)}</tbody></table></div>
-  :<div className="sk-table"><table className={ploading?'is-loading':''}><thead><tr><th>재고 사용</th><th>품목코드</th><th>품목명</th><th>규격</th><th>단위</th><th>구분</th><th className="num">안전재고</th><th className="num">현재고</th></tr></thead>
-   <tbody>{ploading&&!prows.length?<tr><td colSpan={8} className="sk-empty">불러오는 중…</td></tr>:!prows.length?<tr><td colSpan={8} className="sk-empty">{view==='used'?'재고 사용을 켠 품목이 없습니다. "전체"에서 알약을 켜세요.':'조건에 맞는 품목이 없습니다.'}</td></tr>:prows.map(p=>{const x=p.stock_id?items.find(i=>i.id===p.stock_id):undefined;const u=p.stock_unit||String(p.unit||'').toUpperCase();
-    return <tr key={p.prod_cd} className={(p.active?'is-on':'')+(p.active&&x&&canEdit?' sk-row':'')} onClick={()=>{if(p.active&&x&&canEdit)edit(x);}} title={p.active&&x&&canEdit?'품목 정보 수정(안전재고·메모 등)':undefined}>
+  :<div className="sk-table"><table className={ploading?'is-loading':''}><thead><tr>{canEdit&&<th className="sk-ck"><input type="checkbox" aria-label="이 쪽 품목 모두 선택" checked={pageAll} disabled={!prows.length} onChange={pickPage}/></th>}<th>재고 사용</th><th>품목코드</th><th>품목명</th><th>규격</th><th>단위</th><th>구분</th><th className="num">안전재고</th><th className="num">현재고</th></tr></thead>
+   <tbody>{ploading&&!prows.length?<tr><td colSpan={canEdit?9:8} className="sk-empty">불러오는 중…</td></tr>:!prows.length?<tr><td colSpan={canEdit?9:8} className="sk-empty">{view==='used'?'재고 사용을 켠 품목이 없습니다. "전체"에서 알약을 켜세요.':'조건에 맞는 품목이 없습니다.'}</td></tr>:prows.map(p=>{const x=p.stock_id?items.find(i=>i.id===p.stock_id):undefined;const u=p.stock_unit||String(p.unit||'').toUpperCase();
+    return <tr key={p.prod_cd} className={(p.active?'is-on':'')+(sel.has(p.prod_cd)?' is-picked':'')+(p.active&&x&&canEdit?' sk-row':'')} onClick={()=>{if(p.active&&x&&canEdit)edit(x);}} title={p.active&&x&&canEdit?'품목 정보 수정(안전재고·메모 등)':undefined}>
+     {canEdit&&<td className="sk-ck" onClick={e=>{e.stopPropagation();pickRow(p);}}><input type="checkbox" aria-label={`${p.prod_cd} 선택`} checked={sel.has(p.prod_cd)} onClick={e=>e.stopPropagation()} onChange={()=>pickRow(p)}/></td>}
      <td onClick={e=>e.stopPropagation()}><button type="button" role="switch" aria-checked={p.active} aria-label={`${p.prod_cd} 재고 사용`} className={'sk-pill'+(p.active?' on':'')} disabled={!canEdit||busy} onClick={()=>void toggle(p)}><i/>{p.active?'사용':'안 씀'}</button></td>
      <td><span className="sk-code">{p.prod_cd}</span></td><td><b>{p.prod_des}</b></td><td className="sk-sub">{p.size_des}</td><td>{p.active?u:p.unit}</td>
      <td onClick={e=>e.stopPropagation()}>{p.active?<span className="sk-seg sm">{(['완제품','구매품'] as const).map(k=><button key={k} type="button" className={p.kind===k?'on':''} disabled={!canEdit||busy} onClick={()=>void setKindOf(p,k)}>{k}</button>)}</span>:<small className="sk-sub">—</small>}</td>
@@ -145,6 +194,21 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
     <div className="sk-unit-pick">{UNITS.map(u=><button key={u} type="button" className="sk-btn pri" disabled={busy} onClick={()=>void toggle(unitAsk,u)}>{u}</button>)}</div></div>
   </div></div>}
 
+  {bulk&&(()=>{const need=bulk.on?bulk.rows.filter(needUnit):[];const stocked=bulk.on?[]:bulk.rows.filter(p=>Number(p.on_hand||0)!==0);const n=bulk.rows.length-(bulk.unit==='skip'?need.length:0);
+   return <div className="sk-ov" role="presentation" onClick={()=>!busy&&setBulk(null)}><div className="sk-pop is-form" role="dialog" aria-modal="true" aria-label="재고 사용 한 번에 바꾸기" onClick={e=>e.stopPropagation()}>
+   <div className="sk-pop-h"><h3>재고 사용 {bulk.on?'켜기':'끄기'}</h3><button type="button" className="sk-x" aria-label="닫기" disabled={busy} onClick={()=>setBulk(null)}>✕</button></div>
+   <div className="sk-pop-b">
+    {bulk.loading?<p className="sk-sub">검색 결과를 모으는 중…</p>:!bulk.rows.length?<p>{bulk.on?'고른 품목이 모두 이미 재고 사용 중입니다.':'고른 품목이 모두 이미 꺼져 있습니다.'}</p>:<>
+     <p><b>{fmt(bulk.rows.length)}개</b> 품목의 재고 사용을 {bulk.on?'켭니다. 처음 켜는 품목은 구분 완제품·안전재고 0으로 만들어집니다':'끕니다. 기록은 남고 다시 켜면 그대로 돌아옵니다'}.{bulk.all&&<span className="sk-sub"> (검색 "{q.trim()}" 결과)</span>}</p>
+     <ul className="sk-bulk-list">{bulk.rows.slice(0,6).map(p=><li key={p.prod_cd}><span className="sk-code">{p.prod_cd}</span> {p.prod_des} <span className="sk-sub">{p.size_des}</span></li>)}{bulk.rows.length>6&&<li className="sk-sub">… 외 {fmt(bulk.rows.length-6)}개</li>}</ul>
+     {need.length>0&&<div className="sk-bulk-unit"><p><b>{fmt(need.length)}개</b>는 이카운트 단위가 M·EA·SET가 아닙니다({[...new Set(need.map(p=>p.unit||'없음'))].slice(0,4).join(', ')}). 재고 단위를 골라 주세요.</p>
+      <div className="sk-unit-pick">{UNITS.map(u=><button key={u} type="button" className={'sk-btn'+(bulk.unit===u?' pri':'')} aria-pressed={bulk.unit===u} onClick={()=>{setBulkErr('');setBulk({...bulk,unit:u});}}>{u}</button>)}<button type="button" className={'sk-btn'+(bulk.unit==='skip'?' pri':'')} aria-pressed={bulk.unit==='skip'} onClick={()=>{setBulkErr('');setBulk({...bulk,unit:'skip'});}}>이 품목은 빼기</button></div></div>}
+     {stocked.length>0&&<p className="sk-warn">이 중 {fmt(stocked.length)}개는 재고가 남아 있습니다. 꺼도 재고 기록은 그대로 남습니다.</p>}
+    </>}
+    {bulkErr&&<p className="sk-warn" role="alert">{bulkErr}</p>}
+   </div>
+   <div className="sk-pop-f"><span className="sk-fill"/><button type="button" className="sk-btn" disabled={busy} onClick={()=>setBulk(null)}>취소</button>{!bulk.loading&&bulk.rows.length>0&&<button type="button" className={'sk-btn '+(bulk.on?'grn':'pri')} disabled={busy} onClick={()=>void runBulk()}>{busy?'저장 중…':`${fmt(n)}개 ${bulk.on?'켜기':'끄기'}`}</button>}</div>
+  </div></div>;})()}
   {form&&<div className="sk-ov" role="presentation" onClick={()=>!busy&&setForm(null)}><div className="sk-pop is-form is-wide" role="dialog" aria-modal="true" aria-label="재고 품목" onClick={e=>e.stopPropagation()}>
    <div className="sk-pop-h"><h3>{form.id?'품목 정보 수정':'재고 품목 등록'}</h3><button type="button" className="sk-x" aria-label="닫기" onClick={()=>setForm(null)}>✕</button></div>
    <div className="sk-pop-b">

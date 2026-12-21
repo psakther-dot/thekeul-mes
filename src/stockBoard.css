@@ -147,3 +147,12 @@
 .sk:not(#_) .sk-seg.sm button{padding:3px 8px;font-size:11.5px}
 .sk:not(#_) .sk-unit-pick{display:flex;gap:8px}
 .sk:not(#_) .sk-unit-pick .sk-btn{min-width:70px}
+/* 품목관리 여러 품목 한 번에(2026-12-21) */
+.sk:not(#_) .sk-bulk{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px;padding:8px 10px;border:1px solid #e3e8f0;border-radius:10px;background:#f8fafc}
+.sk:not(#_) .sk-bulk .sk-total{margin:0 6px 0 0}
+.sk:not(#_) .sk-table .sk-ck{width:34px;padding-left:12px;padding-right:4px;cursor:pointer}
+.sk:not(#_) .sk-ck input{width:18px;height:18px;margin:0;accent-color:#2563eb;cursor:pointer}
+.sk:not(#_) tr.is-picked td{background:#eaf1ff}
+.sk:not(#_) .sk-bulk-list{margin:8px 0 12px;padding-left:18px;font-size:13px;line-height:1.7}
+.sk:not(#_) .sk-bulk-unit{margin:0 0 10px;padding:10px 12px;border-radius:9px;background:#fff7e6}
+.sk:not(#_) .sk-bulk-unit p{margin:0 0 8px}
