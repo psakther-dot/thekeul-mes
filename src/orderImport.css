@@ -45,3 +45,62 @@
 .oi-fs{border:0;margin:0;padding:0;min-width:0}
 /* 임시저장으로 등록(2026-12-15): 스펙 미확정 발주서 */
 .oi .oi-btn.oi-draft{background:#fff7e6!important;color:#a15c00!important;box-shadow:inset 0 0 0 1px #f0c869!important}
+/* ===== 2026-12-21 시안 A(docs/mockup/order-import.html): 단계 표시 + 끌어다 놓기 + 카드 묶음 + 아래에 붙는 등록 바 ===== */
+.oi{background:none;border:0;padding:0;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;font-size:13.5px}
+.oi-panel{background:#fff;border:1px solid #e6ecf4;border-radius:16px;box-shadow:0 4px 18px rgba(15,23,42,.05);padding:18px 20px;margin-bottom:14px}
+.oi-head{margin-bottom:0}.oi-head strong{font-size:20px}.oi-head small{font-size:12.5px}
+.oi-steps{list-style:none;display:flex;gap:6px;margin:14px 0 0;padding:0}
+.oi-steps li{flex:1;display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:12px;background:#f3f5f8;color:#64748b;font-weight:700}
+.oi-steps li i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#cbd5e1;color:#fff;display:grid;place-items:center;font-size:12px}
+.oi-steps li.is-done{background:#ecfdf3;color:#15803d}.oi-steps li.is-done i{background:#16a34a}
+.oi-steps li.is-now{background:#eaf1ff;color:#1e40af;box-shadow:inset 0 0 0 1.5px #2f6bff}.oi-steps li.is-now i{background:#2f6bff}
+.oi-drop{border:2px dashed #b8c8ea;border-radius:14px;background:#f8fbff;padding:20px 22px;display:flex;align-items:center;gap:18px;transition:background .15s,border-color .15s}
+.oi-drop.is-over{background:#eaf1ff;border-color:#2f6bff}
+.oi-drop-ic{width:54px;height:54px;flex:none;border-radius:14px;background:#eaf1ff;display:grid;place-items:center;font-size:26px}
+.oi-drop b{font-size:15px}.oi-drop p{margin:3px 0 0;color:#64748b;line-height:1.5}
+.oi-drop-act{margin-left:auto;display:flex;gap:8px;flex:none}
+.oi-tip{margin:8px 0 0;color:#94a3b8;font-size:12px}
+.oi .oi-btn{min-height:36px;padding:0 16px;border-radius:999px!important;font-size:13px!important;font-weight:800!important;background:#2f6bff!important;color:#fff!important;border:1.5px solid #2f6bff!important}
+.oi .oi-btn.oi-sub{background:#fff!important;color:#475569!important;border-color:#d5dce6!important}
+.oi .oi-btn.oi-ghost{background:#fff!important;color:#2f6bff!important}
+.oi .oi-btn.oi-save{min-width:0;background:#2f6bff!important}
+.oi .oi-btn.oi-draft{background:#fff!important;color:#b45309!important;border-color:#f5c56b!important;box-shadow:none!important}
+.oi-step{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:15px}
+.oi-step>b{width:22px;height:22px;border-radius:50%;background:#2f6bff;color:#fff;display:grid;place-items:center;font-size:12px}
+.oi-step small{color:#64748b;font-weight:500;font-size:12px}
+.oi-items-title{margin-top:16px}
+.oi-table-wrap{border:1px solid #e3e8f0;border-radius:10px;margin-top:8px}
+.oi-table{font-size:13px}
+.oi-table th{background:#f8fafc;color:#5b6b82;font-size:12px;border-bottom:1px solid #e3e8f0}
+.oi-table input,.oi-table select{min-height:32px;border-color:#e3e8f0;border-radius:7px;font-size:13px}
+.oi-orders td{font-size:13px}
+.oi-orders tbody tr.is-cur td{background:#f0f5ff}.oi-orders tbody tr.is-cur td:first-child{box-shadow:inset 3px 0 0 #2f6bff}
+.oi .oi-del{background:none!important;color:#94a3b8!important;font-size:15px}
+.oi .oi-del:hover{color:#e11d48!important}
+.oi-list-act{justify-content:flex-end;margin-bottom:0}
+.oi-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.oi-card{border:1px solid #e3e8f0;border-radius:12px;padding:12px 14px;background:#fbfcfe;display:flex;flex-direction:column;gap:8px;min-width:0}
+.oi-card.is-two{grid-column:span 2}
+.oi-card h4{margin:0;font-size:12px;color:#3b5bdb}
+.oi-card.is-special{border-color:#f5d38a;background:#fffaf0}.oi-card.is-special h4{color:#b45309}
+.oi-row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.oi-card .oi-field{font-size:11.5px;color:#64748b;gap:3px}
+.oi-card .oi-field input,.oi-card .oi-field textarea{min-height:34px;font-size:13.5px;border-color:#d5dce6}
+.oi-card .oi-field textarea{min-height:56px}
+.oi-card .oi-field.is-missing input{border-color:#f43f5e;background:#fff5f6}
+.oi-card .oi-field em{font-style:normal;font-size:11px;color:#e11d48;font-weight:700}
+.oi-more summary{cursor:pointer;color:#64748b;font-weight:700;font-size:12px}
+.oi-more[open]{display:flex;flex-direction:column;gap:8px}
+.oi-legend{display:flex;gap:14px;font-size:11.5px;color:#64748b}
+.oi-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+.oi-legend i.is-fixed{background:#e3effd;border:1px solid #5b8fd6}.oi-legend i.is-check{background:#fff3c4;border:1px solid #e0a800}
+.oi-foot{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;margin-top:4px;background:rgba(255,255,255,.97);border:1px solid #e3e8f0;border-radius:14px;box-shadow:0 -6px 20px rgba(15,23,42,.08)}
+.oi-foot-msg{color:#b45309;font-weight:700;font-size:13px;min-width:0;flex:1}
+.oi-foot-msg.is-ok{color:#15803d}
+.oi-foot-act{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:1000px){.oi-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.oi-card.is-two{grid-column:span 2}}
+@media(max-width:700px){.oi-cards{grid-template-columns:1fr}.oi-card.is-two{grid-column:auto}.oi-row2{grid-template-columns:1fr}.oi-drop{flex-wrap:wrap}.oi-drop-act{margin-left:0}}
+.mes-content>section.oi:not(#_){background:none;border:0;padding:0;box-shadow:none;border-radius:0}
+.oi-orders.oi-table{min-width:760px}
+.oi-foot{bottom:80px}
+.oi-card.is-note .oi-field>span{display:none}

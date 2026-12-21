@@ -212,40 +212,65 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
  const problems=o?problemsOf(o):[];
  const anyDone=orders.some(x=>x.done);
 
+ // 2026-12-21 사용자 선택 시안 A(docs/mockup/order-import.html): 단계 표시, 끌어다 놓기 PDF 칸, 입력칸을 카드 묶음으로, 아래에 붙는 등록 바
+ const allDone=orders.length>0&&orders.every(x=>x.done);
+ const stepCls=[orders.length?'is-done':'is-now',!orders.length?'':allDone?'is-done':'is-now',allDone?'is-done':''];
+ const [drag,setDrag]=useState(false);
+ const fieldOf=(k:keyof ImportHeader)=>headFields.find(([x])=>x===k)!;
+ const F=(k:keyof ImportHeader,label?:string)=>{if(!o)return null;const [,l,need]=fieldOf(k);const miss=!!need&&!o.header[k].trim();return <label key={k} className={'oi-field'+(miss?' is-missing':'')}>
+   <span>{label||l}{need&&<i>*</i>}</span>
+   {k==='special'||k==='remark'?<textarea value={o.header[k]} onChange={e=>setH(k,e.target.value)}/>:
+    <input type={k==='date'||k==='due'?'date':'text'} value={o.header[k]} onChange={e=>setH(k,e.target.value)} onBlur={()=>{if(k==='number'||k==='po')void recheck(o.key,o.header);}}/>}
+   {miss&&<em>꼭 채워 주세요</em>}
+  </label>;};
+ const extraFilled=o?(['customerCode','projectCode','purchase','warehouse'] as (keyof ImportHeader)[]).filter(k=>o.header[k].trim()).length:0;
+ const footMsg=o&&!o.done?(o.warn?o.warn:problems.length?(o.header.po||'이 발주서')+': '+problems.join(', ')+' 확인 필요':nChecks(o)?`노란 칸 ${nChecks(o)}개 확인 필요`:''):'';
+
  return <section className="oi" aria-label="발주서 등록">
-  <div className="oi-head"><strong>발주서 등록</strong><small>이카운트에 등록된 주문을 MES 발주서로 가져옵니다 · 이카운트로는 보내지 않습니다</small></div>
-  <div className="oi-paste">
-   <p className="oi-howto"><b>1.</b> 이카운트 주문서 <b>인쇄 → PDF로 저장</b>한 파일을 <b>PDF 파일 선택</b>으로 넣으세요(여러 개를 한 번에 골라도 되고, 주문서 여러 개를 한 PDF로 저장해도 됩니다)<small>인쇄 양식에 주문서 NO·품목코드를 넣어 두면 빈칸 없이 채워집니다. 읽은 내용은 꼭 눈으로 확인하세요.</small></p>
-   <div className="oi-actions"><label className={'oi-btn oi-file'+(busy?' is-disabled':'')}>PDF 파일 선택<input type="file" multiple accept="application/pdf,.pdf" disabled={busy} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';void readPdfs(fs);}}/></label>
-    <button type="button" className="oi-btn oi-sub" disabled={busy} onClick={manual}>직접 입력</button></div>
+  <div className="oi-panel">
+   <div className="oi-head"><strong>발주서 등록</strong><small>이카운트 주문서 PDF를 MES 발주서로 가져옵니다 · 이카운트로는 보내지 않습니다</small></div>
+   <ol className="oi-steps">{['PDF 넣기','내용 확인','등록'].map((t,i)=><li key={t} className={stepCls[i]}><i>{stepCls[i]==='is-done'?'✓':i+1}</i>{t}</li>)}</ol>
   </div>
-  {notice&&<p className="oi-notice" role="status">{notice}</p>}
-  {orders.length>0&&<>
-   <h3 className="oi-step"><b>2.</b> 읽은 발주서 {orders.length}건 (눌러서 확인)</h3>
+  <div className="oi-panel">
+   <div className={'oi-drop'+(drag?' is-over':'')} onDragOver={e=>{e.preventDefault();if(!busy)setDrag(true);}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);void readPdfs([...(e.dataTransfer.files??[])]);}}>
+    <div className="oi-drop-ic" aria-hidden="true">📄</div>
+    <div><b>이카운트 주문서 PDF를 여기로 끌어다 놓으세요</b><p>여러 개를 한꺼번에 넣어도 됩니다 · 이카운트 주문서 → 인쇄 → PDF로 저장</p></div>
+    <div className="oi-drop-act"><label className={'oi-btn oi-file'+(busy?' is-disabled':'')}>PDF 파일 선택<input type="file" multiple accept="application/pdf,.pdf" disabled={busy} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';void readPdfs(fs);}}/></label>
+     <button type="button" className="oi-btn oi-sub" disabled={busy} onClick={manual}>직접 입력</button></div>
+   </div>
+   <p className="oi-tip">💡 인쇄 양식에 주문서 NO·품목코드를 넣어 두면 빈칸 없이 채워집니다. 읽은 내용은 꼭 눈으로 확인하세요.</p>
+   {notice&&<p className="oi-notice" role="status">{notice}</p>}
+  </div>
+  {orders.length>0&&<div className="oi-panel">
+   <h3 className="oi-step"><b>2</b>읽은 발주서 {orders.length}건 <small>줄을 누르면 아래에서 내용을 확인합니다</small></h3>
    <div className="oi-table-wrap"><table className="oi-table oi-orders"><thead><tr><th>No.</th><th>발주번호</th><th>이카운트 주문NO</th><th>거래처</th><th>납기일자</th><th>품목</th><th>상태</th><th>파일</th><th/></tr></thead>
     <tbody>{orders.map((x,i)=>{const st=status(x);return <tr key={x.key} className={x.key===cur?'is-cur':''} onClick={()=>setCur(x.key)}>
-     <td className="oi-no">{i+1}</td><td>{x.header.po||'-'}</td><td>{x.header.number||'-'}</td><td>{x.header.customer||'-'}</td><td>{x.header.due||'-'}</td><td>{usedLines(x).length}</td>
+     <td className="oi-no">{i+1}</td><td><b>{x.header.po||'-'}</b></td><td>{x.header.number||'-'}</td><td>{x.header.customer||'-'}</td><td>{x.header.due||'-'}</td><td>{usedLines(x).length}</td>
      <td><span className={'oi-st '+st.c}>{st.t}</span></td><td className="oi-src">{x.src}</td>
      <td>{!x.done&&<button type="button" className="oi-del" aria-label={`${i+1}번 발주서 목록에서 빼기`} disabled={busy} onClick={e=>{e.stopPropagation();removeOrd(x.key);}}>✕</button>}</td>
     </tr>;})}</tbody></table></div>
-   <div className="oi-actions">
-    <button type="button" className="oi-btn oi-save" disabled={busy||!ready.length} onClick={()=>void save(ready)}>{busy?'처리 중…':`등록 가능한 발주서 모두 등록 (${ready.length}건)`}</button>
+   <div className="oi-actions oi-list-act">
     <button type="button" className="oi-btn oi-draft" disabled={busy||!ready.length} title="스펙(규격·수량 등)이 아직 확정되지 않은 발주서 — 등록하되 작업지시되지 않게 임시저장으로 표시" onClick={()=>void save(ready,true)}>{busy?'처리 중…':`모두 임시저장 (${ready.length}건)`}</button>
-    {anyDone&&<button type="button" className="oi-btn oi-sub" onClick={onDone}>발주서 조회로 이동</button>}
    </div>
-  </>}
-  {o&&<>
-   <h3 className="oi-step"><b>3.</b> 내용 확인 — {o.header.po||'발주번호 없음'} {o.header.customer} <small className="oi-src">{o.src}</small></h3>
+  </div>}
+  {o&&<div className="oi-panel">
+   <h3 className="oi-step"><b>3</b>내용 확인 · {o.header.po||'발주번호 없음'} {o.header.customer} <small className="oi-src">{o.src}</small></h3>
    {o.note&&<p className="oi-notice">{o.note}</p>}
    {o.done&&<p className="oi-notice is-ok">MES 발주번호 {o.done}로 등록되었습니다.</p>}
    {o.fail&&<p className="oi-warn" role="alert">등록 실패: {o.fail}</p>}
    {o.warn&&<p className="oi-warn" role="alert">{o.warn}</p>}
    <fieldset className="oi-fs" disabled={busy||!!o.done}>
-   <div className="oi-grid">{headFields.map(([k,label,need])=><label key={k} className={'oi-field'+(k==='special'||k==='address'||k==='remark'?' is-wide':'')+(need&&!o.header[k].trim()?' is-missing':'')}>
-    <span>{label}{need&&<i>*</i>}</span>
-    {k==='special'?<textarea value={o.header[k]} onChange={e=>setH(k,e.target.value)}/>:
-     <input type={k==='date'||k==='due'?'date':'text'} value={o.header[k]} onChange={e=>setH(k,e.target.value)} onBlur={()=>{if(k==='number'||k==='po')void recheck(o.key,o.header);}}/>}
-   </label>)}</div>
+   <div className="oi-cards">
+    <div className="oi-card"><h4>🏢 거래처 · 프로젝트</h4>{F('customer')}{F('project')}</div>
+    <div className="oi-card"><h4>📅 일정</h4><div className="oi-row2">{F('date')}{F('due')}</div>{F('po')}</div>
+    <div className="oi-card"><h4>👤 담당자</h4>{F('ourContact','거래처 담당자(삼인)')}{F('customerContact','주문 담당자(매출처)')}</div>
+    <div className="oi-card is-two"><h4>📍 현장 · 운임</h4><div className="oi-row2">{F('address')}{F('freight','운임부담')}</div></div>
+    <div className="oi-card"><h4>🔢 이카운트 정보</h4>{F('number')}<details className="oi-more"><summary>코드·창고 더 보기 ({extraFilled}/4)</summary>{F('customerCode')}{F('projectCode')}{F('purchase')}{F('warehouse')}</details></div>
+    <div className="oi-card is-note"><h4>📝 비고</h4>{F('remark')}</div>
+    <div className="oi-card is-two is-special is-note"><h4>⚠️ 특이사항</h4>{F('special')}</div>
+   </div>
+   <h3 className="oi-step oi-items-title">품목 {usedLines(o).length}개</h3>
+   <div className="oi-legend"><span><i className="is-fixed"/>품목 목록과 맞춰 자동으로 고친 칸</span><span><i className="is-check"/>확인이 필요한 칸</span></div>
    <div className="oi-table-wrap"><table className="oi-table"><thead><tr><th>No.</th>{lineCols.map(([,l])=><th key={l}>{l}</th>)}<th/></tr></thead>
     <tbody>{o.lines.map((l,i)=><tr key={i}><td className="oi-no">{i+1}</td>{lineCols.map(([k])=><td key={k} className={'oi-c-'+k+(o.checks[i]?.includes(k)?' oi-check':o.fixes[i]?.fixed.includes(k)?' oi-fixed':'')} title={o.checks[i]?.includes(k)?'확인이 필요합니다(품목코드는 칸을 눌러 후보 선택).':o.fixes[i]?.fixed.includes(k)?`이카운트 품목 목록과 맞춰 고친 값입니다. PDF에서 읽은 값: ${o.fixes[i].was[k]||'(빈칸)'}`:undefined}>
      {k==='unit'?<select value={units.includes(l.unit)?l.unit:''} onChange={e=>setL(i,k,e.target.value)}><option value="">선택</option>{units.map(u=><option key={u}>{u}</option>)}</select>:
@@ -255,10 +280,15 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
     </td>)}<td><button type="button" className="oi-del" aria-label={`${i+1}번 품목 지우기`} onClick={()=>delLine(i)}>✕</button></td></tr>)}</tbody></table></div>
    <div className="oi-actions"><button type="button" className="oi-btn oi-sub" onClick={addLine}>+ 품목 추가</button></div>
    </fieldset>
-   {!o.done&&<>
-    {problems.length>0&&<p className="oi-warn">확인 필요: {problems.join(', ')}</p>}
-    <div className="oi-actions"><button type="button" className="oi-btn oi-draft" disabled={busy||problems.length>0||!!o.warn} title="스펙(규격·수량 등)이 아직 확정되지 않은 발주서 — 등록하되 작업지시되지 않게 임시저장으로 표시" onClick={()=>void save([o],true)}>{busy?'처리 중…':'임시저장'}</button><button type="button" className="oi-btn oi-save" disabled={busy||problems.length>0||!!o.warn} onClick={()=>void save([o])}>{busy?'처리 중…':'이 발주서만 등록'}</button></div>
-   </>}
-  </>}
+  </div>}
+  {orders.length>0&&<div className="oi-foot">
+   <span className={'oi-foot-msg'+(footMsg?'':' is-ok')}>{footMsg?'⚠ '+footMsg:o?.done?'✓ 등록된 발주서입니다':ready.length?`✓ 등록 가능한 발주서 ${ready.length}건`:''}</span>
+   <div className="oi-foot-act">
+    {o&&!o.done&&<><button type="button" className="oi-btn oi-draft" disabled={busy||problems.length>0||!!o.warn} title="스펙(규격·수량 등)이 아직 확정되지 않은 발주서 — 등록하되 작업지시되지 않게 임시저장으로 표시" onClick={()=>void save([o],true)}>{busy?'처리 중…':'임시저장'}</button>
+     <button type="button" className="oi-btn oi-ghost" disabled={busy||problems.length>0||!!o.warn} onClick={()=>void save([o])}>{busy?'처리 중…':'이 발주서만 등록'}</button></>}
+    <button type="button" className="oi-btn oi-save" disabled={busy||!ready.length} onClick={()=>void save(ready)}>{busy?'처리 중…':`등록 가능한 발주서 모두 등록 (${ready.length}건)`}</button>
+    {anyDone&&<button type="button" className="oi-btn oi-sub" onClick={onDone}>발주서 조회로 이동</button>}
+   </div>
+  </div>}
  </section>;
 }
