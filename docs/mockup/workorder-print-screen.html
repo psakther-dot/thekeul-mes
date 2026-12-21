@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>작업지시서 인쇄 — 화면 그대로 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#cfd5de;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:700;font-size:13px}
+.bar b{margin-right:6px}
+.bar button{font:inherit;cursor:pointer;border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.bar .pr{margin-left:auto;background:#2f6bff;border-color:#2f6bff;color:#fff}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:9px 18px;line-height:1.6;color:#5b4a14;font-size:13px}
+.stage{padding:24px 0 60px}
+.paper{width:210mm;min-height:297mm;margin:0 auto;background:#fff;box-shadow:0 10px 40px rgba(0,0,0,.25);padding:12mm 10mm 16mm;font-size:13px;position:relative}
+.pfoot{position:absolute;left:0;right:0;bottom:7mm;text-align:center;font-size:11px;color:#333}
+table{border-collapse:collapse;width:100%}
+/* 화면의 위쪽 머리 */
+.hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;padding-bottom:6px;border-bottom:3px double #1d2433;margin-bottom:12px}
+.hd .co{font-size:13px;font-weight:700}.hd .co i{font-style:normal;color:#c81e1e;font-weight:900;margin-right:4px}
+.hd h1{font-size:24px;letter-spacing:8px;text-align:center}
+.hd .no{text-align:right;font-weight:800;font-size:14px}.hd .no small{display:block;font-size:10.5px;font-weight:500;color:#555}
+.info th,.info td{border:1px solid #d5dce6;padding:7px 10px;text-align:left}
+.info th{background:#f3f5f8;color:#475569;font-weight:700;text-align:center;width:15%;white-space:nowrap}
+.info .big{font-size:15px;font-weight:800}
+.due{color:#c81e1e;font-weight:800;font-size:15px}.due small{font-size:11px;font-weight:700;background:#fde8e8;border-radius:999px;padding:1px 7px;margin-left:6px}
+.note th{background:#fff2d9!important;color:#b45309!important}.note td{background:#fffaf0;font-weight:700}
+.sum{display:flex;justify-content:space-between;margin:12px 0 6px;font-size:12.5px;font-weight:700}.sum span{font-weight:500;color:#475569}
+.items th,.items td{border:1px solid #d5dce6;padding:7px 8px}
+.items th{background:#eef1f6;color:#334155;font-weight:700}
+.items td{text-align:center}.items td.l{text-align:left}.items td b{font-weight:800}
+.items tbody tr:nth-child(even) td{background:#f8fafc}
+.stk{display:inline-block;border-radius:999px;background:#dcfce7;color:#15803d;font-size:10.5px;font-weight:800;padding:1px 7px}
+.ok{color:#15803d;font-weight:800}
+/* 토너 절약 */
+.eco .hd{border-color:#000}.eco .hd .co i{color:#000}
+.eco .info th,.eco .info td,.eco .items th,.eco .items td{border-color:#000;background:none!important;color:#000!important}
+.eco .items th{border-bottom:2px solid #000}
+.eco .due{color:#000}.eco .due small{background:none;border:1px solid #000}
+.eco .note th,.eco .note td{border:2px solid #000}
+.eco .stk{background:none;border:1px solid #000;color:#000;border-radius:3px}
+.eco .ok{color:#000}
+.eco .sum span{color:#000}
+@media print{
+ body{background:#fff}.bar,.desc{display:none}.stage{padding:0}
+ .paper{box-shadow:none;width:auto;min-height:0;padding:0;margin:0}.pfoot{display:none}
+ @page{size:A4;margin:10mm 10mm 14mm}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ tr{break-inside:avoid}thead{display:table-header-group}
+}
+</style>
+</head>
+<body>
+<div class="bar"><b>작업지시서 인쇄 — 화면 그대로</b>
+ <button data-v="p1" class="on">1 · 화면 그대로(색 있음)</button>
+ <button data-v="p2">2 · 화면 그대로 + 토너 절약</button>
+ <button data-v="p3">3 · 토너 절약 + 완료 표시</button>
+ <button class="pr" onclick="print()">🖨 이 시안 인쇄 미리보기</button>
+</div>
+<div class="desc" id="desc"></div>
+<div class="stage"><div class="paper" id="paper"></div></div>
+<script>
+// 가짜 데이터
+const O={no:'261210-105',co:'(주)한빛전기',prj:'세종 물류센터 신축공사',due:'2026-12-15',dd:'6일 지남',cc:'김현수 과장',our:'박지훈 대리',addr:'세종시 연기면 산업로 12',fr:'당사 부담',remark:'',note:'',printed:'2026. 12. 21. 오후 3:12'};
+const L=[[1,'A-HANGER-NUT','','W40*H40','EA','100','',0,0],[2,'HOR TEE','','W40*H40','EA','20','',0,0],[3,'HOR ELBOW','','W40*H40','EA','20','',0,1],[4,'R/W JOINER','','W40*H40','EA','110','1박스',0,0],[5,'SUS BAND','','W40*H40','EA','1,800','',0,0],[6,'END CAP','','W40*H40','EA','50','',0,0],[7,'CABLE TRAY(H.D.G)','2.3T','W300*H100','M','27','9장',1,0],[8,'HOR TEE','','W70*H40','EA','20','',0,0],[9,'VER ELBOW(O)','','W70*H40','EA','12','',0,1],[10,'C-CHANNEL(H.D.G)','2.0T','41*41*L3000','EA','30','',0,0],[11,'SUS BAND','','W70*H40','EA','600','',0,0]];
+const D={p1:'<b>1 · 화면 그대로(색 있음)</b>: 지금 보시는 작업지시서 화면에서 인쇄에 필요 없는 것만 뺌 — 전체화면·인쇄·✕ 단추, 완료 현황 막대, 전체/미완료/완료, 전체 선택, 선택 완료하기, 번호 선택 네모(그냥 숫자로), 처리 칸. 회색 머리칸·납기 빨강·특이사항 노랑·재고있음 초록은 화면처럼 그대로.',
+p2:'<b>2 · 화면 그대로 + 토너 절약</b>: 1과 같은 배치인데 색칠을 모두 빼고 검정 선·글자만. 특이사항은 굵은 테두리, 재고있음은 네모 글자.',
+p3:'<b>3 · 토너 절약 + 완료 표시</b>: 2에 처리 칸 대신 좁은 "완료" 칸을 남겨, 이미 완료한 품목만 "완료" 글자. 출하 완료 체크 화면에서 인쇄할 때 쓸모 있음.'};
+function render(v){
+ document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+ document.getElementById('desc').innerHTML=D[v];
+ const p=document.getElementById('paper');p.className='paper'+(v==='p1'?'':' eco');
+ const done=v==='p3';
+ p.innerHTML=`<div class="hd"><div class="co"><i>TK</i>더클이엔지</div><h1>작업지시서</h1><div class="no">${O.no}<small>출력 ${O.printed}</small></div></div>
+ <table class="info"><tr><th>거래처명</th><td class="big">${O.co}</td><th>납기일자</th><td><span class="due">${O.due}<small>${O.dd}</small></span></td></tr>
+ <tr><th>프로젝트</th><td colspan="3">${O.prj}</td></tr>
+ <tr><th>거래처 담당자</th><td>${O.cc}</td><th>당사 담당자</th><td>${O.our}</td></tr>
+ <tr><th>현장주소</th><td>${O.addr}</td><th>운임부담</th><td>${O.fr}</td></tr>
+ <tr><th>비고</th><td colspan="3">${O.remark}</td></tr>
+ <tr class="note"><th>특이사항</th><td colspan="3">${O.note}</td></tr></table>
+ <div class="sum">품목 ${L.length}개${done?`<span>완료 ${L.filter(l=>l[8]).length} / 잔여 ${L.filter(l=>!l[8]).length}</span>`:''}</div>
+ <table class="items"><thead><tr><th style="width:34px">No.</th><th>품목명</th><th>두께</th><th>규격</th><th>단위</th><th>수량</th><th>재고</th><th>적요</th>${done?'<th style="width:46px">완료</th>':''}</tr></thead>
+ <tbody>${L.map(l=>`<tr><td>${l[0]}</td><td class="l"><b>${l[1]}</b></td><td>${l[2]}</td><td class="l">${l[3]}</td><td>${l[4]}</td><td><b>${l[5]}</b></td><td>${l[7]?'<span class="stk">재고있음</span>':''}</td><td class="l">${l[6]}</td>${done?`<td class="ok">${l[8]?'완료':''}</td>`:''}</tr>`).join('')}</tbody></table>
+ <div class="pfoot">(주)더클이엔지 · 1 / 1</div>`;
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>render(b.dataset.v));render('p1');
+</script>
+</body>
+</html>

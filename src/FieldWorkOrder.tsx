@@ -338,38 +338,45 @@ export default function FieldWorkOrder(props:Props){
   const list=[...items].sort((a,b)=>a.line_no-b.line_no);
   const cols=all?stageOrder.filter(code=>list.some(line=>stagesOf(line).includes(code))):[];
   const noteOf=(line:Line)=>{const wn=workNotes?.find(n=>n.line_id===line.id);const parts=[wn?.note?'특이 '+wn.note:'',!all&&wn?.stage_notes?.[stage]?names[stage]+' '+wn.stage_notes[stage]:''].filter(Boolean);return parts.length?'<br><small class="wn">'+parts.map(esc).join(' · ')+'</small>':'';};
-  const qtyOf=(line:Line)=>validPlan(line)?esc(format(makeQty(line)))+(stockOf(line)?'<br><small>재고 '+esc(format(stockOf(line)))+' 사용</small>':''):'—';
-  const head=all?['No.','품목명','두께','규격','단위','수량',...cols.map(code=>names[code])]:['No.','품목명','두께','규격','단위','수량','적요',...(dm?['완료']:[])];
+  // 2026-12-21 사용자 선택(docs/mockup/workorder-print-screen.html 2번): 화면 상세 모양 그대로, 인쇄에 필요 없는 단추·막대·선택칸·처리 칸은 빼고, 색칠 없이 검정 선·글자만(토너 절약). 빈 값은 빈칸.
+  const qtyOf=(line:Line)=>validPlan(line)?esc(format(makeQty(line))):'';
+  // 재고 칸: 출하 완료 체크 화면은 화면 재고 칸과 같은 기준(현재고 있거나 이 발주서가 잡아 둔 재고), 공정 화면은 이 품목이 재고를 쓰면 "재고있음"
+  const hasStock=(line:Line)=>{if(dm){const r=stockRows[line.line_no];return !!r&&(r.on_hand>0||r.this_qty>0);}return stockOf(line)>0;};
+  const stockCol=dm||list.some(hasStock);
+  const head=all?['No.','품목명','두께','규격','단위','수량',...(stockCol?['재고']:[]),...cols.map(code=>names[code])]:['No.','품목명','두께','규격','단위','수량',...(stockCol?['재고']:[]),'적요'];
   const body=list.map(line=>{
-   const base='<td class="c">'+line.line_no+'</td><td><b>'+esc(line.item_name)+'</b>'+(noneReasons?.[line.id]?' ['+esc(noneReasons[line.id])+']':'')+(line.treatment?'<br><small>'+esc(line.treatment)+'</small>':'')+noteOf(line)+'</td><td class="c">'+esc(line.thickness||'—')+'</td><td>'+esc(line.spec||'—')+'</td><td class="c">'+esc(line.production_unit||'—')+'</td><td class="r">'+qtyOf(line)+'</td>';
+   const base='<td class="c">'+line.line_no+'</td><td><b>'+esc(line.item_name)+'</b>'+(noneReasons?.[line.id]?' ['+esc(noneReasons[line.id])+']':'')+(line.treatment?'<br><small>'+esc(line.treatment)+'</small>':'')+noteOf(line)+'</td><td class="c">'+esc(line.thickness||'')+'</td><td>'+esc(line.spec||'')+'</td><td class="c">'+esc(line.production_unit||'')+'</td><td class="c q">'+qtyOf(line)+'</td>'+(stockCol?'<td class="c">'+(hasStock(line)?'<span class="stk">재고있음</span>':'')+'</td>':'');
    if(all)return '<tr>'+base+cols.map(code=>{if(!stagesOf(line).includes(code))return '<td class="c none">—</td>';const d=round(done(line.id,code));return doneAt(line,code)?'<td class="c ok">완료</td>':'<td class="r">'+(d>0?esc(format(d)):'')+'</td>';}).join('')+'</tr>';
-   return '<tr>'+base+'<td>'+esc(line.item_note||'')+'</td>'+(dm?'<td class="c ok">'+(isSkip(line)?'':isReady(line)?'완료':'')+'</td>':'')+'</tr>';
+   return '<tr>'+base+'<td>'+esc(line.item_note||'')+'</td></tr>';
   }).join('');
-  const info='<table class="info"><colgroup><col style="width:13%"><col style="width:37%"><col style="width:13%"><col></colgroup><tbody>'
-   +'<tr><th>거래처명</th><td><b>'+esc(order.customer)+'</b></td><th>납기일자</th><td><b>'+esc(order.due_date||'미정')+'</b></td></tr>'
-   +'<tr><th>프로젝트</th><td colspan="3">'+esc(order.project||'—')+'</td></tr>'
-   +'<tr><th>비고</th><td colspan="3">'+esc(order.order_remark||'—')+'</td></tr>'
-   +'<tr><th>거래처 담당자</th><td>'+esc(order.customer_contact||'—')+'</td><th>당사 담당자</th><td>'+esc(order.our_contact||'—')+'</td></tr>'
-   +'<tr><th>현장주소</th><td>'+esc(order.site_address||'—')+'</td><th>운임부담</th><td>'+esc(order.freight_terms||'—')+'</td></tr>'
-   +'<tr class="note"><th>특이사항</th><td colspan="3">'+esc(order.special_note||'—').replace(/\n/g,'<br>')+'</td></tr>'
+  const dd=(()=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(order.due_date||'');if(!m)return '';const t=new Date();t.setHours(0,0,0,0);const n=Math.round((new Date(+m[1],+m[2]-1,+m[3]).getTime()-t.getTime())/864e5);return n<0?(-n)+'일 지남':n===0?'오늘':n+'일 남음';})();
+  const info='<table class="info"><colgroup><col style="width:15%"><col style="width:35%"><col style="width:15%"><col></colgroup><tbody>'
+   +'<tr><th>거래처명</th><td class="big">'+esc(order.customer)+'</td><th>납기일자</th><td class="big">'+esc(order.due_date||'미정')+(dd?'<span class="tag">'+esc(dd)+'</span>':'')+'</td></tr>'
+   +'<tr><th>프로젝트</th><td colspan="3">'+esc(order.project||'')+'</td></tr>'
+   +'<tr><th>거래처 담당자</th><td>'+esc(order.customer_contact||'')+'</td><th>당사 담당자</th><td>'+esc(order.our_contact||'')+'</td></tr>'
+   +'<tr><th>현장주소</th><td>'+esc(order.site_address||'')+'</td><th>운임부담</th><td>'+esc(order.freight_terms||'')+'</td></tr>'
+   +'<tr><th>비고</th><td colspan="3">'+esc(order.order_remark||'')+'</td></tr>'
+   +'<tr><th>특이사항</th><td colspan="3" class="note">'+esc(order.special_note||'').replace(/\n/g,'<br>')+'</td></tr>'
    +'</tbody></table>';
   const scope=dm?'전체 품목':all?scopeLabel:names[stage]+' 공정';
   const html='<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>작업지시서 '+esc(order.order_no)+'</title><style>'
-   // 현장 어르신도 읽기 쉽게 글자를 크게(본문 15px). 쪽번호·회사명은 인쇄 쪽 아래 여백에 "(주)더클이엔지 · 1 / 2" (@page 여백 칸)
-   +'body{font-family:"Malgun Gothic",Arial,sans-serif;color:#000;padding:18px 18px 40px;font-size:15px}'
-   +'.top{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:12px}'
-   +'.top .co{font-size:15px;font-weight:700}h1{font-size:32px;letter-spacing:10px;margin:0;padding-left:10px}.top .no{font-size:17px;font-weight:700;text-align:right}.top .no small{display:block;font-size:12px;font-weight:400;color:#333}.top .no .ono,.top .no .scope{display:block;font-size:24px;font-weight:800;color:#000;letter-spacing:1px;line-height:1.25}.top .no .scope{margin:2px 0 1px}'
-   +'table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:7px 8px;text-align:left;vertical-align:middle}th{background:#e9ecf0;font-size:14px;text-align:center}'
-   +'.info{margin-bottom:12px;font-size:15px}.info .note th,.info .note td{background:#fff3c9}.info .note td{font-weight:700}'
-   +'h3{font-size:16px;margin:0 0 5px}.items th{white-space:nowrap}.items td{font-size:15px}.items td b{font-size:16px}small{font-size:13px;color:#333}.wn{color:#7a4f00;font-weight:700}'
+   +'*{box-sizing:border-box}body{font-family:Pretendard,"Noto Sans KR","Malgun Gothic",Arial,sans-serif;color:#000;margin:0;padding:18px 18px 40px;font-size:13.5px;letter-spacing:-.01em}'
+   +'.hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;padding-bottom:6px;border-bottom:3px double #000;margin-bottom:12px}'
+   +'.hd .co{font-size:14px;font-weight:700}.hd .co i{font-style:normal;font-weight:900;margin-right:4px}h1{font-size:26px;letter-spacing:8px;margin:0;text-align:center}'
+   +'.hd .no{text-align:right;font-size:16px;font-weight:800}.hd .no b{display:block;font-size:13px;font-weight:700}.hd .no small{display:block;font-size:11px;font-weight:400}'
+   +'table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:7px 9px;text-align:left;vertical-align:middle}th{font-weight:700;text-align:center;white-space:nowrap}'
+   +'.info{margin-bottom:12px}.info .big{font-size:15px;font-weight:800}.info .note{font-weight:700}'
+   +'.tag{display:inline-block;margin-left:7px;border:1px solid #000;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700;vertical-align:2px}'
+   +'.sum{font-size:13px;font-weight:700;margin:0 0 6px}.items thead th{border-bottom:2px solid #000}.items td b{font-weight:800}.items .q{font-weight:800;white-space:nowrap}'
+   +'small{font-size:11.5px}.wn{font-weight:700}.stk{display:inline-block;border:1px solid #000;border-radius:3px;padding:0 5px;font-size:11px;font-weight:700;white-space:nowrap}'
    +'.c{text-align:center}.r{text-align:right;white-space:nowrap}.ok{font-weight:700}.none{color:#999}'
-   +'.foot{position:fixed;left:0;right:0;bottom:0;text-align:center;font-size:14px}'
-   +'@page{size:A4 '+(all&&cols.length>3?'landscape':'portrait')+';margin:12mm 12mm 16mm;@bottom-center{content:"(주)더클이엔지  ·  " counter(page) " / " counter(pages);font-family:"Malgun Gothic",Arial,sans-serif;font-size:13px;color:#000}}'
+   +'.foot{position:fixed;left:0;right:0;bottom:0;text-align:center;font-size:13px}'
+   +'@page{size:A4 '+(all&&cols.length>3?'landscape':'portrait')+';margin:12mm 12mm 16mm;@bottom-center{content:"(주)더클이엔지  ·  " counter(page) " / " counter(pages);font-family:"Malgun Gothic",Arial,sans-serif;font-size:12px;color:#000}}'
    +'@media print{body{padding:0}.foot{display:none}tr{break-inside:avoid}thead{display:table-header-group}}'
    +'</style></head><body>'
-   +'<div class="top"><span class="co">TK (주)더클이엔지</span><h1>작업지시서</h1><span class="no"><b class="ono">NO. '+esc(order.order_no)+'</b><b class="scope">&lt;'+esc(scope)+'&gt;</b><small>출력 '+esc(new Date().toLocaleString('ko-KR'))+'</small></span></div>'
+   +'<div class="hd"><span class="co"><i>TK</i>더클이엔지</span><h1>작업지시서</h1><span class="no">'+esc(order.order_no)+'<b>&lt;'+esc(scope)+'&gt;</b><small>출력 '+esc(new Date().toLocaleString('ko-KR'))+'</small></span></div>'
    +info
-   +'<h3>'+esc(scope)+' · '+list.length+'품목'+(all?' (공정 칸: 완료 수량)':'')+'</h3>'
+   +'<p class="sum">품목 '+list.length+'개'+(all?' (공정 칸: 완료 수량)':'')+'</p>'
    +'<table class="items"><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(body||'<tr><td colspan="'+head.length+'">품목이 없습니다.</td></tr>')+'</tbody></table>'
    +'<div class="foot">(주)더클이엔지</div>'
    +'</body></html>';

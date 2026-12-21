@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>작업지시서 인쇄 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#cfd5de;font-family:"Malgun Gothic",Arial,sans-serif;color:#000}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:700;font-size:13px}
+.bar b{margin-right:6px}
+.bar button{font:inherit;cursor:pointer;border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.bar .pr{margin-left:auto;background:#2f6bff;border-color:#2f6bff;color:#fff}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:9px 18px;line-height:1.6;color:#5b4a14;font-size:13px}
+.stage{padding:24px 0 60px}
+/* A4 종이 */
+.paper{width:210mm;min-height:297mm;margin:0 auto;background:#fff;box-shadow:0 10px 40px rgba(0,0,0,.25);padding:12mm 12mm 16mm;position:relative}
+.pfoot{position:absolute;left:0;right:0;bottom:7mm;text-align:center;font-size:12px}
+table{border-collapse:collapse;width:100%}
+.c{text-align:center}.r{text-align:right;white-space:nowrap}
+
+/* ===== 지금(비교) ===== */
+.v-now{font-size:15px}
+.v-now .top{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:12px}
+.v-now .co{font-size:15px;font-weight:700}.v-now h1{font-size:32px;letter-spacing:10px;padding-left:10px}
+.v-now .no{text-align:right}.v-now .no b{display:block;font-size:24px;font-weight:800}.v-now .no small{font-size:12px;color:#333}
+.v-now th,.v-now td{border:1px solid #444;padding:7px 8px;text-align:left}.v-now th{background:#e9ecf0;font-size:14px;text-align:center}
+.v-now .info{margin-bottom:12px}.v-now .note th,.v-now .note td{background:#fff3c9}.v-now .note td{font-weight:700}
+.v-now h3{font-size:16px;margin:0 0 5px}.v-now .items td b{font-size:16px}.v-now small{font-size:13px;color:#333}
+
+/* ===== A · 결재란 + 깔끔 ===== */
+.v-a{font-size:14px}
+.v-a .top{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:stretch;margin-bottom:10px}
+.v-a .ttl{border-bottom:3px double #000;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:6px}
+.v-a .co{font-size:13px;font-weight:700;color:#333}
+.v-a h1{font-size:30px;letter-spacing:12px;line-height:1.2}
+.v-a .sub{display:flex;gap:14px;font-size:13px;margin-top:4px}.v-a .sub b{font-size:17px}
+.v-a .sign{border-collapse:collapse;width:auto}
+.v-a .sign th,.v-a .sign td{border:1px solid #000;width:64px;text-align:center;font-size:12px}
+.v-a .sign th{background:#f1f3f6;height:22px;font-weight:700}.v-a .sign td{height:52px}
+.v-a .sign .side{width:22px;writing-mode:vertical-rl;letter-spacing:4px;background:#f1f3f6;font-weight:700}
+.v-a .info th,.v-a .info td{border:1px solid #555;padding:6px 8px}
+.v-a .info th{background:#f1f3f6;font-size:13px;font-weight:700;width:13%;text-align:center}
+.v-a .info .due{font-size:16px;font-weight:800}
+.v-a .info .note th{background:#ffe9a8}.v-a .info .note td{background:#fff6d6;font-weight:700}
+.v-a h3{display:flex;justify-content:space-between;align-items:flex-end;font-size:15px;margin:12px 0 5px}.v-a h3 small{font-size:12px;font-weight:400;color:#444}
+.v-a .items th{border:1px solid #555;background:#1d2433;color:#fff;font-size:13px;padding:6px;white-space:nowrap}
+.v-a .items td{border:1px solid #888;padding:6px 7px}
+.v-a .items tbody tr:nth-child(even) td{background:#f6f7f9}
+.v-a .items td b{font-size:15px}.v-a .items small{font-size:12px;color:#444}
+.v-a .items .qty{font-size:16px;font-weight:800}
+.v-a .ck{display:inline-block;width:18px;height:18px;border:1.5px solid #000;border-radius:3px;vertical-align:middle}
+.v-a .ck.on{background:#000;position:relative}.v-a .ck.on::after{content:"✓";color:#fff;font-size:13px;position:absolute;left:3px;top:-1px}
+
+/* ===== B · 현장용 큰 글씨 + 체크칸 ===== */
+.v-b{font-size:16px}
+.v-b .top{display:flex;justify-content:space-between;align-items:center;background:#000;color:#fff;padding:10px 14px;border-radius:4px}
+.v-b h1{font-size:28px;letter-spacing:8px}
+.v-b .co{font-size:13px;opacity:.85}
+.v-b .no{text-align:right}.v-b .no b{font-size:24px;display:block}.v-b .no small{font-size:12px;opacity:.85}
+.v-b .scope{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+.v-b .scope b{font-size:22px;border:3px solid #000;padding:2px 14px;border-radius:4px}
+.v-b .scope .due{font-size:20px;font-weight:800}.v-b .scope .due span{font-size:13px;font-weight:400;margin-right:6px}
+.v-b .info{margin-bottom:10px}
+.v-b .info th,.v-b .info td{border:1.5px solid #000;padding:7px 9px}
+.v-b .info th{width:13%;font-size:14px;background:#eee}
+.v-b .info .note td{font-weight:800;font-size:17px;background:repeating-linear-gradient(-45deg,#fff,#fff 6px,#fff4cc 6px,#fff4cc 12px)}
+.v-b .items th{border:1.5px solid #000;background:#eee;font-size:14px;padding:7px 6px}
+.v-b .items td{border:1.5px solid #000;padding:9px 8px}
+.v-b .items td b{font-size:18px}.v-b .items small{font-size:13px}
+.v-b .items .qty{font-size:22px;font-weight:900}
+.v-b .box{display:inline-block;width:26px;height:26px;border:2px solid #000}
+.v-b .box.on{background:#000;color:#fff;font-weight:900;line-height:22px;text-align:center}
+.v-b .bottom{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:14px}
+.v-b .bottom div{border:1.5px solid #000;height:56px;padding:4px 8px;font-size:13px;font-weight:700}
+
+/* ===== C · 한 장에 많이(작게) ===== */
+.v-c{font-size:12px}
+.v-c .top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #000;padding-bottom:4px;margin-bottom:6px}
+.v-c h1{font-size:22px;letter-spacing:6px}
+.v-c .no{font-size:15px;font-weight:800}.v-c .no small{font-size:11px;font-weight:400;margin-left:8px}
+.v-c .info{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #555;border-width:1px 0 0 1px;margin-bottom:6px}
+.v-c .info div{border:1px solid #555;border-width:0 1px 1px 0;padding:4px 6px;line-height:1.35}
+.v-c .info div i{display:block;font-style:normal;font-size:10.5px;color:#555}
+.v-c .info .w2{grid-column:span 2}.v-c .info .w4{grid-column:span 4}
+.v-c .info .note{background:#fff3c9;font-weight:700}
+.v-c h3{font-size:13px;margin:6px 0 3px}
+.v-c .items th{border:1px solid #555;background:#e9ecf0;font-size:11.5px;padding:4px}
+.v-c .items td{border:1px solid #999;padding:3px 5px}
+.v-c .items td b{font-size:12.5px}.v-c .items small{font-size:10.5px;color:#444}
+.v-c .items .qty{font-weight:800}
+
+@media print{
+ body{background:#fff}.bar,.desc{display:none}.stage{padding:0}
+ .paper{box-shadow:none;width:auto;min-height:0;padding:0;margin:0}.pfoot{display:none}
+ @page{size:A4;margin:12mm 12mm 16mm}
+ tr{break-inside:avoid}thead{display:table-header-group}
+}
+/* ===== A2 · A에서 결재란 빼고 토너 절약(색 채우기 없음, 선만) ===== */
+.v-a2{font-size:14px}
+.v-a2 .ttl{border-bottom:3px double #000;padding-bottom:6px;margin-bottom:10px}
+.v-a2 .ttl .row{display:flex;align-items:flex-end;justify-content:space-between}
+.v-a2 .co{font-size:13px;font-weight:700}
+.v-a2 h1{font-size:30px;letter-spacing:12px;line-height:1.2}
+.v-a2 .no{text-align:right;font-size:13px}.v-a2 .no b{font-size:20px}
+.v-a2 .sub{font-size:12px;color:#000}
+.v-a2 .info th,.v-a2 .info td{border:1px solid #000;padding:6px 8px}
+.v-a2 .info th{background:none;font-size:13px;font-weight:700;width:13%;text-align:center}
+.v-a2 .info .due{font-size:16px;font-weight:800}
+.v-a2 .info .note td{font-weight:800;border:2px solid #000}.v-a2 .info .note th{border:2px solid #000}
+.v-a2 h3{font-size:15px;margin:12px 0 5px}
+.v-a2 .items th{border:1px solid #000;border-bottom:2px solid #000;background:none;font-size:13px;padding:6px;white-space:nowrap}
+.v-a2 .items td{border:1px solid #000;padding:6px 7px}
+.v-a2 .items td b{font-size:15px}.v-a2 .items small{font-size:12px}
+.v-a2 .items .qty{font-size:16px;font-weight:800}
+.v-a2 .stk{display:inline-block;margin-right:6px;vertical-align:1px;line-height:1.3;border:1px solid #000;border-radius:3px;padding:0 4px;font-size:11px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="bar"><b>작업지시서 인쇄</b>
+ <button data-v="a2" class="on">A2 · 결재란 빼고 토너 절약</button>
+ <button data-v="a">A · 결재란 + 깔끔</button>
+ <button data-v="b">B · 현장용 큰 글씨</button>
+ <button data-v="c">C · 한 장에 많이</button>
+ <button data-v="now">지금(비교)</button>
+ <button class="pr" onclick="print()">🖨 이 시안 인쇄 미리보기</button>
+</div>
+<div class="desc" id="desc"></div>
+<div class="stage"><div class="paper" id="paper"></div></div>
+<script>
+// 가짜 데이터
+const O={no:'261211-117',co:'(주)한빛전기',prj:'세종 물류센터 신축공사',due:'2026-12-16',dd:'2일 남음',remark:'1차분 먼저 출고',cc:'김현수 과장',our:'박지훈 대리',addr:'세종시 연기면 산업로 12',fr:'당사 부담',note:'케이블트레이 커버는 볼트 체결 후 출고. 현장 하차는 지게차 있음.',scope:'출하 전체 품목',printed:'2026. 12. 21. 오후 3:12'};
+const L=[[1,'C/T COVER(H.D.G)','2.3T','W300F','M',3,'',0],[2,'CABLE TRAY(H.D.G)','1.8T','W200*H100','M',60,'재고 60 사용',1],[3,'전산볼트','','3/8 3M','EA',60,'',0],[4,'C-CHANNEL(H.D.G)','2.0T','41*41*L3000','EA',20,'',0],[5,'C/T BOX CONN(H.D.G)','1.8T','W300*H100','EA',10,'',1],[6,'C/T BOX CONN(H.D.G)','1.8T','W200*H100','EA',10,'',0],[7,'C/T V/E(IN) COVER(H.D.G)','1.8T','W200F','EA',5,'',0],[8,'C/T H/E COVER(H.D.G)','1.8T','W300F','EA',5,'도장색 확인',0]];
+const D={
+ a2:'<b>A2 · 결재란 빼고 토너 절약</b>: A에서 결재란을 빼고, 색으로 칠한 곳(남색 머리줄·회색 줄무늬·노란 특이사항)을 모두 없애 검정 선과 글자만 남김. 특이사항은 굵은 테두리로 강조. 재고는 수량 왼쪽에 "재고있음" 작은 네모 글자로(줄 높이 그대로).',
+ a:'<b>A · 결재란 + 깔끔</b>: 오른쪽 위에 담당·검토·승인 도장 칸. 제목 밑 이중선, 품목표 머리는 진한 남색, 줄마다 옅은 회색 번갈아. 빈 값은 "—" 대신 빈칸.',
+ b:'<b>B · 현장용 큰 글씨</b>: 검정 제목 띠, 공정·납기를 크게. 수량을 가장 크게(22px), 줄 굵게. 특이사항은 빗금 노랑. 맨 아래 작업자·검사·출하 서명 칸.',
+ c:'<b>C · 한 장에 많이</b>: 글씨를 작게 하고 위쪽 정보를 4칸 격자로 압축. 품목이 많은 발주서도 한두 장에 끝남. 사무실 보관용.',
+ now:'<b>지금(비교용)</b>: 지금 인쇄되는 모양.'};
+const e=v=>v||'';
+function render(v){
+ document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+ document.getElementById('desc').innerHTML=D[v];
+ const p=document.getElementById('paper');p.className='paper v-'+v;let h='';
+ if(v==='now'){
+  h=`<div class="top"><span class="co">TK (주)더클이엔지</span><h1>작업지시서</h1><span class="no"><b>NO. ${O.no}</b><b>&lt;${O.scope}&gt;</b><small>출력 ${O.printed}</small></span></div>
+  <table class="info"><tr><th>거래처명</th><td><b>${O.co}</b></td><th>납기일자</th><td><b>${O.due}</b></td></tr><tr><th>프로젝트</th><td colspan="3">${O.prj}</td></tr><tr><th>비고</th><td colspan="3">${O.remark}</td></tr><tr><th>거래처 담당자</th><td>${O.cc}</td><th>당사 담당자</th><td>${O.our}</td></tr><tr><th>현장주소</th><td>${O.addr}</td><th>운임부담</th><td>${O.fr}</td></tr><tr class="note"><th>특이사항</th><td colspan="3">${O.note}</td></tr></table>
+  <h3>${O.scope} · ${L.length}품목</h3><table class="items"><thead><tr><th>No.</th><th>품목명</th><th>두께</th><th>규격</th><th>단위</th><th>수량</th><th>적요</th><th>완료</th></tr></thead><tbody>${L.map(l=>`<tr><td class="c">${l[0]}</td><td><b>${l[1]}</b></td><td class="c">${l[2]||'—'}</td><td>${l[3]}</td><td class="c">${l[4]}</td><td class="r">${l[5]}${l[6].startsWith('재고')?'<br><small>'+l[6]+'</small>':''}</td><td>${l[6].startsWith('재고')?'':l[6]}</td><td class="c"><b>${l[7]?'완료':''}</b></td></tr>`).join('')}</tbody></table>`;
+ }
+ if(v==='a2'){
+  h=`<div class="ttl"><div class="row"><div><div class="co">TK (주)더클이엔지</div><h1>작업지시서</h1></div><div class="no">NO. <b>${O.no}</b><br>구분 <b style="font-size:15px">${O.scope}</b></div></div><div class="sub">출력 ${O.printed}</div></div>
+  <table class="info"><tr><th>거래처</th><td><b>${O.co}</b></td><th>납기일자</th><td class="due">${O.due} <small style="font-weight:400;font-size:12px">(${O.dd})</small></td></tr><tr><th>프로젝트</th><td colspan="3">${O.prj}</td></tr><tr><th>거래처 담당</th><td>${O.cc}</td><th>당사 담당</th><td>${O.our}</td></tr><tr><th>현장주소</th><td>${O.addr}</td><th>운임부담</th><td>${O.fr}</td></tr><tr><th>비고</th><td colspan="3">${O.remark}</td></tr><tr class="note"><th>특이사항</th><td colspan="3">${O.note}</td></tr></table>
+  <h3>품목 ${L.length}개</h3>
+  <table class="items"><thead><tr><th style="width:34px">No.</th><th>품목명</th><th>두께</th><th>규격</th><th>단위</th><th>수량</th><th>적요</th></tr></thead><tbody>${L.map(l=>`<tr><td class="c">${l[0]}</td><td><b>${l[1]}</b></td><td class="c">${e(l[2])}</td><td>${l[3]}</td><td class="c">${l[4]}</td><td class="r">${l[6].startsWith('재고')?'<span class="stk">재고있음</span>':''}<span class="qty">${l[5]}</span></td><td>${l[6].startsWith('재고')?'':l[6]}</td></tr>`).join('')}</tbody></table>`;
+ }
+ if(v==='a'){
+  h=`<div class="top"><div class="ttl"><span class="co">TK (주)더클이엔지</span><h1>작업지시서</h1><div class="sub"><span>NO. <b>${O.no}</b></span><span>구분 <b>${O.scope}</b></span><span style="margin-left:auto;color:#555">출력 ${O.printed}</span></div></div>
+  <table class="sign"><tr><td class="side" rowspan="2">결재</td><th>담당</th><th>검토</th><th>승인</th></tr><tr><td></td><td></td><td></td></tr></table></div>
+  <table class="info"><tr><th>거래처</th><td><b>${O.co}</b></td><th>납기일자</th><td class="due">${O.due} <small style="font-weight:400;font-size:12px">(${O.dd})</small></td></tr><tr><th>프로젝트</th><td colspan="3">${O.prj}</td></tr><tr><th>거래처 담당</th><td>${O.cc}</td><th>당사 담당</th><td>${O.our}</td></tr><tr><th>현장주소</th><td>${O.addr}</td><th>운임부담</th><td>${O.fr}</td></tr><tr><th>비고</th><td colspan="3">${O.remark}</td></tr><tr class="note"><th>특이사항</th><td colspan="3">${O.note}</td></tr></table>
+  <h3>품목 ${L.length}개</h3>
+  <table class="items"><thead><tr><th style="width:34px">No.</th><th>품목명</th><th>두께</th><th>규격</th><th>단위</th><th>수량</th><th>적요</th></tr></thead><tbody>${L.map(l=>`<tr><td class="c">${l[0]}</td><td><b>${l[1]}</b></td><td class="c">${e(l[2])}</td><td>${l[3]}</td><td class="c">${l[4]}</td><td class="r"><span class="qty">${l[5]}</span>${l[6].startsWith('재고')?'<br><small>'+l[6]+'</small>':''}</td><td>${l[6].startsWith('재고')?'':l[6]}</td></tr>`).join('')}</tbody></table>`;
+ }
+ if(v==='b'){
+  h=`<div class="top"><div><div class="co">TK (주)더클이엔지</div><h1>작업지시서</h1></div><div class="no"><b>NO. ${O.no}</b><small>출력 ${O.printed}</small></div></div>
+  <div class="scope"><b>${O.scope}</b><div class="due"><span>납기</span>${O.due} (${O.dd})</div></div>
+  <table class="info"><tr><th>거래처</th><td><b>${O.co}</b></td><th>프로젝트</th><td>${O.prj}</td></tr><tr><th>담당</th><td>${O.cc} / 당사 ${O.our}</td><th>운임</th><td>${O.fr}</td></tr><tr><th>현장주소</th><td colspan="3">${O.addr}</td></tr><tr><th>비고</th><td colspan="3">${O.remark}</td></tr><tr class="note"><th>특이사항</th><td colspan="3">${O.note}</td></tr></table>
+  <table class="items"><thead><tr><th>No.</th><th>품목명 / 규격</th><th>두께</th><th>단위</th><th>수량</th><th>적요</th></tr></thead><tbody>${L.map(l=>`<tr><td class="c"><b>${l[0]}</b></td><td><b>${l[1]}</b><br><small>${l[3]}</small></td><td class="c">${e(l[2])}</td><td class="c">${l[4]}</td><td class="r"><span class="qty">${l[5]}</span>${l[6].startsWith('재고')?'<br><small>'+l[6]+'</small>':''}</td><td>${l[6].startsWith('재고')?'':l[6]}</td></tr>`).join('')}</tbody></table>
+  <div class="bottom"><div>작업자</div><div>검사</div><div>출하</div></div>`;
+ }
+ if(v==='c'){
+  h=`<div class="top"><h1>작업지시서</h1><span class="no">NO. ${O.no} · ${O.scope}<small>TK (주)더클이엔지 · 출력 ${O.printed}</small></span></div>
+  <div class="info"><div class="w2"><i>거래처</i><b>${O.co}</b></div><div><i>납기일자</i><b>${O.due}</b> (${O.dd})</div><div><i>운임부담</i>${O.fr}</div><div class="w2"><i>프로젝트</i>${O.prj}</div><div><i>거래처 담당</i>${O.cc}</div><div><i>당사 담당</i>${O.our}</div><div class="w2"><i>현장주소</i>${O.addr}</div><div class="w2"><i>비고</i>${O.remark}</div><div class="w4 note"><i>특이사항</i>${O.note}</div></div>
+  <h3>품목 ${L.length}개</h3>
+  <table class="items"><thead><tr><th>No.</th><th>품목명</th><th>두께</th><th>규격</th><th>단위</th><th>수량</th><th>적요</th></tr></thead><tbody>${L.map(l=>`<tr><td class="c">${l[0]}</td><td><b>${l[1]}</b></td><td class="c">${e(l[2])}</td><td>${l[3]}</td><td class="c">${l[4]}</td><td class="r"><span class="qty">${l[5]}</span>${l[6].startsWith('재고')?' <small>('+l[6]+')</small>':''}</td><td>${l[6].startsWith('재고')?'':l[6]}</td></tr>`).join('')}</tbody></table>`;
+ }
+ p.innerHTML=h+'<div class="pfoot">(주)더클이엔지 · 1 / 1</div>';
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>render(b.dataset.v));render('a2');
+</script>
+</body>
+</html>
