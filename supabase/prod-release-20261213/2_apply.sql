@@ -1,4 +1,4 @@
--- 운영 DB 반영 묶음 (2026-12-13). supabase/migrations 의 아래 17개 파일을 순서대로 이어 붙인 것(내용 수정 없음).
+-- 운영 DB 반영 묶음 (2026-12-13). supabase/migrations 의 아래 29개 파일을 순서대로 이어 붙인 것(내용 수정 없음).
 -- 실행은 apply-prod.ps1 로 한다: psql --single-transaction 으로 전부 성공하거나 전부 취소된다.
 -- 전제: 2026-12-06 묶음(작업대기·생산일보 등)이 이미 반영된 운영 DB.
 -- 대상: 운영 Supabase. 테스트 DB 또는 이미 반영된 DB에서는 아래 안전장치가 멈춘다.
@@ -19,6 +19,18 @@
 --   20261215130000_dispatch_marks_done (2026-12-15: 출고완료 → 품목 완료 자동 연동)
 --   20261216090000_order_cancel (2026-12-16: 작업지시된 발주서 발주 취소, 취소·수정 알림)
 --   20261216120000_finish_moves (2026-12-16: 후처리 관리)
+--   20261217090000_dispatch_unload_type (2026-12-22 추가: 출고요청 당착/야상)
+--   20261218090000_stock (2026-12-22 추가: 재고관리)
+--   20261218120000_stock_item_code (2026-12-22 추가: 재고 품목 = 이카운트 품목코드)
+--   20261218150000_stock_product_toggle (2026-12-22 추가: 품목관리 재고 사용 켜기)
+--   20261221090000_stock_product_bulk (2026-12-22 추가: 품목관리 한꺼번에 켜기)
+--   20261221120000_order_stock_view (2026-12-22 추가: 발주서 조회 재고 칸)
+--   20261221150000_stock_no_auto_ready (2026-12-22 추가: 전량 재고도 출하 완료 체크 전엔 미완료)
+--   20261221170000_order_date_view (2026-12-22 추가: 발주서 조회 발주일자)
+--   20261222090000_purchase_request (2026-12-22 추가: 구매요청·구매 메뉴)
+--   20261222100000_stock_product_category (2026-12-22 추가: 품목관리 대분류·재질)
+--   20261222120000_purchase_order (2026-12-22 추가: 구매발주서)
+--   20261222150000_purchase_unreceive (2026-12-22 추가: 구매 입고 되돌리기)
 
 do $guard$
 begin
@@ -28,7 +40,8 @@ begin
   if to_regclass('public.mes_work_plans') is null then
     raise exception '2026-12-06 묶음이 반영되지 않은 DB입니다. 먼저 확인하세요.';
   end if;
-  if to_regclass('public.mes_processes') is not null or to_regclass('public.mes_outsource_moves') is not null then
+  if to_regclass('public.mes_processes') is not null or to_regclass('public.mes_outsource_moves') is not null
+     or to_regclass('public.mes_stock_items') is not null or to_regclass('public.mes_purchase_requests') is not null then
     raise exception '이미 반영된 DB입니다. 다시 실행하지 마세요.';
   end if;
 end $guard$;
@@ -2279,4 +2292,1535 @@ revoke all on function public.can_manage_finish(), public.mes_finish_left(uuid),
 grant execute on function public.can_manage_finish(), public.set_mes_finish_kind(uuid[],text), public.send_mes_finish(jsonb,date,text),
   public.receive_mes_finish(jsonb,date,text), public.cancel_mes_finish(uuid[]), public.cancel_mes_finish_receipts(uuid[]), public.list_mes_finish(integer) to authenticated;
 
+notify pgrst, 'reload schema';
+
+-- ===================== 20261217090000_dispatch_unload_type.sql =====================
+-- 배차출고 도착 구분(2026-12-17, 사용자 요청: 하차시간 입력 전에 당착 / 야상을 고르게)
+--   당착 = 당일 도착, 야상 = 야간 상차(전날 밤 실어 다음 날 하차)
+-- dispatch_requests에 칸 하나(unload_type)를 더하고, 출고요청 등록 함수가 그 값을 받게 한다.
+-- 예전 출고요청은 빈 값(null) 그대로. 택배·화물은 저장하지 않음. 다른 표·데이터 변경 없음.
+
+alter table public.dispatch_requests add column if not exists unload_type text;
+alter table public.dispatch_requests drop constraint if exists dispatch_requests_unload_type_check;
+alter table public.dispatch_requests add constraint dispatch_requests_unload_type_check check (unload_type is null or unload_type in ('당착','야상'));
+
+-- 같은 이름 함수가 두 개 생기면 화면에서 부를 때 헷갈리므로 예전 것(인자 7개)을 지우고 인자 8개짜리로 다시 만든다.
+-- 내용은 20261204000000_prod_schema.sql의 create_dispatch_request와 같고, p_unload_type 처리만 더함.
+drop function if exists public.create_dispatch_request(text, text, text, timestamp with time zone, text, text, jsonb);
+
+create or replace function public.create_dispatch_request(p_method text, p_parcel_type text, p_address text, p_unload_at timestamp with time zone, p_sender_info text, p_recipient_info text, p_items jsonb, p_unload_type text default null) returns uuid
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+DECLARE v_user uuid := auth.uid(); v_role text; v_req uuid; v_item jsonb;
+ v_line uuid; v_qty numeric; v_total numeric; v_already numeric; v_order uuid;
+BEGIN
+ IF v_user IS NULL THEN RAISE EXCEPTION '로그인이 필요합니다'; END IF;
+ SELECT role INTO v_role FROM public.profiles WHERE user_id=v_user;
+ IF v_role IS NULL OR v_role NOT IN ('admin','sales') THEN RAISE EXCEPTION '출고요청 권한이 없습니다'; END IF;
+ IF p_method NOT IN ('vehicle','parcel') OR p_address IS NULL OR length(trim(p_address))=0 THEN
+  RAISE EXCEPTION '배송방식과 주소를 확인하세요'; END IF;
+ IF (p_method='vehicle' AND p_unload_at IS NULL) OR
+    (p_method='parcel' AND (p_parcel_type IS NULL OR p_parcel_type NOT IN ('현불택배','착불택배','현불화물','착불화물') OR length(trim(coalesce(p_sender_info,'')))=0 OR length(trim(coalesce(p_recipient_info,'')))=0)) THEN
+  RAISE EXCEPTION '배송 세부정보를 확인하세요'; END IF;
+ IF p_method='vehicle' AND p_unload_type IS NOT NULL AND p_unload_type NOT IN ('당착','야상') THEN
+  RAISE EXCEPTION '도착 구분은 당착 또는 야상만 고를 수 있습니다'; END IF;
+ IF p_items IS NULL OR jsonb_typeof(p_items)<>'array' OR jsonb_array_length(p_items)=0 OR jsonb_array_length(p_items)>200 THEN
+  RAISE EXCEPTION '품목은 1~200개를 선택하세요'; END IF;
+ IF (SELECT count(*) FROM jsonb_array_elements(p_items)) <>
+    (SELECT count(DISTINCT x->>'line_id') FROM jsonb_array_elements(p_items) AS x) THEN
+  RAISE EXCEPTION '중복 품목이 포함되었습니다'; END IF;
+ -- 요청에 포함된 발주서를 잠가 동시 출고요청 시 초과 접수 방지
+ FOR v_order IN
+  SELECT DISTINCT l.order_id FROM public.order_lines l
+   JOIN jsonb_array_elements(p_items) AS x ON l.id=(x->>'line_id')::uuid ORDER BY l.order_id
+ LOOP
+  PERFORM 1 FROM public.orders WHERE id=v_order FOR UPDATE;
+ END LOOP;
+ FOR v_item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+  v_line := (v_item->>'line_id')::uuid; v_qty := (v_item->>'qty')::numeric;
+  SELECT order_qty INTO v_total FROM public.order_lines WHERE id=v_line;
+  IF NOT FOUND OR v_qty IS NULL OR v_qty<=0 THEN RAISE EXCEPTION '품목 또는 수량이 잘못되었습니다'; END IF;
+  SELECT coalesce(sum(i.qty),0) INTO v_already FROM public.dispatch_request_items i
+   JOIN public.dispatch_requests r ON r.id=i.request_id
+   WHERE i.line_id=v_line AND r.status<>'cancelled';
+  IF v_already+v_qty>v_total THEN RAISE EXCEPTION '출고요청 수량이 발주수량을 초과했습니다 (품목: %)',v_line; END IF;
+ END LOOP;
+ INSERT INTO public.dispatch_requests(created_by,method,parcel_type,address,unload_at,unload_type,sender_info,recipient_info)
+ VALUES(v_user,p_method,CASE WHEN p_method='parcel' THEN p_parcel_type ELSE NULL END,
+ trim(p_address),CASE WHEN p_method='vehicle' THEN p_unload_at ELSE NULL END,
+ CASE WHEN p_method='vehicle' THEN p_unload_type ELSE NULL END,
+ CASE WHEN p_method='parcel' THEN p_sender_info ELSE NULL END,
+ CASE WHEN p_method='parcel' THEN p_recipient_info ELSE NULL END) RETURNING id INTO v_req;
+ INSERT INTO public.dispatch_request_items(request_id,line_id,qty)
+ SELECT v_req,(x->>'line_id')::uuid,(x->>'qty')::numeric FROM jsonb_array_elements(p_items) AS x;
+ RETURN v_req;
+END;
+$$;
+revoke all on function public.create_dispatch_request(text, text, text, timestamp with time zone, text, text, jsonb, text) from public, anon;
+grant execute on function public.create_dispatch_request(text, text, text, timestamp with time zone, text, text, jsonb, text) to authenticated;
+
+-- ===================== 20261218090000_stock.sql =====================
+-- 재고관리(2026-12-18, 사용자 선택 시안 C: docs/mockup/inventory.html)
+-- 관리 대상: 완제품·구매품. 같은 품목 기준: 품목명 + 규격 + 단위(발주서에 품목 코드가 없어서).
+-- 흐름:
+--   1) 작업지시할 때 화면이 재고를 보고 "재고 N 사용 → 생산 M"으로 나눠 작업지시 계획(line_plan)의 stockUse에 담아 보낸다.
+--      instruct_mes_work_order는 그대로 두고, 작업지시 기록(mes_production_approvals)이 생길 때 트리거가 재고를 "예약"한다.
+--      임시저장 발주서는 작업지시가 안 되므로 예약도 없다(사용자 요청).
+--   2) 출고요청이 출고완료되면 예약해 둔 수량부터 재고에서 자동 차감(출고 기록).
+--   3) 발주 취소 → 남은 예약을 풀고, 취소 되돌리기 → 재고가 되면 다시 예약.
+--   4) 취소된 발주서의 완료 품목은 "입고 대기"로 보여주고 사람이 확인해 입고(자동 입고 안 함).
+-- 재고 수량 = 입출고 기록(mes_stock_moves) 합계. 가용 = 재고 − 예약(남은 것).
+-- 기존 표는 바꾸지 않고 표 3개·함수·트리거만 더한다. 이카운트로 보내지 않는다.
+
+create or replace function public.mes_stock_norm(p text) returns text
+    language sql immutable
+    set search_path to ''
+    as $$ select lower(regexp_replace(btrim(coalesce(p,'')), '\s+', ' ', 'g')) $$;
+
+create table if not exists public.mes_stock_items (
+    id uuid primary key default gen_random_uuid(),
+    item_name text not null check (btrim(item_name) <> '' and length(item_name) <= 200),
+    spec text not null default '' check (length(spec) <= 200),
+    unit text not null check (unit in ('M','EA','SET')),
+    kind text not null default '완제품' check (kind in ('완제품','구매품')),
+    safety_qty numeric not null default 0 check (safety_qty >= 0 and safety_qty < 1000000000),
+    note text not null default '' check (length(note) <= 500),
+    active boolean not null default true,
+    created_by uuid references auth.users(id),
+    created_at timestamp with time zone not null default now()
+);
+create unique index if not exists mes_stock_items_key on public.mes_stock_items (public.mes_stock_norm(item_name), public.mes_stock_norm(spec), unit);
+
+create table if not exists public.mes_stock_moves (
+    id bigint generated always as identity primary key,
+    item_id uuid not null references public.mes_stock_items(id) on delete restrict,
+    qty numeric not null check (qty <> 0 and abs(qty) < 1000000000),
+    move_type text not null check (move_type in ('in','out','adj')),
+    reason text not null check (length(reason) between 1 and 50),
+    ref text not null default '' check (length(ref) <= 200),
+    memo text not null default '' check (length(memo) <= 500),
+    line_id uuid references public.order_lines(id) on delete set null,
+    dispatch_request_id uuid references public.dispatch_requests(id) on delete set null,
+    created_by uuid references auth.users(id),
+    created_at timestamp with time zone not null default now()
+);
+create index if not exists mes_stock_moves_item_idx on public.mes_stock_moves(item_id, created_at desc);
+create index if not exists mes_stock_moves_at_idx on public.mes_stock_moves(created_at desc);
+-- 취소 발주 잔량은 품목마다 한 번만 입고
+create unique index if not exists mes_stock_moves_cancel_in on public.mes_stock_moves(line_id) where reason = '취소 발주 잔량';
+
+-- 작업지시 때 재고에서 쓰기로 한 수량(예약). used_qty = 출고완료로 실제 빠진 양. released_at = 발주 취소로 풀림
+create table if not exists public.mes_stock_allocations (
+    line_id uuid primary key references public.order_lines(id) on delete cascade,
+    item_id uuid not null references public.mes_stock_items(id) on delete restrict,
+    qty numeric not null check (qty > 0),
+    used_qty numeric not null default 0 check (used_qty >= 0),
+    released_at timestamp with time zone,
+    created_by uuid references auth.users(id),
+    created_at timestamp with time zone not null default now(),
+    check (used_qty <= qty)
+);
+create index if not exists mes_stock_allocations_item_idx on public.mes_stock_allocations(item_id);
+
+alter table public.mes_stock_items enable row level security;
+alter table public.mes_stock_moves enable row level security;
+alter table public.mes_stock_allocations enable row level security;
+drop policy if exists mes_stock_items_read on public.mes_stock_items;
+create policy mes_stock_items_read on public.mes_stock_items for select to authenticated using (true);
+drop policy if exists mes_stock_moves_read on public.mes_stock_moves;
+create policy mes_stock_moves_read on public.mes_stock_moves for select to authenticated using (true);
+drop policy if exists mes_stock_allocations_read on public.mes_stock_allocations;
+create policy mes_stock_allocations_read on public.mes_stock_allocations for select to authenticated using (true);
+revoke all on public.mes_stock_items, public.mes_stock_moves, public.mes_stock_allocations from anon, authenticated;
+grant select on public.mes_stock_items, public.mes_stock_moves, public.mes_stock_allocations to authenticated;
+
+-- 품목 하나의 재고·예약·가용
+create or replace function public.mes_stock_on_hand(p_item uuid) returns numeric
+    language sql stable security definer
+    set search_path to ''
+    as $$ select coalesce(sum(qty),0) from public.mes_stock_moves where item_id = p_item $$;
+create or replace function public.mes_stock_reserved(p_item uuid) returns numeric
+    language sql stable security definer
+    set search_path to ''
+    as $$ select coalesce(sum(qty - used_qty),0) from public.mes_stock_allocations where item_id = p_item and released_at is null $$;
+
+-- 재고 현황(품목마다 재고·예약·가용·최근 움직임)
+create or replace function public.list_mes_stock() returns jsonb
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', i.id, 'item_name', i.item_name, 'spec', i.spec, 'unit', i.unit, 'kind', i.kind,
+      'safety_qty', i.safety_qty, 'note', i.note, 'active', i.active,
+      'on_hand', coalesce(m.q, 0), 'reserved', coalesce(a.r, 0),
+      'last_at', m.last_at, 'last_type', lm.move_type, 'last_qty', lm.qty, 'last_reason', lm.reason)
+      order by i.kind, i.item_name, i.spec), '[]'::jsonb)
+    from public.mes_stock_items i
+    left join (select item_id, sum(qty) q, max(created_at) last_at from public.mes_stock_moves group by item_id) m on m.item_id = i.id
+    left join (select item_id, sum(qty - used_qty) r from public.mes_stock_allocations where released_at is null group by item_id) a on a.item_id = i.id
+    left join lateral (select move_type, qty, reason from public.mes_stock_moves x where x.item_id = i.id order by created_at desc, id desc limit 1) lm on true
+   where auth.uid() is not null
+$$;
+
+-- 품목 등록·수정(관리자·생산관리·영업)
+create or replace function public.save_mes_stock_item(p_id uuid, p_item_name text, p_spec text, p_unit text, p_kind text, p_safety_qty numeric, p_note text, p_active boolean) returns uuid
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  v_id uuid;
+begin
+  if actor is null or not public.can_plan_work() then raise exception '재고 품목을 바꿀 권한이 없습니다.'; end if;
+  if btrim(coalesce(p_item_name,'')) = '' then raise exception '품목명을 입력하세요.'; end if;
+  if upper(btrim(coalesce(p_unit,''))) not in ('M','EA','SET') then raise exception '단위는 M·EA·SET 중 하나입니다.'; end if;
+  if p_kind not in ('완제품','구매품') then raise exception '구분은 완제품 또는 구매품입니다.'; end if;
+  if p_id is null then
+    if exists(select from public.mes_stock_items where public.mes_stock_norm(item_name)=public.mes_stock_norm(p_item_name)
+               and public.mes_stock_norm(spec)=public.mes_stock_norm(p_spec) and unit=upper(btrim(p_unit))) then
+      raise exception '같은 품목(품목명·규격·단위)이 이미 있습니다.';
+    end if;
+    insert into public.mes_stock_items(item_name, spec, unit, kind, safety_qty, note, active, created_by)
+    values (btrim(p_item_name), btrim(coalesce(p_spec,'')), upper(btrim(p_unit)), p_kind, coalesce(p_safety_qty,0), btrim(coalesce(p_note,'')), coalesce(p_active,true), actor)
+    returning id into v_id;
+  else
+    -- 이름·규격·단위는 기록이 없을 때만 바꿀 수 있음(예약·입출고가 엉키지 않게)
+    if exists(select from public.mes_stock_items i where i.id = p_id and (public.mes_stock_norm(i.item_name)<>public.mes_stock_norm(p_item_name) or public.mes_stock_norm(i.spec)<>public.mes_stock_norm(p_spec) or i.unit<>upper(btrim(p_unit))))
+       and (exists(select from public.mes_stock_moves where item_id=p_id) or exists(select from public.mes_stock_allocations where item_id=p_id)) then
+      raise exception '입출고 기록이 있는 품목은 품목명·규격·단위를 바꿀 수 없습니다.';
+    end if;
+    update public.mes_stock_items set item_name=btrim(p_item_name), spec=btrim(coalesce(p_spec,'')), unit=upper(btrim(p_unit)), kind=p_kind,
+      safety_qty=coalesce(p_safety_qty,0), note=btrim(coalesce(p_note,'')), active=coalesce(p_active,true)
+     where id = p_id returning id into v_id;
+    if v_id is null then raise exception '품목이 없습니다.'; end if;
+  end if;
+  return v_id;
+exception when unique_violation then
+  raise exception '같은 품목(품목명·규격·단위)이 이미 있습니다.';
+end;
+$$;
+
+-- 입고·출고·조정 기록. 조정은 p_qty = 세어 본 실제 수량(차이만큼 기록).
+-- 출고는 가용(재고 − 예약)을 넘을 수 없음. p_line_id는 취소 발주 잔량 입고 때만.
+create or replace function public.record_mes_stock_move(p_item_id uuid, p_type text, p_qty numeric, p_reason text, p_ref text, p_memo text, p_line_id uuid default null) returns bigint
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  v_on numeric; v_res numeric; v_delta numeric; v_id bigint;
+begin
+  if actor is null or not public.can_plan_work() then raise exception '재고를 기록할 권한이 없습니다.'; end if;
+  if p_type not in ('in','out','adj') then raise exception '잘못된 요청입니다.'; end if;
+  if p_qty is null or p_qty < 0 or p_qty >= 1000000000 or (p_type <> 'adj' and p_qty = 0) then raise exception '수량을 확인하세요.'; end if;
+  if btrim(coalesce(p_reason,'')) = '' then raise exception '사유를 고르세요.'; end if;
+  perform 1 from public.mes_stock_items where id = p_item_id for update;
+  if not found then raise exception '재고 품목이 없습니다.'; end if;
+  v_on := public.mes_stock_on_hand(p_item_id);
+  v_res := public.mes_stock_reserved(p_item_id);
+  v_delta := case p_type when 'in' then p_qty when 'out' then -p_qty else p_qty - v_on end;
+  if v_delta = 0 then raise exception '실제 수량이 지금 재고와 같습니다(바뀐 것 없음).'; end if;
+  if p_type = 'out' and p_qty > v_on - v_res then
+    raise exception '가용 재고(재고 % − 예약 %)보다 많이 출고할 수 없습니다.', trim_scale(v_on), trim_scale(v_res);
+  end if;
+  if p_line_id is not null then
+    if p_type <> 'in' or btrim(p_reason) <> '취소 발주 잔량' then raise exception '잘못된 요청입니다.'; end if;
+    if not exists(select from public.order_lines l join public.mes_order_cancellations c on c.order_id = l.order_id where l.id = p_line_id) then
+      raise exception '취소된 발주서의 품목이 아닙니다.';
+    end if;
+  end if;
+  insert into public.mes_stock_moves(item_id, qty, move_type, reason, ref, memo, line_id, created_by)
+  values (p_item_id, v_delta, p_type, btrim(p_reason), btrim(coalesce(p_ref,'')), btrim(coalesce(p_memo,'')), p_line_id, actor)
+  returning id into v_id;
+  return v_id;
+exception when unique_violation then
+  raise exception '이미 재고로 넣은 품목입니다.';
+end;
+$$;
+
+-- 작업지시 → 재고 예약. line_plan[i].stockUse 를 읽어 같은 줄 번호의 작업지시 품목에 예약.
+-- 재고 품목은 품목명·규격·단위로 찾는다. 가용보다 많으면 작업지시 전체가 취소된다(다시 불러와 고치게).
+create or replace function public.mes_stock_allocate_on_instruct() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  i integer; v_use numeric; l public.order_lines; v_item uuid; v_avail numeric;
+begin
+  if jsonb_typeof(new.line_plan) is distinct from 'array' then return new; end if;
+  for i in 0..jsonb_array_length(new.line_plan)-1 loop
+    v_use := nullif(new.line_plan->i->>'stockUse','')::numeric;
+    if v_use is null or v_use <= 0 then continue; end if;
+    select * into l from public.order_lines where order_id = new.production_order_id and line_no = i+1;
+    if not found then continue; end if;
+    if v_use > l.order_qty then raise exception '%번 품목: 재고 사용 수량이 발주 수량보다 많습니다.', i+1; end if;
+    select id into v_item from public.mes_stock_items
+     where public.mes_stock_norm(item_name)=public.mes_stock_norm(l.item_name)
+       and public.mes_stock_norm(spec)=public.mes_stock_norm(l.spec) and unit = upper(l.order_unit)
+     for update;
+    if v_item is null then raise exception '%번 품목(%): 재고 품목이 아닙니다.', i+1, l.item_name; end if;
+    v_avail := public.mes_stock_on_hand(v_item) - public.mes_stock_reserved(v_item);
+    if v_use > v_avail then
+      raise exception '%번 품목(%): 가용 재고 %보다 많이 쓸 수 없습니다. 다시 확인하세요.', i+1, l.item_name, trim_scale(v_avail);
+    end if;
+    insert into public.mes_stock_allocations(line_id, item_id, qty, created_by) values (l.id, v_item, v_use, new.approved_by);
+    -- 전부 재고로 채우면 만들 것이 없으므로 바로 완료(출고 가능)로 표시
+    if v_use >= l.order_qty then
+      insert into public.mes_line_ready(line_id, ready_at, ready_by) values (l.id, now(), new.approved_by) on conflict (line_id) do nothing;
+    end if;
+  end loop;
+  return new;
+end;
+$$;
+drop trigger if exists mes_stock_allocate_on_instruct on public.mes_production_approvals;
+create trigger mes_stock_allocate_on_instruct
+  after insert on public.mes_production_approvals
+  for each row execute function public.mes_stock_allocate_on_instruct();
+
+-- 출고완료 → 예약해 둔 수량부터 재고에서 차감(출고 기록)
+create or replace function public.mes_stock_consume_on_dispatch() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  r record; v_take numeric;
+begin
+  if new.status = 'dispatched' and old.status is distinct from 'dispatched' then
+    for r in
+      select a.line_id, a.item_id, a.qty - a.used_qty as left_qty, i.qty as sent, o.order_no, o.customer
+        from public.dispatch_request_items i
+        join public.mes_stock_allocations a on a.line_id = i.line_id and a.released_at is null and a.qty > a.used_qty
+        join public.order_lines l on l.id = i.line_id
+        join public.orders o on o.id = l.order_id
+       where i.request_id = new.id
+       order by a.item_id
+       for update of a
+    loop
+      v_take := least(r.left_qty, r.sent);
+      if v_take <= 0 then continue; end if;
+      update public.mes_stock_allocations set used_qty = used_qty + v_take where line_id = r.line_id;
+      insert into public.mes_stock_moves(item_id, qty, move_type, reason, ref, line_id, dispatch_request_id, created_by)
+      values (r.item_id, -v_take, 'out', '출고완료', concat_ws(' ', r.order_no, r.customer), r.line_id, new.id, coalesce(new.dispatched_by, auth.uid()));
+    end loop;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists mes_stock_consume_on_dispatch on public.dispatch_requests;
+create trigger mes_stock_consume_on_dispatch
+  after update of status on public.dispatch_requests
+  for each row execute function public.mes_stock_consume_on_dispatch();
+
+-- 발주 취소 → 남은 예약 풀기 / 취소 되돌리기 → 재고가 되면 다시 예약
+create or replace function public.mes_stock_release_on_cancel() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  r record;
+begin
+  if tg_op = 'INSERT' then
+    update public.mes_stock_allocations a set released_at = now()
+     where a.released_at is null and a.line_id in (select id from public.order_lines where order_id = new.order_id);
+    return new;
+  end if;
+  for r in select a.* from public.mes_stock_allocations a join public.order_lines l on l.id = a.line_id
+            where l.order_id = old.order_id and a.released_at is not null order by a.item_id loop
+    perform 1 from public.mes_stock_items where id = r.item_id for update;
+    if public.mes_stock_on_hand(r.item_id) - public.mes_stock_reserved(r.item_id) >= r.qty - r.used_qty then
+      update public.mes_stock_allocations set released_at = null where line_id = r.line_id;
+    end if;
+  end loop;
+  return old;
+end;
+$$;
+drop trigger if exists mes_stock_release_on_cancel on public.mes_order_cancellations;
+create trigger mes_stock_release_on_cancel
+  after insert or delete on public.mes_order_cancellations
+  for each row execute function public.mes_stock_release_on_cancel();
+
+-- 입고 대기: 취소된 발주서에서 완료 체크된 품목(아직 출고 안 된 만큼, 재고에서 쓴 몫은 뺌). 아직 넣지 않은 것만.
+create or replace function public.list_mes_stock_cancel_candidates() returns jsonb
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select coalesce(jsonb_agg(x order by x->>'cancelled_at' desc, (x->>'line_no')::int), '[]'::jsonb) from (
+    select jsonb_build_object(
+      'line_id', l.id, 'line_no', l.line_no, 'order_no', o.order_no, 'customer', o.customer, 'project', o.project,
+      'item_name', l.item_name, 'spec', l.spec, 'unit', l.order_unit, 'cancelled_at', c.cancelled_at,
+      'qty', greatest(l.order_qty - coalesce(a.qty,0) - greatest(coalesce(d.sent,0) - coalesce(a.used_qty,0), 0), 0),
+      'item_id', (select s.id from public.mes_stock_items s where public.mes_stock_norm(s.item_name)=public.mes_stock_norm(l.item_name)
+                   and public.mes_stock_norm(s.spec)=public.mes_stock_norm(l.spec) and s.unit=upper(l.order_unit))) x
+      from public.mes_order_cancellations c
+      join public.orders o on o.id = c.order_id
+      join public.order_lines l on l.order_id = o.id
+      join public.mes_line_ready rd on rd.line_id = l.id
+      left join public.mes_stock_allocations a on a.line_id = l.id
+      left join (select i.line_id, sum(i.qty) sent from public.dispatch_request_items i join public.dispatch_requests r on r.id = i.request_id
+                  where r.status = 'dispatched' group by i.line_id) d on d.line_id = l.id
+     where auth.uid() is not null
+       and not exists(select from public.mes_stock_moves m where m.line_id = l.id and m.reason = '취소 발주 잔량')
+       and not exists(select from public.mes_ui_settings u where u.key = 'stock_cancel_skip:'||l.id::text)
+  ) t where (x->>'qty')::numeric > 0
+$$;
+
+-- 입고 대기에서 "넣지 않음"(재고로 안 넣기로 함) 표시
+create or replace function public.skip_mes_stock_cancel_candidate(p_line_id uuid) returns void
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+begin
+  if auth.uid() is null or not public.can_plan_work() then raise exception '권한이 없습니다.'; end if;
+  insert into public.mes_ui_settings(key, value, updated_by, updated_at)
+  values ('stock_cancel_skip:'||p_line_id::text, 'true'::jsonb, auth.uid(), now())
+  on conflict (key) do nothing;
+end;
+$$;
+
+revoke all on function public.mes_stock_norm(text) from public, anon;
+revoke all on function public.mes_stock_on_hand(uuid) from public, anon;
+revoke all on function public.mes_stock_reserved(uuid) from public, anon;
+revoke all on function public.list_mes_stock() from public, anon;
+revoke all on function public.save_mes_stock_item(uuid, text, text, text, text, numeric, text, boolean) from public, anon;
+revoke all on function public.record_mes_stock_move(uuid, text, numeric, text, text, text, uuid) from public, anon;
+revoke all on function public.list_mes_stock_cancel_candidates() from public, anon;
+revoke all on function public.skip_mes_stock_cancel_candidate(uuid) from public, anon;
+revoke all on function public.mes_stock_allocate_on_instruct() from public, anon, authenticated;
+revoke all on function public.mes_stock_consume_on_dispatch() from public, anon, authenticated;
+revoke all on function public.mes_stock_release_on_cancel() from public, anon, authenticated;
+grant execute on function public.mes_stock_norm(text) to authenticated;
+grant execute on function public.mes_stock_on_hand(uuid) to authenticated;
+grant execute on function public.mes_stock_reserved(uuid) to authenticated;
+grant execute on function public.list_mes_stock() to authenticated;
+grant execute on function public.save_mes_stock_item(uuid, text, text, text, text, numeric, text, boolean) to authenticated;
+grant execute on function public.record_mes_stock_move(uuid, text, numeric, text, text, text, uuid) to authenticated;
+grant execute on function public.list_mes_stock_cancel_candidates() to authenticated;
+grant execute on function public.skip_mes_stock_cancel_candidate(uuid) to authenticated;
+
+-- ===================== 20261218120000_stock_item_code.sql =====================
+-- 품목관리(재고관리 하위 메뉴, 2026-12-18 사용자 요청: "재고는 품목 코드로 관리해야 한다")
+-- 재고 품목(mes_stock_items)에 이카운트 품목코드(ecount_products.prod_cd)를 붙인다.
+--   - 코드가 있는 재고 품목: 품목명·규격은 이카운트 품목 목록 값으로 저장, 같은 품목 기준 = 품목코드 + 단위.
+--   - 코드가 없는 재고 품목(예전에 이름으로 만든 것): 지금처럼 품목명 + 규격 + 단위로 찾는다. 품목관리에서 코드를 연결할 수 있다.
+--   - 발주서 품목의 코드는 발주서(mes_sales_orders.lines[i].code)에서 읽는다. 00073(기타품목)은 코드로 보지 않는다.
+-- 앞 migration(20261218090000_stock.sql)의 함수 4개(list_mes_stock, save_mes_stock_item, 작업지시 예약 트리거, 입고 대기)를 바꾼다.
+-- 이카운트 품목 목록은 읽기만 한다(이카운트로 보내지 않음).
+
+alter table public.mes_stock_items add column if not exists item_code text
+  check (item_code is null or (btrim(item_code) <> '' and length(item_code) <= 20));
+
+-- 같은 품목 기준: 코드 있는 것은 코드, 코드 없는 것은 품목명·규격·단위
+drop index if exists public.mes_stock_items_key;
+create unique index if not exists mes_stock_items_code_key on public.mes_stock_items (upper(item_code)) where item_code is not null;
+create unique index if not exists mes_stock_items_key on public.mes_stock_items (public.mes_stock_norm(item_name), public.mes_stock_norm(spec), unit) where item_code is null;
+
+-- 발주서 품목(코드·품목명·규격·단위)에 맞는 재고 품목 찾기
+--   코드가 있으면(00073 제외): 같은 코드 + 같은 단위. 없으면 코드 없는 재고 품목 중 품목명·규격·단위가 같은 것.
+--   코드가 없으면: 품목명·규격·단위가 같은 것.
+create or replace function public.mes_stock_match(p_code text, p_name text, p_spec text, p_unit text) returns uuid
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select s.id from public.mes_stock_items s
+   where s.unit = upper(btrim(coalesce(p_unit,'')))
+     and (
+       (nullif(btrim(coalesce(p_code,'')),'') is not null and btrim(p_code) <> '00073' and upper(s.item_code) = upper(btrim(p_code)))
+       or ((s.item_code is null or nullif(btrim(coalesce(p_code,'')),'') is null or btrim(p_code) = '00073')
+           and public.mes_stock_norm(s.item_name) = public.mes_stock_norm(p_name)
+           and public.mes_stock_norm(s.spec) = public.mes_stock_norm(p_spec)))
+   order by (upper(s.item_code) is not distinct from upper(btrim(coalesce(p_code,'')))) desc, (s.item_code is null) desc
+   limit 1
+$$;
+
+-- 재고 현황: item_code 추가
+create or replace function public.list_mes_stock() returns jsonb
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', i.id, 'item_code', i.item_code, 'item_name', i.item_name, 'spec', i.spec, 'unit', i.unit, 'kind', i.kind,
+      'safety_qty', i.safety_qty, 'note', i.note, 'active', i.active,
+      'on_hand', coalesce(m.q, 0), 'reserved', coalesce(a.r, 0),
+      'moves', coalesce(m.n, 0),
+      'last_at', m.last_at, 'last_type', lm.move_type, 'last_qty', lm.qty, 'last_reason', lm.reason)
+      order by i.kind, i.item_name, i.spec), '[]'::jsonb)
+    from public.mes_stock_items i
+    left join (select item_id, sum(qty) q, count(*) n, max(created_at) last_at from public.mes_stock_moves group by item_id) m on m.item_id = i.id
+    left join (select item_id, sum(qty - used_qty) r from public.mes_stock_allocations where released_at is null group by item_id) a on a.item_id = i.id
+    left join lateral (select move_type, qty, reason from public.mes_stock_moves x where x.item_id = i.id order by created_at desc, id desc limit 1) lm on true
+   where auth.uid() is not null
+$$;
+
+-- 품목 등록·수정(품목코드 추가). 코드가 있으면 품목명·규격은 이카운트 품목 목록 값으로 저장.
+drop function if exists public.save_mes_stock_item(uuid, text, text, text, text, numeric, text, boolean);
+create or replace function public.save_mes_stock_item(p_id uuid, p_item_code text, p_item_name text, p_spec text, p_unit text, p_kind text, p_safety_qty numeric, p_note text, p_active boolean) returns uuid
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  v_id uuid;
+  v_code text := nullif(btrim(coalesce(p_item_code,'')),'');
+  v_name text := btrim(coalesce(p_item_name,''));
+  v_spec text := btrim(coalesce(p_spec,''));
+  v_unit text := upper(btrim(coalesce(p_unit,'')));
+  old public.mes_stock_items;
+  used boolean := false;
+begin
+  if actor is null or not public.can_plan_work() then raise exception '재고 품목을 바꿀 권한이 없습니다.'; end if;
+  if v_unit not in ('M','EA','SET') then raise exception '단위는 M·EA·SET 중 하나입니다.'; end if;
+  if p_kind not in ('완제품','구매품') then raise exception '구분은 완제품 또는 구매품입니다.'; end if;
+  if p_safety_qty is not null and (p_safety_qty < 0 or p_safety_qty >= 1000000000) then raise exception '안전재고를 확인하세요.'; end if;
+  if v_code = '00073' then raise exception '00073(기타품목)은 재고 품목코드로 쓸 수 없습니다.'; end if;
+  if v_code is not null then
+    select p.prod_cd, p.prod_des, coalesce(p.size_des,'') into v_code, v_name, v_spec
+      from public.ecount_products p where lower(p.prod_cd) = lower(v_code);
+    if not found then raise exception '이카운트 품목 목록에 없는 품목코드입니다: %', p_item_code; end if;
+    if exists(select from public.mes_stock_items where upper(item_code) = upper(v_code) and id is distinct from p_id) then
+      raise exception '이미 등록된 품목코드입니다: %', v_code;
+    end if;
+  else
+    if v_name = '' then raise exception '품목명을 입력하세요.'; end if;
+    if exists(select from public.mes_stock_items where item_code is null and id is distinct from p_id
+               and public.mes_stock_norm(item_name)=public.mes_stock_norm(v_name) and public.mes_stock_norm(spec)=public.mes_stock_norm(v_spec) and unit=v_unit) then
+      raise exception '같은 품목(품목명·규격·단위)이 이미 있습니다.';
+    end if;
+  end if;
+  if p_id is null then
+    insert into public.mes_stock_items(item_code, item_name, spec, unit, kind, safety_qty, note, active, created_by)
+    values (v_code, v_name, v_spec, v_unit, p_kind, coalesce(p_safety_qty,0), btrim(coalesce(p_note,'')), coalesce(p_active,true), actor)
+    returning id into v_id;
+  else
+    select * into old from public.mes_stock_items where id = p_id for update;
+    if not found then raise exception '품목이 없습니다.'; end if;
+    used := exists(select from public.mes_stock_moves where item_id=p_id) or exists(select from public.mes_stock_allocations where item_id=p_id);
+    if used then
+      -- 입출고·예약 기록이 있으면: 단위는 못 바꿈, 붙은 코드는 못 바꿈(코드 없는 품목에 코드를 처음 붙이는 것은 됨)
+      if old.unit <> v_unit then raise exception '입출고 기록이 있는 품목은 단위를 바꿀 수 없습니다.'; end if;
+      if old.item_code is not null and upper(old.item_code) is distinct from upper(v_code) then
+        raise exception '입출고 기록이 있는 품목은 품목코드를 바꾸거나 뺄 수 없습니다.';
+      end if;
+      if old.item_code is null and v_code is null
+         and (public.mes_stock_norm(old.item_name)<>public.mes_stock_norm(v_name) or public.mes_stock_norm(old.spec)<>public.mes_stock_norm(v_spec)) then
+        raise exception '입출고 기록이 있는 품목은 품목명·규격을 바꿀 수 없습니다(품목코드를 연결하면 코드 기준으로 바뀝니다).';
+      end if;
+    end if;
+    update public.mes_stock_items set item_code=v_code, item_name=v_name, spec=v_spec, unit=v_unit, kind=p_kind,
+      safety_qty=coalesce(p_safety_qty,0), note=btrim(coalesce(p_note,'')), active=coalesce(p_active,true)
+     where id = p_id returning id into v_id;
+  end if;
+  return v_id;
+exception when unique_violation then
+  raise exception '같은 품목이 이미 있습니다(품목코드 또는 품목명·규격·단위).';
+end;
+$$;
+
+-- 작업지시 → 재고 예약: 발주서 품목코드로 재고 품목을 찾는다(코드 없으면 품목명·규격·단위)
+create or replace function public.mes_stock_allocate_on_instruct() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  i integer; v_use numeric; l public.order_lines; v_item uuid; v_avail numeric; v_lines jsonb;
+begin
+  if jsonb_typeof(new.line_plan) is distinct from 'array' then return new; end if;
+  select s.lines into v_lines from public.mes_sales_orders s where s.id = new.sales_order_id;
+  for i in 0..jsonb_array_length(new.line_plan)-1 loop
+    v_use := nullif(new.line_plan->i->>'stockUse','')::numeric;
+    if v_use is null or v_use <= 0 then continue; end if;
+    select * into l from public.order_lines where order_id = new.production_order_id and line_no = i+1;
+    if not found then continue; end if;
+    if v_use > l.order_qty then raise exception '%번 품목: 재고 사용 수량이 발주 수량보다 많습니다.', i+1; end if;
+    v_item := public.mes_stock_match(v_lines->i->>'code', l.item_name, l.spec, l.order_unit);
+    if v_item is null then raise exception '%번 품목(%): 재고 품목이 아닙니다.', i+1, l.item_name; end if;
+    perform 1 from public.mes_stock_items where id = v_item for update;
+    v_avail := public.mes_stock_on_hand(v_item) - public.mes_stock_reserved(v_item);
+    if v_use > v_avail then
+      raise exception '%번 품목(%): 가용 재고 %보다 많이 쓸 수 없습니다. 다시 확인하세요.', i+1, l.item_name, trim_scale(v_avail);
+    end if;
+    insert into public.mes_stock_allocations(line_id, item_id, qty, created_by) values (l.id, v_item, v_use, new.approved_by);
+    if v_use >= l.order_qty then
+      insert into public.mes_line_ready(line_id, ready_at, ready_by) values (l.id, now(), new.approved_by) on conflict (line_id) do nothing;
+    end if;
+  end loop;
+  return new;
+end;
+$$;
+
+-- 입고 대기: 품목코드(item_code)를 함께 돌려주고, 재고 품목은 코드 기준으로 찾는다
+create or replace function public.list_mes_stock_cancel_candidates() returns jsonb
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select coalesce(jsonb_agg(x order by x->>'cancelled_at' desc, (x->>'line_no')::int), '[]'::jsonb) from (
+    select jsonb_build_object(
+      'line_id', l.id, 'line_no', l.line_no, 'order_no', o.order_no, 'customer', o.customer, 'project', o.project,
+      'item_code', nullif(nullif(btrim(so.lines->(l.line_no-1)->>'code'),''),'00073'),
+      'item_name', l.item_name, 'spec', l.spec, 'unit', l.order_unit, 'cancelled_at', c.cancelled_at,
+      'qty', greatest(l.order_qty - coalesce(a.qty,0) - greatest(coalesce(d.sent,0) - coalesce(a.used_qty,0), 0), 0),
+      'item_id', public.mes_stock_match(so.lines->(l.line_no-1)->>'code', l.item_name, l.spec, l.order_unit)) x
+      from public.mes_order_cancellations c
+      join public.orders o on o.id = c.order_id
+      join public.order_lines l on l.order_id = o.id
+      join public.mes_line_ready rd on rd.line_id = l.id
+      left join public.mes_production_approvals pa on pa.production_order_id = o.id
+      left join public.mes_sales_orders so on so.id = pa.sales_order_id
+      left join public.mes_stock_allocations a on a.line_id = l.id
+      left join (select i.line_id, sum(i.qty) sent from public.dispatch_request_items i join public.dispatch_requests r on r.id = i.request_id
+                  where r.status = 'dispatched' group by i.line_id) d on d.line_id = l.id
+     where auth.uid() is not null
+       and not exists(select from public.mes_stock_moves m where m.line_id = l.id and m.reason = '취소 발주 잔량')
+       and not exists(select from public.mes_ui_settings u where u.key = 'stock_cancel_skip:'||l.id::text)
+  ) t where (x->>'qty')::numeric > 0
+$$;
+
+-- 품목관리 검색: 이카운트 품목 목록에서 품목코드·품목명·규격으로 찾기(띄어쓰기로 나눈 낱말이 모두 들어간 것, 최대 50개)
+-- 기존 search_ecount_products(주문서 입력용, 코드로만 찾음)는 바꾸지 않는다. 읽기만 함.
+create or replace function public.search_mes_stock_products(p_term text) returns table(prod_cd text, prod_des text, size_des text, unit text)
+    language plpgsql stable
+    set search_path to ''
+    as $$
+declare
+  q text := btrim(coalesce(p_term,''));
+  w text[];
+  sql text := 'select p.prod_cd::text, p.prod_des::text, p.size_des::text, p.unit::text from public.ecount_products p where true';
+begin
+  if auth.uid() is null then raise exception '로그인이 필요합니다.'; end if;
+  if length(q) not between 1 and 100 then return; end if;
+  -- ? = 아무 글자(여러 글자도 됨). 예: 2HSB40*40*?H2.0 → 2HSB40*40*1.5H2.0, 2HSB40*40*2.0H2.0 …
+  w := array(select '%'||replace(replace(replace(replace(lower(x), chr(92), chr(92)||chr(92)), '%', chr(92)||'%'), '_', chr(92)||'_'), '?', '%')||'%'
+               from regexp_split_to_table(q, '\s+') x where x <> '' limit 5);
+  -- 낱말마다 조건을 따로 붙여야 글자 조각 색인(idx_ecount_products_code_trgm·name·size)을 쓴다
+  for i in 1..coalesce(array_length(w,1),0) loop
+    sql := sql || format(' and (lower(p.prod_cd) like $1[%s] or p.prod_des ilike $1[%s] or p.size_des ilike $1[%s])', i, i, i);
+  end loop;
+  sql := sql || ' order by (lower(p.prod_cd) = $2) desc, p.prod_des, p.size_des, p.prod_cd limit 50';
+  return query execute sql using w, lower(q);
+end;
+$$;
+
+revoke all on function public.search_mes_stock_products(text) from public, anon;
+grant execute on function public.search_mes_stock_products(text) to authenticated;
+revoke all on function public.mes_stock_match(text, text, text, text) from public, anon;
+revoke all on function public.save_mes_stock_item(uuid, text, text, text, text, text, numeric, text, boolean) from public, anon;
+grant execute on function public.mes_stock_match(text, text, text, text) to authenticated;
+grant execute on function public.save_mes_stock_item(uuid, text, text, text, text, text, numeric, text, boolean) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ===================== 20261218150000_stock_product_toggle.sql =====================
+-- 품목관리: 이카운트 품목 전체를 쭉 보여 주고, 품목마다 "재고 사용" 알약 버튼으로 켜고 끄기(2026-12-18 사용자 요청)
+--   "하나하나 재고 입력하기 번거롭다 → 품목관리에 전부 나오게 하고 재고 사용 여부는 알약 버튼, 재고 사용 품목만 모아 보는 필터"
+-- 재고 사용 = 그 품목코드의 재고 품목(mes_stock_items)이 있고 active. 끄면 active=false(기록은 남음), 다시 켜면 active=true.
+-- 이카운트 품목 목록은 읽기만 한다.
+
+-- 품목 목록(쪽 나눔). p_filter: all(전체) / used(재고 사용) / unused(재고 안 씀). 검색은 낱말마다 코드·품목명·규격.
+create or replace function public.list_mes_stock_products(p_term text, p_filter text, p_offset integer, p_limit integer) returns jsonb
+    language plpgsql stable security definer
+    set search_path to ''
+    as $$
+declare
+  q text := left(btrim(coalesce(p_term,'')), 100);
+  f text := coalesce(p_filter,'all');
+  lim integer := least(greatest(coalesce(p_limit,100),1),200);
+  off integer := least(greatest(coalesce(p_offset,0),0),1000000);
+  w text[];
+  base text := ' from public.ecount_products p left join public.mes_stock_items s on s.item_code = p.prod_cd where true';
+  v_total bigint;
+  v_rows jsonb;
+begin
+  if auth.uid() is null then raise exception '로그인이 필요합니다.'; end if;
+  if f not in ('all','used','unused') then raise exception '잘못된 요청입니다.'; end if;
+  -- ? = 아무 글자(여러 글자도 됨). 예: 2HSB40*40*?H2.0 → 2HSB40*40*1.5H2.0, 2HSB40*40*2.0H2.0 …
+  w := array(select '%'||replace(replace(replace(replace(lower(x), chr(92), chr(92)||chr(92)), '%', chr(92)||'%'), '_', chr(92)||'_'), '?', '%')||'%'
+               from regexp_split_to_table(q, '\s+') x where x <> '' limit 5);
+  for i in 1..coalesce(array_length(w,1),0) loop
+    base := base || format(' and (lower(p.prod_cd) like $1[%s] or p.prod_des ilike $1[%s] or p.size_des ilike $1[%s])', i, i, i);
+  end loop;
+  if f = 'used' then base := base || ' and s.active';
+  elsif f = 'unused' then base := base || ' and (s.id is null or not s.active)';
+  end if;
+  execute 'select count(*)' || base using w into v_total;
+  execute 'select coalesce(jsonb_agg(jsonb_build_object(''prod_cd'', r.prod_cd, ''prod_des'', r.prod_des, ''size_des'', r.size_des, ''unit'', r.unit,'
+       || ' ''stock_id'', r.sid, ''active'', coalesce(r.active,false), ''kind'', r.kind, ''stock_unit'', r.sunit, ''safety_qty'', r.safety_qty, ''note'', r.note,'
+       || ' ''on_hand'', case when r.sid is null then null else (select coalesce(sum(m.qty),0) from public.mes_stock_moves m where m.item_id = r.sid) end) order by r.prod_cd), ''[]''::jsonb)'
+       || ' from (select p.prod_cd, p.prod_des, p.size_des, p.unit, s.id sid, s.active, s.kind, s.unit sunit, s.safety_qty, s.note'
+       || base || ' order by p.prod_cd limit $2 offset $3) r'
+    using w, lim, off into v_rows;
+  return jsonb_build_object('total', v_total, 'rows', v_rows);
+end;
+$$;
+
+-- 재고 사용 켜기/끄기. 처음 켜면 이카운트 품목명·규격으로 재고 품목을 만든다(구분 완제품, 안전재고 0).
+-- 이카운트 단위가 M·EA·SET가 아니면 p_unit으로 골라 보내야 한다.
+create or replace function public.set_mes_stock_product(p_code text, p_on boolean, p_unit text default null) returns uuid
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  p public.ecount_products;
+  v_id uuid;
+  v_unit text;
+begin
+  if actor is null or not public.can_plan_work() then raise exception '재고 품목을 바꿀 권한이 없습니다.'; end if;
+  select * into p from public.ecount_products where prod_cd = btrim(coalesce(p_code,''));
+  if not found then raise exception '이카운트 품목 목록에 없는 품목코드입니다: %', p_code; end if;
+  if p.prod_cd = '00073' then raise exception '00073(기타품목)은 재고 품목으로 쓸 수 없습니다.'; end if;
+  select id into v_id from public.mes_stock_items where item_code = p.prod_cd for update;
+  if v_id is not null then
+    update public.mes_stock_items set active = coalesce(p_on,false) where id = v_id;
+    return v_id;
+  end if;
+  if not coalesce(p_on,false) then return null; end if;
+  v_unit := upper(btrim(coalesce(nullif(btrim(coalesce(p_unit,'')),''), p.unit, '')));
+  if v_unit not in ('M','EA','SET') then
+    raise exception '이카운트 단위가 "%"입니다. 재고 단위(M·EA·SET)를 골라 주세요.', coalesce(p.unit,'');
+  end if;
+  insert into public.mes_stock_items(item_code, item_name, spec, unit, kind, safety_qty, note, active, created_by)
+  values (p.prod_cd, p.prod_des, coalesce(p.size_des,''), v_unit, '완제품', 0, '', true, actor)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+revoke all on function public.list_mes_stock_products(text, text, integer, integer) from public, anon;
+revoke all on function public.set_mes_stock_product(text, boolean, text) from public, anon;
+grant execute on function public.list_mes_stock_products(text, text, integer, integer) to authenticated;
+grant execute on function public.set_mes_stock_product(text, boolean, text) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ===================== 20261221090000_stock_product_bulk.sql =====================
+-- 품목관리: 재고 사용 여러 품목 한 번에 켜기/끄기(2026-12-21 사용자 요청 "하나씩 클릭하려니 힘들다")
+-- 품목 하나씩은 기존 set_mes_stock_product 그대로 쓰고, 이 함수는 그것을 품목마다 불러 결과를 모아 돌려준다.
+-- p_unit: 이카운트 단위가 M·EA·SET가 아닌 품목에만 쓰는 재고 단위. 비우면 그 품목은 건너뛴다(나머지는 진행).
+-- 한 품목이 안 돼도 나머지는 처리한다. 결과: {"done":처리 수, "skipped":[{"code","reason"}]}
+-- 기존 표·함수는 바꾸지 않는다.
+
+create or replace function public.set_mes_stock_products(p_codes text[], p_on boolean, p_unit text default null) returns jsonb
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  c text;
+  pu text;
+  u text;
+  n integer := 0;
+  skipped jsonb := '[]'::jsonb;
+begin
+  if auth.uid() is null or not public.can_plan_work() then raise exception '재고 품목을 바꿀 권한이 없습니다.'; end if;
+  if p_codes is null or cardinality(p_codes) not between 1 and 2000 then raise exception '품목을 고르세요(한 번에 2000개까지).'; end if;
+  if nullif(btrim(coalesce(p_unit,'')),'') is not null and upper(btrim(p_unit)) not in ('M','EA','SET') then raise exception '재고 단위는 M·EA·SET 중에서 고르세요.'; end if;
+  for c in select distinct btrim(x) from unnest(p_codes) x where btrim(coalesce(x,'')) <> '' order by 1 loop
+    select upper(btrim(coalesce(p.unit,''))) into pu from public.ecount_products p where p.prod_cd = c;
+    if not found then skipped := skipped || jsonb_build_object('code', c, 'reason', '이카운트 품목 목록에 없음'); continue; end if;
+    u := case when pu in ('M','EA','SET') then null else nullif(upper(btrim(coalesce(p_unit,''))),'') end;
+    if coalesce(p_on,false) and u is null and coalesce(pu,'') not in ('M','EA','SET')
+       and not exists(select from public.mes_stock_items s where s.item_code = c) then
+      skipped := skipped || jsonb_build_object('code', c, 'reason', '단위를 고르지 않음(이카운트 단위 '||coalesce(nullif(pu,''),'없음')||')');
+      continue;
+    end if;
+    begin
+      perform public.set_mes_stock_product(c, coalesce(p_on,false), u);
+      n := n + 1;
+    exception when others then
+      skipped := skipped || jsonb_build_object('code', c, 'reason', sqlerrm);
+    end;
+  end loop;
+  return jsonb_build_object('done', n, 'skipped', skipped);
+end;
+$$;
+
+revoke all on function public.set_mes_stock_products(text[], boolean, text) from public, anon;
+grant execute on function public.set_mes_stock_products(text[], boolean, text) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ===================== 20261221120000_order_stock_view.sql =====================
+-- 발주서 조회 팝업 "재고" 칸(2026-12-21 사용자 선택 시안 B, docs/mockup/lookup-stock.html)
+-- 발주서 한 건의 품목마다 맞는 재고 품목(품목코드+단위, 코드 없거나 00073이면 품목명·규격·단위)과
+-- 현재고·예약(잡아 둔 양, 이 발주서 포함)·이 줄이 잡아 둔 양·안전재고를 돌려준다. 읽기만 한다.
+-- p_order_id: 작업지시된 발주서(orders.id) 또는 작업지시 전 발주서(mes_sales_orders.id)
+-- 재고 사용을 끈 품목(active=false)은 안 보여 준다. 단 이 줄이 이미 재고를 잡아 두었으면 보여 준다.
+
+create or replace function public.get_mes_order_stock(p_order_id uuid) returns jsonb
+    language plpgsql stable security definer
+    set search_path to ''
+    as $$
+declare
+  v_so uuid;
+  v_rows jsonb;
+begin
+  if auth.uid() is null then raise exception '로그인이 필요합니다.'; end if;
+  if exists(select from public.orders where id = p_order_id) then
+    select sales_order_id into v_so from public.mes_production_approvals where production_order_id = p_order_id;
+    select jsonb_agg(x order by (x->>'line_no')::int) into v_rows from (
+      select jsonb_build_object('line_no', l.line_no, 'item_id', i.id, 'unit', i.unit,
+        'on_hand', coalesce((select sum(m.qty) from public.mes_stock_moves m where m.item_id = i.id), 0),
+        'reserved', coalesce((select sum(a.qty - a.used_qty) from public.mes_stock_allocations a where a.item_id = i.id and a.released_at is null), 0),
+        'this_qty', coalesce((select a.qty from public.mes_stock_allocations a where a.line_id = l.id and a.released_at is null), 0),
+        'safety_qty', i.safety_qty) x
+        from public.order_lines l
+        left join public.mes_sales_orders so on so.id = v_so
+        join public.mes_stock_items i on i.id = coalesce(
+          (select a.item_id from public.mes_stock_allocations a where a.line_id = l.id and a.released_at is null),
+          public.mes_stock_match(so.lines->(l.line_no-1)->>'code', l.item_name, l.spec, l.order_unit))
+       where l.order_id = p_order_id
+         and (i.active or exists(select from public.mes_stock_allocations a where a.line_id = l.id and a.released_at is null))
+    ) t;
+  else
+    select jsonb_agg(x order by (x->>'line_no')::int) into v_rows from (
+      select jsonb_build_object('line_no', n, 'item_id', i.id, 'unit', i.unit,
+        'on_hand', coalesce((select sum(m.qty) from public.mes_stock_moves m where m.item_id = i.id), 0),
+        'reserved', coalesce((select sum(a.qty - a.used_qty) from public.mes_stock_allocations a where a.item_id = i.id and a.released_at is null), 0),
+        'this_qty', 0,
+        'safety_qty', i.safety_qty) x
+        from public.mes_sales_orders so
+        cross join lateral jsonb_array_elements(so.lines) with ordinality as e(v, n)
+        join public.mes_stock_items i on i.id = public.mes_stock_match(v->>'code', v->>'name', v->>'spec', v->>'unit')
+       where so.id = p_order_id and i.active
+    ) t;
+  end if;
+  return coalesce(v_rows, '[]'::jsonb);
+end;
+$$;
+
+revoke all on function public.get_mes_order_stock(uuid) from public, anon;
+grant execute on function public.get_mes_order_stock(uuid) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ===================== 20261221150000_stock_no_auto_ready.sql =====================
+-- 재고로 전량 채운 품목을 작업지시 때 자동으로 "완료 체크"(mes_line_ready)하지 않는다(2026-12-21 사용자 요청)
+--   "재고가 있다고 진행도가 출고가능이 되면 안 돼. 출하 쪽에서 포장도 해야 하니까 출하가 완료 체크를 했을 때만 출고가능"
+--   화면은 전량 재고인 품목을 완료 체크 전까지 "재고있음"으로 보여 준다.
+-- 바뀌는 것: mes_stock_allocate_on_instruct() 에서 mes_line_ready 자동 기록 3줄만 뺌(나머지는 20261218120000_stock_item_code.sql 그대로).
+-- 이미 자동으로 완료 체크된 기록은 건드리지 않는다(필요하면 작업지시서에서 "취소"로 되돌림).
+
+create or replace function public.mes_stock_allocate_on_instruct() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  i integer; v_use numeric; l public.order_lines; v_item uuid; v_avail numeric; v_lines jsonb;
+begin
+  if jsonb_typeof(new.line_plan) is distinct from 'array' then return new; end if;
+  select s.lines into v_lines from public.mes_sales_orders s where s.id = new.sales_order_id;
+  for i in 0..jsonb_array_length(new.line_plan)-1 loop
+    v_use := nullif(new.line_plan->i->>'stockUse','')::numeric;
+    if v_use is null or v_use <= 0 then continue; end if;
+    select * into l from public.order_lines where order_id = new.production_order_id and line_no = i+1;
+    if not found then continue; end if;
+    if v_use > l.order_qty then raise exception '%번 품목: 재고 사용 수량이 발주 수량보다 많습니다.', i+1; end if;
+    v_item := public.mes_stock_match(v_lines->i->>'code', l.item_name, l.spec, l.order_unit);
+    if v_item is null then raise exception '%번 품목(%): 재고 품목이 아닙니다.', i+1, l.item_name; end if;
+    perform 1 from public.mes_stock_items where id = v_item for update;
+    v_avail := public.mes_stock_on_hand(v_item) - public.mes_stock_reserved(v_item);
+    if v_use > v_avail then
+      raise exception '%번 품목(%): 가용 재고 %보다 많이 쓸 수 없습니다. 다시 확인하세요.', i+1, l.item_name, trim_scale(v_avail);
+    end if;
+    insert into public.mes_stock_allocations(line_id, item_id, qty, created_by) values (l.id, v_item, v_use, new.approved_by);
+  end loop;
+  return new;
+end;
+$$;
+
+-- ===================== 20261221170000_order_date_view.sql =====================
+-- 발주서 조회 팝업 위쪽 "일정" 카드의 발주일자(2026-12-21 사용자 선택 시안 G, docs/mockup/lookup-header.html)
+-- 작업지시된 발주서(orders)에는 발주일자 칸이 없어서, 원본 주문서(mes_sales_orders.header->>'date')에서 읽어 온다.
+-- 생산관리 계정은 주문서·승인 표를 직접 못 읽으므로 읽기 전용 함수로 날짜 하나만 돌려준다. 쓰기 없음.
+-- p_order_id: orders.id(작업지시된 발주서) 또는 mes_sales_orders.id(작업지시 전) 둘 다 받는다.
+
+create or replace function public.get_mes_order_date(p_order_id uuid) returns text
+    language plpgsql stable security definer
+    set search_path to ''
+    as $$
+declare
+  v_date text;
+begin
+  if auth.uid() is null or not public.can_plan_work() then raise exception '발주서 조회 권한이 없습니다.'; end if;
+  select nullif(btrim(s.header->>'date'),'') into v_date
+    from public.mes_sales_orders s
+   where s.id = coalesce((select a.sales_order_id from public.mes_production_approvals a where a.production_order_id = p_order_id limit 1), p_order_id);
+  return v_date;
+end;
+$$;
+
+revoke all on function public.get_mes_order_date(uuid) from public, anon;
+grant execute on function public.get_mes_order_date(uuid) to authenticated;
+
+-- ===================== 20261222090000_purchase_request.sql =====================
+-- 구매요청·구매 메뉴(2026-12-22 사용자 선택 시안 A: docs/mockup/purchase-request.html)
+-- 흐름: 발주서 조회 팝업에서 품목을 골라 구매요청(요청됨) → 구매 메뉴에서 주문함 표시(주문함) → 물건이 오면 입고(입고됨).
+--   - 입고 때 "재고관리에 구매 입고로 기록"을 켜면 맞는 재고 품목(품목코드+단위, 코드 없으면 품목명·규격·단위)에 입고 기록.
+--   - "이 발주서 품목에 바로 예약"을 켜면 그 품목이 앞으로 출고될 때 이 재고에서 빠지도록 잡아 둔다(남은 출고 수량까지만).
+--   - 덜 들어오면 나머지는 주문함으로 남고, 다 들어오면 입고됨.
+-- 요청: 관리자·생산관리·영업(can_plan_work). 주문함·입고·주문 취소: 관리자·생산관리. 요청됨 상태 취소: 요청한 사람도.
+-- 기존 표는 바꾸지 않고 표 1개·함수만 더한다. 이카운트로 보내지 않는다.
+
+create table if not exists public.mes_purchase_requests (
+    id uuid primary key default gen_random_uuid(),
+    order_id uuid references public.orders(id) on delete set null,
+    line_id uuid references public.order_lines(id) on delete set null,
+    order_no text not null default '',
+    line_no integer,
+    item_code text,
+    item_name text not null check (btrim(item_name) <> '' and length(item_name) <= 200),
+    spec text not null default '' check (length(spec) <= 200),
+    unit text not null default '' check (length(unit) <= 20),
+    qty numeric not null check (qty > 0 and qty < 1000000000),
+    need_date date,
+    memo text not null default '' check (length(memo) <= 500),
+    status text not null default 'requested' check (status in ('requested','ordered','received','cancelled')),
+    received_qty numeric not null default 0 check (received_qty >= 0),
+    stock_item_id uuid references public.mes_stock_items(id) on delete set null,
+    requested_by uuid references auth.users(id),
+    requested_at timestamp with time zone not null default now(),
+    ordered_by uuid references auth.users(id),
+    ordered_at timestamp with time zone,
+    received_by uuid references auth.users(id),
+    received_at timestamp with time zone,
+    cancelled_by uuid references auth.users(id),
+    cancelled_at timestamp with time zone
+);
+create index if not exists mes_purchase_requests_order_idx on public.mes_purchase_requests(order_id);
+create index if not exists mes_purchase_requests_status_idx on public.mes_purchase_requests(status, requested_at desc);
+
+alter table public.mes_purchase_requests enable row level security;
+drop policy if exists mes_purchase_requests_read on public.mes_purchase_requests;
+create policy mes_purchase_requests_read on public.mes_purchase_requests for select to authenticated using (true);
+revoke all on public.mes_purchase_requests from anon, authenticated;
+grant select on public.mes_purchase_requests to authenticated;
+
+-- 주문함·입고 처리 권한(관리자·생산관리)
+create or replace function public.can_manage_purchase() returns boolean
+    language sql stable security definer
+    set search_path to ''
+    as $$ select exists(select 1 from public.profiles where user_id = (select auth.uid()) and role in ('admin','production')) $$;
+
+-- 구매요청 목록. p_order_id를 주면 그 발주서 것만(발주서 조회 팝업 꼬리표용)
+create or replace function public.list_mes_purchase_requests(p_order_id uuid default null) returns jsonb
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r.id, 'order_id', r.order_id, 'line_id', r.line_id, 'order_no', coalesce(o.order_no, r.order_no), 'line_no', r.line_no,
+      'customer', coalesce(o.customer, ''), 'project', coalesce(o.project, ''),
+      'item_code', r.item_code, 'item_name', r.item_name, 'spec', r.spec, 'unit', r.unit,
+      'qty', r.qty, 'received_qty', r.received_qty, 'need_date', r.need_date, 'memo', r.memo, 'status', r.status,
+      'stock_item_id', r.stock_item_id,
+      'requested_at', r.requested_at, 'requested_by', r.requested_by, 'requester', coalesce(p1.display_name, ''),
+      'ordered_at', r.ordered_at, 'orderer', coalesce(p2.display_name, ''),
+      'received_at', r.received_at, 'receiver', coalesce(p3.display_name, ''),
+      'cancelled_at', r.cancelled_at)
+      order by r.requested_at desc), '[]'::jsonb)
+    from public.mes_purchase_requests r
+    left join public.orders o on o.id = r.order_id
+    left join public.profiles p1 on p1.user_id = r.requested_by
+    left join public.profiles p2 on p2.user_id = r.ordered_by
+    left join public.profiles p3 on p3.user_id = r.received_by
+   where auth.uid() is not null and (p_order_id is null or r.order_id = p_order_id)
+$$;
+
+-- 구매요청 올리기. p_items = [{line_id, qty, need_date}], p_memo = 공통 메모. 올린 건수를 돌려준다.
+create or replace function public.create_mes_purchase_requests(p_order_id uuid, p_items jsonb, p_memo text) returns integer
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  o public.orders; l public.order_lines; v_lines jsonb; x jsonb; v_qty numeric; v_need date; v_code text; n integer := 0;
+begin
+  if actor is null or not public.can_plan_work() then raise exception '구매요청할 권한이 없습니다.'; end if;
+  select * into o from public.orders where id = p_order_id;
+  if not found then raise exception '발주서가 없습니다.'; end if;
+  if exists(select from public.mes_order_cancellations where order_id = p_order_id) then raise exception '취소된 발주서는 구매요청할 수 없습니다.'; end if;
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 then raise exception '구매요청할 품목을 고르세요.'; end if;
+  if length(coalesce(p_memo,'')) > 500 then raise exception '메모는 500자까지입니다.'; end if;
+  select s.lines into v_lines from public.mes_production_approvals a join public.mes_sales_orders s on s.id = a.sales_order_id where a.production_order_id = p_order_id;
+  for x in select * from jsonb_array_elements(p_items) loop
+    select * into l from public.order_lines where id = nullif(x->>'line_id','')::uuid and order_id = p_order_id;
+    if not found then raise exception '이 발주서의 품목이 아닙니다.'; end if;
+    v_qty := nullif(x->>'qty','')::numeric;
+    if v_qty is null or v_qty <= 0 or v_qty >= 1000000000 then raise exception '%번 품목: 요청 수량을 확인하세요.', l.line_no; end if;
+    v_need := nullif(x->>'need_date','')::date;
+    v_code := nullif(btrim(coalesce(v_lines->(l.line_no-1)->>'code','')),'');
+    insert into public.mes_purchase_requests(order_id, line_id, order_no, line_no, item_code, item_name, spec, unit, qty, need_date, memo, stock_item_id, requested_by)
+    values (p_order_id, l.id, coalesce(o.order_no,''), l.line_no, v_code, l.item_name, coalesce(l.spec,''), coalesce(l.order_unit,''), v_qty, v_need,
+            btrim(coalesce(p_memo,'')), public.mes_stock_match(v_code, l.item_name, l.spec, l.order_unit), actor);
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+-- 상태 바꾸기: order(요청됨→주문함), unorder(주문함→요청됨, 입고 전만), cancel(요청됨·입고 전 주문함 → 취소)
+create or replace function public.set_mes_purchase_status(p_id uuid, p_action text) returns void
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  r public.mes_purchase_requests;
+begin
+  if actor is null then raise exception '로그인이 필요합니다.'; end if;
+  select * into r from public.mes_purchase_requests where id = p_id for update;
+  if not found then raise exception '구매요청이 없습니다.'; end if;
+  if p_action = 'order' then
+    if not public.can_manage_purchase() then raise exception '주문 처리 권한이 없습니다(관리자·생산관리).'; end if;
+    if r.status <> 'requested' then raise exception '요청됨 상태만 주문함으로 바꿀 수 있습니다.'; end if;
+    update public.mes_purchase_requests set status = 'ordered', ordered_by = actor, ordered_at = now() where id = p_id;
+  elsif p_action = 'unorder' then
+    if not public.can_manage_purchase() then raise exception '주문 처리 권한이 없습니다(관리자·생산관리).'; end if;
+    if r.status <> 'ordered' or r.received_qty > 0 then raise exception '입고 전 주문함 상태만 되돌릴 수 있습니다.'; end if;
+    update public.mes_purchase_requests set status = 'requested', ordered_by = null, ordered_at = null where id = p_id;
+  elsif p_action = 'cancel' then
+    if r.status = 'requested' then
+      if not (public.can_manage_purchase() or r.requested_by = actor) then raise exception '요청한 사람이나 관리자·생산관리만 취소할 수 있습니다.'; end if;
+    elsif r.status = 'ordered' and r.received_qty = 0 then
+      if not public.can_manage_purchase() then raise exception '주문한 요청은 관리자·생산관리만 취소할 수 있습니다.'; end if;
+    else
+      raise exception '입고가 시작된 요청은 취소할 수 없습니다.';
+    end if;
+    update public.mes_purchase_requests set status = 'cancelled', cancelled_by = actor, cancelled_at = now() where id = p_id;
+  else
+    raise exception '잘못된 요청입니다.';
+  end if;
+end;
+$$;
+
+-- 입고 처리. p_to_stock: 재고관리에 "구매 입고"로 기록, p_reserve: 이 발주서 품목의 남은 출고분만큼 예약(재고 기록할 때만)
+-- 돌려주는 값: {status, received_qty, stock_in, reserved}
+create or replace function public.receive_mes_purchase_request(p_id uuid, p_qty numeric, p_to_stock boolean, p_reserve boolean) returns jsonb
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  r public.mes_purchase_requests; l public.order_lines; v_item uuid; v_status text; v_total numeric;
+  v_sent numeric; v_alloc public.mes_stock_allocations; v_add numeric := 0; o public.orders;
+begin
+  if actor is null or not public.can_manage_purchase() then raise exception '입고 처리 권한이 없습니다(관리자·생산관리).'; end if;
+  select * into r from public.mes_purchase_requests where id = p_id for update;
+  if not found then raise exception '구매요청이 없습니다.'; end if;
+  if r.status <> 'ordered' then raise exception '주문함 상태만 입고할 수 있습니다.'; end if;
+  if p_qty is null or p_qty <= 0 or p_qty >= 1000000000 then raise exception '입고 수량을 확인하세요.'; end if;
+  v_total := r.received_qty + p_qty;
+  v_status := case when v_total >= r.qty then 'received' else 'ordered' end;
+  if coalesce(p_to_stock, false) then
+    v_item := coalesce(r.stock_item_id, public.mes_stock_match(r.item_code, r.item_name, r.spec, r.unit));
+    if v_item is null then raise exception '맞는 재고 품목이 없습니다. 품목관리에서 먼저 재고 품목으로 등록하거나, 재고 기록을 끄고 입고하세요.'; end if;
+    perform 1 from public.mes_stock_items where id = v_item for update;
+    select * into o from public.orders where id = r.order_id;
+    insert into public.mes_stock_moves(item_id, qty, move_type, reason, ref, memo, created_by)
+    values (v_item, p_qty, 'in', '구매 입고', concat_ws(' ', coalesce(o.order_no, r.order_no), o.customer), '구매요청 입고', actor);
+    if coalesce(p_reserve, false) and r.line_id is not null
+       and not exists(select from public.mes_order_cancellations c where c.order_id = r.order_id) then
+      select * into l from public.order_lines where id = r.line_id;
+      if found then
+        select coalesce(sum(i.qty), 0) into v_sent from public.dispatch_request_items i join public.dispatch_requests d on d.id = i.request_id
+         where i.line_id = l.id and d.status = 'dispatched';
+        select * into v_alloc from public.mes_stock_allocations where line_id = l.id for update;
+        if found then
+          if v_alloc.released_at is null and v_alloc.item_id = v_item then
+            v_add := greatest(0, least(p_qty, l.order_qty - v_sent - (v_alloc.qty - v_alloc.used_qty)));
+            if v_add > 0 then update public.mes_stock_allocations set qty = qty + v_add where line_id = l.id; end if;
+          end if;
+        else
+          v_add := greatest(0, least(p_qty, l.order_qty - v_sent));
+          if v_add > 0 then insert into public.mes_stock_allocations(line_id, item_id, qty, created_by) values (l.id, v_item, v_add, actor); end if;
+        end if;
+      end if;
+    end if;
+  end if;
+  update public.mes_purchase_requests
+     set received_qty = v_total, status = v_status, stock_item_id = coalesce(v_item, stock_item_id),
+         received_by = actor, received_at = now()
+   where id = p_id;
+  return jsonb_build_object('status', v_status, 'received_qty', v_total, 'stock_in', v_item is not null, 'reserved', v_add);
+end;
+$$;
+
+revoke all on function public.can_manage_purchase() from public, anon;
+revoke all on function public.list_mes_purchase_requests(uuid) from public, anon;
+revoke all on function public.create_mes_purchase_requests(uuid, jsonb, text) from public, anon;
+revoke all on function public.set_mes_purchase_status(uuid, text) from public, anon;
+revoke all on function public.receive_mes_purchase_request(uuid, numeric, boolean, boolean) from public, anon;
+grant execute on function public.can_manage_purchase() to authenticated;
+grant execute on function public.list_mes_purchase_requests(uuid) to authenticated;
+grant execute on function public.create_mes_purchase_requests(uuid, jsonb, text) to authenticated;
+grant execute on function public.set_mes_purchase_status(uuid, text) to authenticated;
+grant execute on function public.receive_mes_purchase_request(uuid, numeric, boolean, boolean) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ===================== 20261222100000_stock_product_category.sql =====================
+-- 품목관리: 대분류(트레이·덕트·기타) · 세부(C/T, C/D …) · 재질(GI, GI+분체, HR, HR+분체, H.D.G, P/M, 기타)로 고르기
+-- (2026-12-22 사용자 요청: "트레이랑 덕트 같은 카테고리 나눠서 대분류로 선택", "재질도 선택 — GI, HR, HDG, GI+분체")
+-- 이카운트 품목의 분류 칸(class_cd 등)은 비어 있어서 품목명으로 나눈다. 이카운트 품목 표(ecount_products)는 바꾸지 않는다(읽기만).
+--   세부 = 품목명 앞글자: C/T, M/T, CABLE TRAY → 트레이 / C/D, P/D, CABLE DUCT, PERFORATED → 덕트 / 나머지 → 기타
+--   재질 = 품목명 끝 괄호: (GI+분체)·(GI+분)·(G.I+분체) → GI+분체, (HR+분체)·(HR+분) → HR+분체, (H.D.G) → H.D.G,
+--          (GI)·(G.I) → GI, (HR) → HR, (P/M) → P/M, 나머지 → 기타
+-- list_mes_stock_products에 p_cat·p_part·p_mat·p_counts를 더한다(기존 4개 값만 보내는 호출도 그대로 동작).
+-- 돌려주는 값에 groups(세부·재질별 품목 수, 검색어·재고 사용 필터 반영)를 더해 화면의 탭·칩 숫자로 쓴다.
+
+drop function if exists public.list_mes_stock_products(text, text, integer, integer);
+
+create or replace function public.list_mes_stock_products(p_term text, p_filter text, p_offset integer, p_limit integer,
+    p_cat text default 'all', p_part text default '', p_mat text default '', p_counts boolean default true) returns jsonb
+    language plpgsql stable security definer
+    set search_path to ''
+    as $$
+declare
+  q text := left(btrim(coalesce(p_term,'')), 100);
+  f text := coalesce(p_filter,'all');
+  c text := coalesce(nullif(p_cat,''),'all');
+  pt text := coalesce(p_part,'');
+  m text := coalesce(p_mat,'');
+  lim integer := least(greatest(coalesce(p_limit,100),1),200);
+  off integer := least(greatest(coalesce(p_offset,0),0),1000000);
+  w text[];
+  -- 세부·재질 식(품목명으로 계산). 함수로 빼지 않고 글자로 넣어 줄마다 빠르게 계산되게 한다.
+  part_x constant text := $x$(case
+      when upper(ltrim(p.prod_des)) like 'C/T%' then 'C/T' when upper(ltrim(p.prod_des)) like 'M/T%' then 'M/T'
+      when upper(ltrim(p.prod_des)) like 'CABLE TRAY%' then 'CABLE TRAY'
+      when upper(ltrim(p.prod_des)) like 'C/D%' then 'C/D' when upper(ltrim(p.prod_des)) like 'P/D%' then 'P/D'
+      when upper(ltrim(p.prod_des)) like 'CABLE DUCT%' then 'CABLE DUCT' when upper(ltrim(p.prod_des)) like 'PERFORATED%' then 'PERFORATED'
+    end)$x$;
+  mat_x constant text := $x$(case
+      when upper(p.prod_des) ~ 'G\.?I\s*\+\s*분(체)?\s*\)?\s*$' then 'GI+분체'
+      when upper(p.prod_des) ~ 'HR\s*\+\s*분(체)?\s*\)?\s*$' then 'HR+분체'
+      when upper(p.prod_des) ~ 'H\.?D\.?G\.?\s*\)?\s*$' then 'H.D.G'
+      when upper(p.prod_des) ~ 'G\.?I\s*\)\s*$' then 'GI'
+      when upper(p.prod_des) ~ 'HR\s*\)\s*$' then 'HR'
+      when upper(p.prod_des) ~ 'P/M\s*\)\s*$' then 'P/M'
+      else '기타'
+    end)$x$;
+  base text := ' from public.ecount_products p left join public.mes_stock_items s on s.item_code = p.prod_cd where true';
+  sel text := '';
+  v_groups jsonb := null;
+  v_total bigint;
+  v_rows jsonb;
+begin
+  if auth.uid() is null then raise exception '로그인이 필요합니다.'; end if;
+  if f not in ('all','used','unused') or c not in ('all','tray','duct','etc')
+     or pt not in ('','C/T','M/T','CABLE TRAY','C/D','P/D','CABLE DUCT','PERFORATED')
+     or m not in ('','GI','GI+분체','HR','HR+분체','H.D.G','P/M','기타') then raise exception '잘못된 요청입니다.'; end if;
+  -- ? = 아무 글자(여러 글자도 됨). 예: 2HSB40*40*?H2.0 → 2HSB40*40*1.5H2.0, 2HSB40*40*2.0H2.0 …
+  w := array(select '%'||replace(replace(replace(replace(lower(x), chr(92), chr(92)||chr(92)), '%', chr(92)||'%'), '_', chr(92)||'_'), '?', '%')||'%'
+               from regexp_split_to_table(q, '\s+') x where x <> '' limit 5);
+  for i in 1..coalesce(array_length(w,1),0) loop
+    base := base || format(' and (lower(p.prod_cd) like $1[%s] or p.prod_des ilike $1[%s] or p.size_des ilike $1[%s])', i, i, i);
+  end loop;
+  if f = 'used' then base := base || ' and s.active';
+  elsif f = 'unused' then base := base || ' and (s.id is null or not s.active)';
+  end if;
+  -- 대분류·세부·재질 조건(목록과 합계에만. groups는 이 조건 없이 세서 탭·칩 숫자로 씀)
+  if pt <> '' then sel := sel || format(' and %s = %L', part_x, pt);
+  elsif c = 'tray' then sel := sel || format(' and %s in (''C/T'',''M/T'',''CABLE TRAY'')', part_x);
+  elsif c = 'duct' then sel := sel || format(' and %s in (''C/D'',''P/D'',''CABLE DUCT'',''PERFORATED'')', part_x);
+  elsif c = 'etc' then sel := sel || format(' and %s is null', part_x);
+  end if;
+  if m <> '' then sel := sel || format(' and %s = %L', mat_x, m); end if;
+
+  if p_counts then
+    execute format('select coalesce(jsonb_agg(jsonb_build_object(''p'', g.pt, ''m'', g.mt, ''n'', g.n)), ''[]''::jsonb)'
+         || ' from (select %s pt, %s mt, count(*) n', part_x, mat_x) || base || ' group by 1, 2) g'
+      using w into v_groups;
+    select coalesce(sum((e->>'n')::bigint),0) into v_total from jsonb_array_elements(v_groups) e
+     where (case when pt <> '' then e->>'p' = pt
+                 when c = 'tray' then e->>'p' in ('C/T','M/T','CABLE TRAY')
+                 when c = 'duct' then e->>'p' in ('C/D','P/D','CABLE DUCT','PERFORATED')
+                 when c = 'etc' then e->>'p' is null
+                 else true end)
+       and (m = '' or e->>'m' = m);
+  else
+    execute 'select count(*)' || base || sel using w into v_total;
+  end if;
+  execute 'select coalesce(jsonb_agg(jsonb_build_object(''prod_cd'', r.prod_cd, ''prod_des'', r.prod_des, ''size_des'', r.size_des, ''unit'', r.unit,'
+       || ' ''stock_id'', r.sid, ''active'', coalesce(r.active,false), ''kind'', r.kind, ''stock_unit'', r.sunit, ''safety_qty'', r.safety_qty, ''note'', r.note,'
+       || ' ''part'', r.pt, ''mat'', r.mt,'
+       || ' ''on_hand'', case when r.sid is null then null else (select coalesce(sum(m.qty),0) from public.mes_stock_moves m where m.item_id = r.sid) end) order by r.prod_cd), ''[]''::jsonb)'
+       || format(' from (select p.prod_cd, p.prod_des, p.size_des, p.unit, s.id sid, s.active, s.kind, s.unit sunit, s.safety_qty, s.note, %s pt, %s mt', part_x, mat_x)
+       || base || sel || ' order by p.prod_cd limit $2 offset $3) r'
+    using w, lim, off into v_rows;
+  return jsonb_build_object('total', v_total, 'rows', v_rows, 'groups', v_groups);
+end;
+$$;
+
+revoke all on function public.list_mes_stock_products(text, text, integer, integer, text, text, text, boolean) from public, anon;
+grant execute on function public.list_mes_stock_products(text, text, integer, integer, text, text, text, boolean) to authenticated;
+
+-- ===================== 20261222120000_purchase_order.sql =====================
+-- 구매발주서(구매처에 보내기, 2026-12-22 사용자 선택 시안 A: docs/mockup/purchase-order.html)
+-- 사용자: "구매부서에서 요청을 누르면 거래처에 구매요청을 할 수 있게, 매번 새로 입력하는 게 번거로워서. 팩스나 이메일로 전송이 목적"
+-- 흐름: 구매 메뉴에서 요청됨 요청 여러 건 체크 → 구매발주서 작성(구매처·납품일·장소·단가·전달 사항, 대부분 자동) → 보내기
+--       (지금은 인쇄·PDF 후 복합기 팩스 / PC 메일 프로그램 열기. MES는 보낸 방법·시각만 기록) → 고른 요청은 "주문함".
+-- 구매처 연락처(팩스·이메일)는 이카운트 거래처에 없어서 MES에 따로 저장한다(이카운트로 보내지 않음).
+-- 회사 정보(문서 아래 상호·전화·팩스·담당)는 mes_ui_settings 'purchase_company'에 저장.
+-- 앞 migration(20261222090000_purchase_request.sql)의 표에 칸 3개를 더하고, 목록·상태 함수 2개를 바꾼다. 다른 기존 표는 바꾸지 않는다.
+
+create table if not exists public.mes_purchase_vendors (
+    id uuid primary key default gen_random_uuid(),
+    cust_cd text check (cust_cd is null or length(cust_cd) <= 30),
+    name text not null check (btrim(name) <> '' and length(name) <= 100),
+    contact text not null default '' check (length(contact) <= 50),
+    phone text not null default '' check (length(phone) <= 40),
+    fax text not null default '' check (length(fax) <= 40),
+    email text not null default '' check (length(email) <= 120),
+    memo text not null default '' check (length(memo) <= 300),
+    created_by uuid references auth.users(id),
+    created_at timestamp with time zone not null default now(),
+    updated_at timestamp with time zone not null default now()
+);
+create unique index if not exists mes_purchase_vendors_name_key on public.mes_purchase_vendors (lower(btrim(name)));
+
+create table if not exists public.mes_purchase_orders (
+    id uuid primary key default gen_random_uuid(),
+    po_no text not null unique,
+    vendor_id uuid references public.mes_purchase_vendors(id) on delete set null,
+    vendor_name text not null,
+    vendor_contact text not null default '',
+    vendor_fax text not null default '',
+    vendor_email text not null default '',
+    deliver_date date,
+    deliver_place text not null default '' check (length(deliver_place) <= 300),
+    note text not null default '' check (length(note) <= 1000),
+    send_method text not null check (send_method in ('fax','email','print')),
+    send_count integer not null default 1,
+    sent_at timestamp with time zone not null default now(),
+    sent_by uuid references auth.users(id),
+    created_by uuid references auth.users(id),
+    created_at timestamp with time zone not null default now()
+);
+create index if not exists mes_purchase_orders_at_idx on public.mes_purchase_orders(created_at desc);
+
+alter table public.mes_purchase_requests add column if not exists po_id uuid references public.mes_purchase_orders(id) on delete set null;
+alter table public.mes_purchase_requests add column if not exists vendor_id uuid references public.mes_purchase_vendors(id) on delete set null;
+alter table public.mes_purchase_requests add column if not exists unit_price numeric check (unit_price is null or (unit_price >= 0 and unit_price < 10000000000));
+create index if not exists mes_purchase_requests_po_idx on public.mes_purchase_requests(po_id);
+
+alter table public.mes_purchase_vendors enable row level security;
+alter table public.mes_purchase_orders enable row level security;
+drop policy if exists mes_purchase_vendors_read on public.mes_purchase_vendors;
+create policy mes_purchase_vendors_read on public.mes_purchase_vendors for select to authenticated using (true);
+drop policy if exists mes_purchase_orders_read on public.mes_purchase_orders;
+create policy mes_purchase_orders_read on public.mes_purchase_orders for select to authenticated using (true);
+revoke all on public.mes_purchase_vendors, public.mes_purchase_orders from anon, authenticated;
+grant select on public.mes_purchase_vendors, public.mes_purchase_orders to authenticated;
+
+-- 구매요청 목록: 발주서 번호·구매처·단가·현장주소·이 품목을 마지막으로 산 구매처(작성 창 자동 채움용) 추가
+create or replace function public.list_mes_purchase_requests(p_order_id uuid default null) returns jsonb
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r.id, 'order_id', r.order_id, 'line_id', r.line_id, 'order_no', coalesce(o.order_no, r.order_no), 'line_no', r.line_no,
+      'customer', coalesce(o.customer, ''), 'project', coalesce(o.project, ''), 'site_address', coalesce(o.site_address, ''),
+      'item_code', r.item_code, 'item_name', r.item_name, 'spec', r.spec, 'unit', r.unit,
+      'qty', r.qty, 'received_qty', r.received_qty, 'need_date', r.need_date, 'memo', r.memo, 'status', r.status,
+      'stock_item_id', r.stock_item_id, 'unit_price', r.unit_price,
+      'po_id', r.po_id, 'po_no', po.po_no, 'vendor_id', r.vendor_id, 'vendor_name', coalesce(po.vendor_name, v.name),
+      'last_vendor_id', lv.vendor_id,
+      'requested_at', r.requested_at, 'requested_by', r.requested_by, 'requester', coalesce(p1.display_name, ''),
+      'ordered_at', r.ordered_at, 'orderer', coalesce(p2.display_name, ''),
+      'received_at', r.received_at, 'receiver', coalesce(p3.display_name, ''),
+      'cancelled_at', r.cancelled_at)
+      order by r.requested_at desc), '[]'::jsonb)
+    from public.mes_purchase_requests r
+    left join public.orders o on o.id = r.order_id
+    left join public.mes_purchase_orders po on po.id = r.po_id
+    left join public.mes_purchase_vendors v on v.id = r.vendor_id
+    left join lateral (
+      select x.vendor_id from public.mes_purchase_requests x
+       where x.vendor_id is not null and x.id <> r.id
+         and (case when coalesce(nullif(btrim(r.item_code),''),'00073') <> '00073' then upper(x.item_code) = upper(r.item_code)
+                   else lower(btrim(x.item_name)) = lower(btrim(r.item_name)) and lower(btrim(x.spec)) = lower(btrim(r.spec)) end)
+       order by x.ordered_at desc nulls last limit 1) lv on true
+    left join public.profiles p1 on p1.user_id = r.requested_by
+    left join public.profiles p2 on p2.user_id = r.ordered_by
+    left join public.profiles p3 on p3.user_id = r.received_by
+   where auth.uid() is not null and (p_order_id is null or r.order_id = p_order_id)
+$$;
+
+-- 상태 바꾸기: unorder(주문함→요청됨)일 때 구매발주서 연결도 푼다. 나머지는 앞 migration과 같음.
+create or replace function public.set_mes_purchase_status(p_id uuid, p_action text) returns void
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  r public.mes_purchase_requests;
+begin
+  if actor is null then raise exception '로그인이 필요합니다.'; end if;
+  select * into r from public.mes_purchase_requests where id = p_id for update;
+  if not found then raise exception '구매요청이 없습니다.'; end if;
+  if p_action = 'order' then
+    if not public.can_manage_purchase() then raise exception '주문 처리 권한이 없습니다(관리자·생산관리).'; end if;
+    if r.status <> 'requested' then raise exception '요청됨 상태만 주문함으로 바꿀 수 있습니다.'; end if;
+    update public.mes_purchase_requests set status = 'ordered', ordered_by = actor, ordered_at = now() where id = p_id;
+  elsif p_action = 'unorder' then
+    if not public.can_manage_purchase() then raise exception '주문 처리 권한이 없습니다(관리자·생산관리).'; end if;
+    if r.status <> 'ordered' or r.received_qty > 0 then raise exception '입고 전 주문함 상태만 되돌릴 수 있습니다.'; end if;
+    update public.mes_purchase_requests set status = 'requested', ordered_by = null, ordered_at = null, po_id = null where id = p_id;
+  elsif p_action = 'cancel' then
+    if r.status = 'requested' then
+      if not (public.can_manage_purchase() or r.requested_by = actor) then raise exception '요청한 사람이나 관리자·생산관리만 취소할 수 있습니다.'; end if;
+    elsif r.status = 'ordered' and r.received_qty = 0 then
+      if not public.can_manage_purchase() then raise exception '주문한 요청은 관리자·생산관리만 취소할 수 있습니다.'; end if;
+    else
+      raise exception '입고가 시작된 요청은 취소할 수 없습니다.';
+    end if;
+    update public.mes_purchase_requests set status = 'cancelled', cancelled_by = actor, cancelled_at = now(), po_id = null where id = p_id;
+  else
+    raise exception '잘못된 요청입니다.';
+  end if;
+end;
+$$;
+
+-- 구매처 목록(최근에 쓴 순)
+create or replace function public.list_mes_purchase_vendors() returns jsonb
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'cust_cd', v.cust_cd, 'name', v.name, 'contact', v.contact, 'phone', v.phone,
+      'fax', v.fax, 'email', v.email, 'memo', v.memo, 'last_at', l.last_at) order by l.last_at desc nulls last, v.name), '[]'::jsonb)
+    from public.mes_purchase_vendors v
+    left join (select vendor_id, max(sent_at) last_at from public.mes_purchase_orders group by vendor_id) l on l.vendor_id = v.id
+   where auth.uid() is not null
+$$;
+
+-- 구매처 저장(새로 만들기·고치기). p = {id?, cust_cd, name, contact, phone, fax, email, memo}
+create or replace function public.save_mes_purchase_vendor(p jsonb) returns uuid
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid(); v_id uuid; v_name text := btrim(coalesce(p->>'name',''));
+begin
+  if actor is null or not public.can_manage_purchase() then raise exception '구매처를 바꿀 권한이 없습니다(관리자·생산관리).'; end if;
+  if v_name = '' then raise exception '구매처 이름을 입력하세요.'; end if;
+  if nullif(p->>'id','') is null then
+    insert into public.mes_purchase_vendors(cust_cd, name, contact, phone, fax, email, memo, created_by)
+    values (nullif(btrim(coalesce(p->>'cust_cd','')),''), v_name, btrim(coalesce(p->>'contact','')), btrim(coalesce(p->>'phone','')),
+            btrim(coalesce(p->>'fax','')), btrim(coalesce(p->>'email','')), btrim(coalesce(p->>'memo','')), actor)
+    returning id into v_id;
+  else
+    update public.mes_purchase_vendors set cust_cd = nullif(btrim(coalesce(p->>'cust_cd','')),''), name = v_name,
+      contact = btrim(coalesce(p->>'contact','')), phone = btrim(coalesce(p->>'phone','')), fax = btrim(coalesce(p->>'fax','')),
+      email = btrim(coalesce(p->>'email','')), memo = btrim(coalesce(p->>'memo','')), updated_at = now()
+     where id = (p->>'id')::uuid returning id into v_id;
+    if v_id is null then raise exception '구매처가 없습니다.'; end if;
+  end if;
+  return v_id;
+exception when unique_violation then
+  raise exception '같은 이름의 구매처가 이미 있습니다.';
+end;
+$$;
+
+-- 구매발주서 만들기(= 보냄으로 기록). p_lines = [{id, qty, unit_price}] (요청됨 상태 구매요청만).
+-- 고른 요청은 주문함 + 이 발주서·구매처·수량·단가로 바뀐다. 돌려주는 값: {id, po_no}
+create or replace function public.create_mes_purchase_order(p_vendor_id uuid, p_lines jsonb, p_deliver_date date, p_deliver_place text, p_note text, p_method text) returns jsonb
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid(); v public.mes_purchase_vendors; x jsonb; r public.mes_purchase_requests;
+  v_id uuid; v_no text; v_day text := to_char(now() at time zone 'Asia/Seoul', 'YYMMDD'); v_seq integer; v_qty numeric; v_price numeric;
+begin
+  if actor is null or not public.can_manage_purchase() then raise exception '구매발주서를 만들 권한이 없습니다(관리자·생산관리).'; end if;
+  if p_method not in ('fax','email','print') then raise exception '보내는 방법을 고르세요.'; end if;
+  select * into v from public.mes_purchase_vendors where id = p_vendor_id;
+  if not found then raise exception '구매처를 고르세요.'; end if;
+  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines) = 0 then raise exception '품목을 고르세요.'; end if;
+  perform pg_advisory_xact_lock(hashtext('mes_purchase_po_no'));
+  select coalesce(max(nullif(split_part(po_no, '-', 3), '')::integer), 0) + 1 into v_seq from public.mes_purchase_orders where po_no like 'PO-' || v_day || '-%';
+  v_no := 'PO-' || v_day || '-' || lpad(v_seq::text, 3, '0');
+  insert into public.mes_purchase_orders(po_no, vendor_id, vendor_name, vendor_contact, vendor_fax, vendor_email, deliver_date, deliver_place, note, send_method, sent_by, created_by)
+  values (v_no, v.id, v.name, v.contact, v.fax, v.email, p_deliver_date, btrim(coalesce(p_deliver_place,'')), btrim(coalesce(p_note,'')), p_method, actor, actor)
+  returning id into v_id;
+  for x in select * from jsonb_array_elements(p_lines) loop
+    select * into r from public.mes_purchase_requests where id = nullif(x->>'id','')::uuid for update;
+    if not found then raise exception '구매요청이 없습니다.'; end if;
+    if r.status <> 'requested' then raise exception '%: 요청됨 상태만 구매발주서에 넣을 수 있습니다(이미 주문했거나 취소됨).', r.item_name; end if;
+    v_qty := coalesce(nullif(x->>'qty','')::numeric, r.qty);
+    if v_qty <= 0 or v_qty >= 1000000000 then raise exception '%: 수량을 확인하세요.', r.item_name; end if;
+    v_price := nullif(x->>'unit_price','')::numeric;
+    if v_price is not null and (v_price < 0 or v_price >= 10000000000) then raise exception '%: 단가를 확인하세요.', r.item_name; end if;
+    update public.mes_purchase_requests set status = 'ordered', ordered_by = actor, ordered_at = now(), po_id = v_id, vendor_id = v.id, qty = v_qty, unit_price = v_price
+     where id = r.id;
+  end loop;
+  return jsonb_build_object('id', v_id, 'po_no', v_no);
+end;
+$$;
+
+-- 다시 보내기(보낸 방법·시각만 새로 기록)
+create or replace function public.resend_mes_purchase_order(p_id uuid, p_method text) returns void
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+begin
+  if auth.uid() is null or not public.can_manage_purchase() then raise exception '권한이 없습니다(관리자·생산관리).'; end if;
+  if p_method not in ('fax','email','print') then raise exception '보내는 방법을 고르세요.'; end if;
+  update public.mes_purchase_orders set send_method = p_method, send_count = send_count + 1, sent_at = now(), sent_by = auth.uid() where id = p_id;
+  if not found then raise exception '구매발주서가 없습니다.'; end if;
+end;
+$$;
+
+-- 구매발주서 목록(품목은 연결된 구매요청에서)
+create or replace function public.list_mes_purchase_orders() returns jsonb
+    language sql stable security definer
+    set search_path to ''
+    as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'po_no', o.po_no, 'vendor_id', o.vendor_id, 'vendor_name', o.vendor_name,
+      'vendor_contact', o.vendor_contact, 'vendor_fax', o.vendor_fax, 'vendor_email', o.vendor_email,
+      'deliver_date', o.deliver_date, 'deliver_place', o.deliver_place, 'note', o.note, 'send_method', o.send_method, 'send_count', o.send_count,
+      'sent_at', o.sent_at, 'sender', coalesce(p.display_name, ''), 'created_at', o.created_at,
+      'items', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'order_no', r.order_no, 'item_name', r.item_name, 'spec', r.spec, 'unit', r.unit,
+          'qty', r.qty, 'unit_price', r.unit_price, 'received_qty', r.received_qty, 'status', r.status) order by r.order_no, r.line_no)
+        from public.mes_purchase_requests r where r.po_id = o.id), '[]'::jsonb))
+      order by o.created_at desc), '[]'::jsonb)
+    from public.mes_purchase_orders o
+    left join public.profiles p on p.user_id = o.sent_by
+   where auth.uid() is not null
+$$;
+
+-- 회사 정보(구매발주서 문서 아래): {name, address, phone, fax, email, person}
+create or replace function public.save_mes_purchase_company(p jsonb) returns void
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+begin
+  if auth.uid() is null or not public.can_manage_purchase() then raise exception '권한이 없습니다(관리자·생산관리).'; end if;
+  if jsonb_typeof(p) is distinct from 'object' or length(p::text) > 2000 then raise exception '잘못된 요청입니다.'; end if;
+  insert into public.mes_ui_settings(key, value, updated_by, updated_at) values ('purchase_company', p, auth.uid(), now())
+  on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+end;
+$$;
+
+revoke all on function public.list_mes_purchase_vendors() from public, anon;
+revoke all on function public.save_mes_purchase_vendor(jsonb) from public, anon;
+revoke all on function public.create_mes_purchase_order(uuid, jsonb, date, text, text, text) from public, anon;
+revoke all on function public.resend_mes_purchase_order(uuid, text) from public, anon;
+revoke all on function public.list_mes_purchase_orders() from public, anon;
+revoke all on function public.save_mes_purchase_company(jsonb) from public, anon;
+grant execute on function public.list_mes_purchase_vendors() to authenticated;
+grant execute on function public.save_mes_purchase_vendor(jsonb) to authenticated;
+grant execute on function public.create_mes_purchase_order(uuid, jsonb, date, text, text, text) to authenticated;
+grant execute on function public.resend_mes_purchase_order(uuid, text) to authenticated;
+grant execute on function public.list_mes_purchase_orders() to authenticated;
+grant execute on function public.save_mes_purchase_company(jsonb) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ===================== 20261222150000_purchase_unreceive.sql =====================
+-- 구매 입고 되돌리기(2026-12-22 사용자: "입고됨을 되돌리는 기능도 해줘")
+-- 입고됨(또는 일부 입고된 주문함) 요청의 입고를 모두 취소하고 "주문함"으로 되돌린다.
+-- 재고에 더했던 양은 재고관리에 "구매 입고 취소"(-수량)로 빼고, 발주서 몫으로 찜했던 양도 푼다.
+-- 이를 위해 입고 때 재고에 더한 양(stocked_qty)·찜한 양(reserved_qty)을 요청에 따로 남긴다(receive 함수 다시 정의).
+-- 기존 표에는 칸 2개만 더한다. 다른 기존 표는 바꾸지 않는다.
+
+alter table public.mes_purchase_requests add column if not exists stocked_qty numeric not null default 0 check (stocked_qty >= 0);
+alter table public.mes_purchase_requests add column if not exists reserved_qty numeric not null default 0 check (reserved_qty >= 0);
+
+-- 이미 입고된 요청: 재고관리 "구매 입고" 기록에서 재고에 더한 양을 찾아 채운다(찜한 양은 알 수 없어 0 → 되돌릴 때 찜은 그대로 둠)
+update public.mes_purchase_requests r
+   set stocked_qty = least(r.received_qty, coalesce((
+         select sum(m.qty) from public.mes_stock_moves m
+          where m.item_id = r.stock_item_id and m.reason = '구매 입고' and m.memo = '구매요청 입고'
+            and m.ref like r.order_no || '%' and m.created_at >= r.requested_at), 0))
+ where r.received_qty > 0 and r.stock_item_id is not null and r.stocked_qty = 0;
+
+-- 입고(앞 migration과 같고, 재고에 더한 양·찜한 양을 남기는 것만 다름)
+create or replace function public.receive_mes_purchase_request(p_id uuid, p_qty numeric, p_to_stock boolean, p_reserve boolean) returns jsonb
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid();
+  r public.mes_purchase_requests; l public.order_lines; v_item uuid; v_status text; v_total numeric;
+  v_sent numeric; v_alloc public.mes_stock_allocations; v_add numeric := 0; o public.orders;
+begin
+  if actor is null or not public.can_manage_purchase() then raise exception '입고 처리 권한이 없습니다(관리자·생산관리).'; end if;
+  select * into r from public.mes_purchase_requests where id = p_id for update;
+  if not found then raise exception '구매요청이 없습니다.'; end if;
+  if r.status <> 'ordered' then raise exception '주문함 상태만 입고할 수 있습니다.'; end if;
+  if p_qty is null or p_qty <= 0 or p_qty >= 1000000000 then raise exception '입고 수량을 확인하세요.'; end if;
+  v_total := r.received_qty + p_qty;
+  v_status := case when v_total >= r.qty then 'received' else 'ordered' end;
+  if coalesce(p_to_stock, false) then
+    v_item := coalesce(r.stock_item_id, public.mes_stock_match(r.item_code, r.item_name, r.spec, r.unit));
+    if v_item is null then raise exception '맞는 재고 품목이 없습니다. 품목관리에서 먼저 재고 품목으로 등록하거나, 재고 기록을 끄고 입고하세요.'; end if;
+    perform 1 from public.mes_stock_items where id = v_item for update;
+    select * into o from public.orders where id = r.order_id;
+    insert into public.mes_stock_moves(item_id, qty, move_type, reason, ref, memo, created_by)
+    values (v_item, p_qty, 'in', '구매 입고', concat_ws(' ', coalesce(o.order_no, r.order_no), o.customer), '구매요청 입고', actor);
+    if coalesce(p_reserve, false) and r.line_id is not null
+       and not exists(select from public.mes_order_cancellations c where c.order_id = r.order_id) then
+      select * into l from public.order_lines where id = r.line_id;
+      if found then
+        select coalesce(sum(i.qty), 0) into v_sent from public.dispatch_request_items i join public.dispatch_requests d on d.id = i.request_id
+         where i.line_id = l.id and d.status = 'dispatched';
+        select * into v_alloc from public.mes_stock_allocations where line_id = l.id for update;
+        if found then
+          if v_alloc.released_at is null and v_alloc.item_id = v_item then
+            v_add := greatest(0, least(p_qty, l.order_qty - v_sent - (v_alloc.qty - v_alloc.used_qty)));
+            if v_add > 0 then update public.mes_stock_allocations set qty = qty + v_add where line_id = l.id; end if;
+          end if;
+        else
+          v_add := greatest(0, least(p_qty, l.order_qty - v_sent));
+          if v_add > 0 then insert into public.mes_stock_allocations(line_id, item_id, qty, created_by) values (l.id, v_item, v_add, actor); end if;
+        end if;
+      end if;
+    end if;
+  end if;
+  update public.mes_purchase_requests
+     set received_qty = v_total, status = v_status, stock_item_id = coalesce(v_item, stock_item_id),
+         stocked_qty = stocked_qty + case when v_item is not null then p_qty else 0 end, reserved_qty = reserved_qty + v_add,
+         received_by = actor, received_at = now()
+   where id = p_id;
+  return jsonb_build_object('status', v_status, 'received_qty', v_total, 'stock_in', v_item is not null, 'reserved', v_add);
+end;
+$$;
+
+-- 입고 되돌리기: 입고 전체를 취소하고 주문함으로. 돌려주는 값: {unstocked, unreserved}
+create or replace function public.unreceive_mes_purchase_request(p_id uuid) returns jsonb
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  actor uuid := auth.uid(); r public.mes_purchase_requests; o public.orders; v_alloc public.mes_stock_allocations;
+  v_on_hand numeric; v_unres numeric := 0;
+begin
+  if actor is null or not public.can_manage_purchase() then raise exception '입고 되돌리기 권한이 없습니다(관리자·생산관리).'; end if;
+  select * into r from public.mes_purchase_requests where id = p_id for update;
+  if not found then raise exception '구매요청이 없습니다.'; end if;
+  if r.received_qty <= 0 or r.status not in ('received','ordered') then raise exception '입고된 요청만 되돌릴 수 있습니다.'; end if;
+  if r.stocked_qty > 0 and r.stock_item_id is not null then
+    perform 1 from public.mes_stock_items where id = r.stock_item_id for update;
+    v_on_hand := public.mes_stock_on_hand(r.stock_item_id);
+    if v_on_hand < r.stocked_qty then
+      raise exception '이 입고로 들어온 % 중 일부가 이미 재고에서 나갔습니다(지금 재고 %). 재고관리에서 먼저 확인하세요.', r.stocked_qty, v_on_hand;
+    end if;
+    -- 이 발주서 몫으로 찜한 양 풀기(이미 쓴 만큼은 못 품)
+    if r.reserved_qty > 0 and r.line_id is not null then
+      select * into v_alloc from public.mes_stock_allocations where line_id = r.line_id and item_id = r.stock_item_id for update;
+      if found and v_alloc.released_at is null then
+        v_unres := least(r.reserved_qty, v_alloc.qty - v_alloc.used_qty);
+        if v_unres > 0 then
+          if v_alloc.qty - v_unres <= 0 then delete from public.mes_stock_allocations where line_id = r.line_id;
+          else update public.mes_stock_allocations set qty = qty - v_unres where line_id = r.line_id; end if;
+        end if;
+      end if;
+    end if;
+    select * into o from public.orders where id = r.order_id;
+    insert into public.mes_stock_moves(item_id, qty, move_type, reason, ref, memo, created_by)
+    values (r.stock_item_id, -r.stocked_qty, 'out', '구매 입고 취소', concat_ws(' ', coalesce(o.order_no, r.order_no), o.customer), '구매요청 입고 되돌림', actor);
+  end if;
+  update public.mes_purchase_requests
+     set status = 'ordered', received_qty = 0, stocked_qty = 0, reserved_qty = 0, received_by = null, received_at = null
+   where id = p_id;
+  return jsonb_build_object('unstocked', r.stocked_qty, 'unreserved', v_unres);
+end;
+$$;
+
+revoke all on function public.unreceive_mes_purchase_request(uuid) from public, anon;
+grant execute on function public.unreceive_mes_purchase_request(uuid) to authenticated;
+grant execute on function public.receive_mes_purchase_request(uuid, numeric, boolean, boolean) to authenticated;
 notify pgrst, 'reload schema';

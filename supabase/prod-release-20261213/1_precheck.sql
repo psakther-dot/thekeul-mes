@@ -1,4 +1,4 @@
--- 운영 반영 전 사전 점검 (읽기 전용: 아무것도 바꾸지 않음) — 2026-12-13 묶음
+-- 운영 반영 전 사전 점검 (읽기 전용: 아무것도 바꾸지 않음) — 2026-12-13 묶음(2026-12-22 갱신: 29개)
 -- 판정: OK = 진행 가능, STOP = 반영하면 안 됨(원인 확인), INFO = 참고
 -- 기준: 2026-12-05 운영 구조 덤프 + 2026-12-06 묶음(운영 반영 완료)
 -- 함수 비교는 주석·공백을 뺀 본문 md5(운영에서 누가 따로 고쳤으면 STOP → 덮어쓰지 않음)
@@ -11,6 +11,7 @@ expect(name, h) as (values
   ('approve_mes_sales_production','8e46443af7fc17d65f247eb446165001'),
   ('can_write_stage','f569681308df5fbec3c7d20e307cd568'),
   ('correct_production','903f747495a6a2fb7e0701cb6c821210'),
+  ('create_dispatch_request','cf01e44afb87fa948b5260939579f3be'),
   ('edit_mes_order','17af68ac4bcf680f04b0a15a87d468d7'),
   ('list_mes_unissued_orders','99db544384c3ce2d6eab46c7b27d7cf7'),
   ('list_production_daily','5daab878e39d15e59b055d04939b0a19'),
@@ -24,7 +25,12 @@ newfns(name) as (values
   ('mes_stage_net'),('receive_outsource'),('record_production_by'),('ship_outsource'),('list_mes_none_reasons'),('list_mes_line_ready'),('set_mes_line_ready'),('set_mes_lines_ready'),
   ('set_mes_orders_draft'),('mes_block_draft_instruct'),('set_mes_nav_order'),('mes_dispatch_marks_lines_done'),
   ('cancel_mes_orders'),('restore_mes_orders'),('list_mes_order_alerts'),('guard_mes_order_cancelled'),('mes_order_edit_changes'),
-  ('can_manage_finish'),('mes_finish_left'),('set_mes_finish_kind'),('send_mes_finish'),('receive_mes_finish'),('cancel_mes_finish'),('cancel_mes_finish_receipts'),('list_mes_finish'),('guard_mes_finish_away')),
+  ('can_manage_finish'),('mes_finish_left'),('set_mes_finish_kind'),('send_mes_finish'),('receive_mes_finish'),('cancel_mes_finish'),('cancel_mes_finish_receipts'),('list_mes_finish'),('guard_mes_finish_away'),
+  ('mes_stock_norm'),('mes_stock_on_hand'),('mes_stock_reserved'),('list_mes_stock'),('save_mes_stock_item'),('record_mes_stock_move'),('mes_stock_allocate_on_instruct'),
+  ('mes_stock_consume_on_dispatch'),('mes_stock_release_on_cancel'),('list_mes_stock_cancel_candidates'),('skip_mes_stock_cancel_candidate'),('mes_stock_match'),('search_mes_stock_products'),
+  ('list_mes_stock_products'),('set_mes_stock_product'),('set_mes_stock_products'),('get_mes_order_stock'),('get_mes_order_date'),('can_manage_purchase'),('list_mes_purchase_requests'),
+  ('create_mes_purchase_requests'),('set_mes_purchase_status'),('receive_mes_purchase_request'),('unreceive_mes_purchase_request'),('list_mes_purchase_vendors'),('save_mes_purchase_vendor'),
+  ('create_mes_purchase_order'),('resend_mes_purchase_order'),('list_mes_purchase_orders'),('save_mes_purchase_company')),
 six(code) as (values ('cut'),('bend'),('weld'),('plate'),('paint'),('form')),
 used(src, code) as (
   select 'line_stages', stage from public.line_stages
@@ -41,10 +47,10 @@ select * from (
     case when to_regclass('public.mes_work_plans') is not null then 'OK' else 'STOP' end
   union all
   select 3, '이번 묶음이 이미 반영된 적 없는지',
-    coalesce((select string_agg(n, ', ') from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves'),('mes_line_ready'),('mes_order_drafts'),('mes_ui_settings'),('mes_order_cancellations'),('mes_finish_shipments')) v(n) where to_regclass('public.'||n) is not null), '새 표 없음'),
-    case when exists(select from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves'),('mes_line_ready'),('mes_order_drafts'),('mes_ui_settings'),('mes_order_cancellations'),('mes_finish_shipments')) v(n) where to_regclass('public.'||n) is not null) then 'STOP' else 'OK' end
+    coalesce((select string_agg(n, ', ') from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves'),('mes_line_ready'),('mes_order_drafts'),('mes_ui_settings'),('mes_order_cancellations'),('mes_finish_shipments'),('mes_stock_items'),('mes_stock_moves'),('mes_stock_allocations'),('mes_purchase_requests'),('mes_purchase_orders'),('mes_purchase_vendors')) v(n) where to_regclass('public.'||n) is not null), '새 표 없음'),
+    case when exists(select from (values ('mes_processes'),('mes_workstations'),('mes_outsource_moves'),('mes_line_ready'),('mes_order_drafts'),('mes_ui_settings'),('mes_order_cancellations'),('mes_finish_shipments'),('mes_stock_items'),('mes_stock_moves'),('mes_stock_allocations'),('mes_purchase_requests'),('mes_purchase_orders'),('mes_purchase_vendors')) v(n) where to_regclass('public.'||n) is not null) then 'STOP' else 'OK' end
   union all
-  select 4, '바뀌는 기존 함수 9개가 알려진 운영본 그대로인지',
+  select 4, '바뀌는 기존 함수 10개가 알려진 운영본 그대로인지',
     coalesce('다름/없음: '||(select string_agg(e.name, ', ') from expect e left join norm n on n.name=e.name where n.h is distinct from e.h), '모두 같음'),
     case when exists(select from expect e left join norm n on n.name=e.name where n.h is distinct from e.h) then 'STOP' else 'OK' end
   union all
@@ -90,4 +96,7 @@ select * from (
   union all
   select 15, '작업대기에서 "삭제됨"으로 빼 둔 발주서(새 화면에서는 발주서 조회의 취소 탭에 보임)',
     (select count(*)::text from public.mes_work_queue_removals)||'건', 'INFO'
+  union all
+  select 16, '이카운트 품목 수(품목관리·재고 품목 찾기에 씀) / 단가가 0보다 큰 품목 줄(발주서 조회 금액 보기)',
+    (select count(*) from public.ecount_products)||' / '||(select count(*) from public.line_prices where coalesce(unit_price,0)>0 or coalesce(amount,0)>0), 'INFO'
 ) r order by no;
