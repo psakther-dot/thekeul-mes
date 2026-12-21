@@ -32,22 +32,22 @@ const scenario=`
  check(find('.fw-list tbody tr:last-child').textContent.includes('완료'),'완료 발주서 뒤로 정렬');
  button('TEST-21').click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===21);
  check(find('.fw-note').textContent.includes('층별 포장'),'공통 특이사항');
- check(find('.fw-scroll tbody tr').textContent.includes('708 M'),'수주 수량');
+ check(find('.fw-modal .fw-scroll tbody tr').textContent.includes('708 M'),'수주 수량');
  check(find('.fw-detail-table tbody tr').textContent.includes('236')&&find('.fw-detail-table tbody tr').textContent.includes('장'),'생산 단위');
  for(const n of [70,120]){
   button('← 뒤로').click();await wait(()=>button('TEST-'+n));
   button('TEST-'+n).click();await wait(()=>document.querySelectorAll('.fw-detail-table tbody tr').length===n);
  }
  if(new URLSearchParams(location.search).has('preview')){document.body.dataset.fieldTest='preview';return;}
- const scroll=find('.fw-scroll');
+ const scroll=find('.fw-modal .fw-scroll'),box=find('.fw-modal-box'); // 상세는 목록 위 팝업(2026-12-21): 팝업 안에서 스크롤
  check(scroll.scrollWidth<=scroll.clientWidth+1,'가로 스크롤');
  check(scroll.scrollHeight<=scroll.clientHeight+1,'표 안쪽 스크롤 없음');
- const head=scroll.querySelector('th');window.scrollTo(0,1500);document.getAnimations().forEach(a=>a.finish());
- await wait(()=>window.scrollY>1000&&Math.abs(head.getBoundingClientRect().y-56)<2); // 고정 헤더(버튼 줄 56px 아래). 화면 없는 Chrome은 전환 움직임이 첫 장면에 멈출 때가 있어 먼저 끝낸다
+ const head=scroll.querySelector('th');box.scrollTop=1500;document.getAnimations().forEach(a=>a.finish());
+ await wait(()=>box.scrollTop>1000&&Math.abs(head.getBoundingClientRect().y-box.getBoundingClientRect().y-56)<2); // 고정 헤더(버튼 줄 56px 아래). 화면 없는 Chrome은 전환 움직임이 첫 장면에 멈출 때가 있어 먼저 끝낸다
  find('[aria-label="70번 완료 체크"]').click();
  await wait(()=>find('[aria-label="70번 완료 취소"]'));
- choose(71);choose(72);await wait(()=>find('.fw-pick-submit').textContent==='완료 체크2');
- find('.fw-pick-submit').click();await wait(()=>find('[aria-label="72번 완료 취소"]'));
+ choose(71);choose(72);await wait(()=>find('.fw-modal .fw-pick-submit .fw-pick-count').textContent==='2');
+ find('.fw-modal .fw-pick-submit').click();await wait(()=>find('[aria-label="72번 완료 취소"]'));
  find('[aria-label="70번 완료 취소"]').click();await wait(()=>find('[aria-label="70번 완료 체크"]'));
  check(find('.fw-paper-summary').textContent.includes('완료 2'),'완료 수');
  button('← 뒤로').click();await wait(()=>button('TEST-120'));

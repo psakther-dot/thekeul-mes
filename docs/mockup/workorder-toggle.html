@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>작업지시서 처리 칸 — 진행중/완료 토글 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#dfe4ec;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433;font-size:13.5px}
+button{font:inherit;cursor:pointer}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:700;font-size:13px}
+.bar b{margin-right:6px}
+.bar button{border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px;font-weight:700}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:9px 18px;font-size:13px;line-height:1.6;color:#5b4a14}
+.wrap{padding:20px;display:flex;justify-content:center}
+.panel{width:1100px;background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(15,23,42,.15);padding:18px 22px}
+.big{display:flex;gap:40px;align-items:center;justify-content:center;background:#f6f8fb;border:1px dashed #cbd5e1;border-radius:12px;padding:16px;margin-bottom:16px;font-size:12.5px;color:#64748b}
+.big div{display:flex;flex-direction:column;align-items:center;gap:8px}
+
+.nsel{display:inline-grid;place-items:center;width:26px;height:26px;border:1px solid #cad7e7;border-radius:5px;background:#fff;color:#91a0b3;font-size:11px;font-weight:600}
+.nsel.on{background:#2f6bff;border-color:#2f6bff;color:#fff}
+.nsel.dis{opacity:.45;cursor:default}
+.sum{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.sum .pb{width:240px;height:8px;border-radius:6px;background:#e5e9f0;overflow:hidden}.sum .pb i{display:block;height:100%;background:#16a34a;transition:width .3s}
+.sum .r{margin-left:auto;color:#475569}
+.tools{display:flex;align-items:center;gap:8px;margin-bottom:8px}.tools .sp{flex:1}
+.tab{height:32px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:700;background:#fff;color:#475569;border:1px solid #dfe5ee}
+.tab.on{background:#2f6bff;color:#fff;border-color:#2f6bff}.tab em{font-style:normal;font-size:11.5px;opacity:.75}
+.chkall{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#334155;cursor:pointer}
+.chkall input{width:18px;height:18px;accent-color:#2f6bff}
+.go{height:34px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:700;background:#2f6bff;color:#fff;border:0;display:inline-flex;align-items:center;gap:6px}
+.go.off{background:#eef2f7;color:#94a3b8}.go .n{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:999px;font-size:11.5px;padding:0 5px;background:#ffffff33}.go.off .n{background:#e2e8f0}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{background:#eef1f6;color:#334155;font-weight:700;border:1px solid #cfd6e0;padding:6px}
+td{border:1px solid #dfe4ec;padding:7px 8px;text-align:center;height:50px;transition:background .3s}
+td.l{text-align:left}td.nm{font-weight:700;color:#0b1a2b}td.q{font-weight:700}
+tr.done td{background:#f3fbf6}tr.done td:first-child{box-shadow:inset 4px 0 0 #16a34a}
+tr.pick td{background:#eef4ff}
+.s0{color:#b91c1c;font-weight:800;font-size:12.5px}
+.by{display:block;font-size:11px;color:#17664e;margin-top:3px;min-height:13px}
+
+/* 시안 A · 두 칸 알약: [진행중|완료] 안에서 색 칸이 왼쪽↔오른쪽으로 미끄러짐 */
+.seg{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;width:128px;height:32px;padding:3px;border-radius:999px;background:#eef2f7;border:1px solid #dfe5ee}
+.seg::before{content:"";position:absolute;top:3px;left:3px;width:calc(50% - 3px);height:calc(100% - 6px);border-radius:999px;background:#2f6bff;box-shadow:0 1px 3px rgba(15,23,42,.2);transition:transform .25s ease,background .25s}
+.seg span{position:relative;z-index:1;display:grid;place-items:center;font-size:12px;font-weight:700;color:#94a3b8;transition:color .25s}
+.seg span:first-child{color:#fff}
+.seg.on::before{transform:translateX(100%);background:#16a34a}
+.seg.on span:first-child{color:#94a3b8}.seg.on span:last-child{color:#fff}
+
+/* 시안 B · 스위치 + 글자: 동그라미가 왼쪽(진행중)↔오른쪽(완료) */
+.sw{display:inline-flex;align-items:center;gap:8px;border:0;background:none}
+.sw i{position:relative;width:46px;height:26px;border-radius:999px;background:#cbd5e1;transition:background .25s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.3);transition:transform .25s}
+.sw b{min-width:42px;text-align:left;font-size:12.5px;font-weight:800;color:#2f6bff}
+.sw.on i{background:#16a34a}.sw.on i::after{transform:translateX(20px)}.sw.on b{color:#15803d}
+
+/* 시안 C · 글자 든 스위치: 알약 하나 안에서 동그라미가 움직이고 글자가 반대쪽에 */
+.ts{position:relative;width:96px;height:32px;border-radius:999px;border:0;background:#2f6bff;color:#fff;font-size:12.5px;font-weight:800;transition:background .25s;overflow:hidden}
+.ts::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.3);transition:transform .25s}
+.ts span{position:absolute;inset:0;display:grid;place-items:center;transition:opacity .2s}
+.ts .a{padding-left:24px}.ts .b{padding-right:24px;opacity:0}
+.ts.on{background:#16a34a}.ts.on::after{transform:translateX(64px)}.ts.on .a{opacity:0}.ts.on .b{opacity:1}
+</style>
+</head>
+<body>
+<div class="bar"><b>처리 칸 · 진행중 ↔ 완료</b>
+ <button data-v="a" class="on">시안 A · 두 칸 알약</button>
+ <button data-v="b">시안 B · 스위치 + 글자</button>
+ <button data-v="c">시안 C · 글자 든 스위치</button>
+</div>
+<div class="desc" id="desc"></div>
+<div class="wrap"><div class="panel">
+ <div class="big" id="big"></div>
+ <div id="area"></div>
+</div></div>
+<script>
+// 예시 데이터(가짜). [품목명, 두께, 규격, 단위, 수량, 재고, 적요, 완료한 사람]
+const L=[['A-HANGER-NUT','','W40*H40','EA',100,'','',''],['HOR TEE','','W40*H40','EA',20,'','',''],['HOR ELBOW','','W40*H40','EA',20,'','','이출하 12-20'],['R/W JOINER','','W40*H40','EA',110,'','1박스',''],['SUS BAND','','W40*H40','EA','1,800','','',''],['CABLE TRAY(H.D.G)','2.3T','W300*H100','M',27,'0 M','9장',''],['VER ELBOW(O)','','W70*H40','EA',5,'','','이출하 12-19']];
+const picked=new Set([1]);let filter='all',cur='a';
+const D={a:'<b>시안 A · 두 칸 알약</b>: 알약을 반으로 나눠 왼쪽 "진행중", 오른쪽 "완료". 누르면 색 칸이 오른쪽으로 미끄러지며 파랑→초록. 지금 상태와 바뀔 상태가 한눈에 보임.',
+b:'<b>시안 B · 스위치 + 글자</b>: 휴대폰 설정 화면 같은 켜고 끄는 스위치 옆에 "진행중/완료" 글자. 동그라미가 오른쪽으로 가면 초록 "완료". 가장 작고 익숙함.',
+c:'<b>시안 C · 글자 든 스위치</b>: 알약 하나 안에 동그라미와 글자가 함께. 진행중(파랑)은 동그라미 왼쪽, 누르면 동그라미가 오른쪽으로 가며 초록 "완료". 버튼처럼 커서 태블릿에서 누르기 쉬움.'};
+function tog(on,i){
+ const d=i===undefined?'':` data-t="${i}" title="${on?'누르면 완료 취소':'누르면 완료'}"`;
+ if(cur==='a')return `<button class="seg ${on?'on':''}" style="border:1px solid #dfe5ee"${d}><span>진행중</span><span>완료</span></button>`;
+ if(cur==='b')return `<button class="sw ${on?'on':''}"${d}><i></i><b>${on?'완료':'진행중'}</b></button>`;
+ return `<button class="ts ${on?'on':''}"${d}><span class="a">진행중</span><span class="b">완료</span></button>`;
+}
+function render(){
+ const n=L.filter(l=>l[7]).length,t=L.length,cnt=picked.size;
+ document.getElementById('desc').innerHTML=D[cur]+' <i style="font-style:normal;color:#92400e">· 표에서 직접 눌러 보세요. 완료를 다시 누르면 취소할지 물어봄.</i>';
+ document.getElementById('big').innerHTML=`<div>${tog(false)}진행중일 때</div><div style="font-size:20px;color:#94a3b8">→</div><div>${tog(true)}완료일 때</div>`;
+ const rows=L.map((l,i)=>[l,i]).filter(([l])=>filter==='all'||(filter==='done'?l[7]:!l[7]));
+ document.getElementById('area').innerHTML=`
+ <div class="sum"><b>품목 완료 현황</b><div class="pb"><i style="width:${Math.round(n/t*100)}%"></i></div><span class="r">${t}품목 / <b style="color:#15803d">완료 ${n}</b> / 잔여 ${t-n}</span></div>
+ <div class="tools"><button class="tab ${filter==='all'?'on':''}" data-f="all">전체 <em>${t}</em></button><button class="tab ${filter==='todo'?'on':''}" data-f="todo">미완료 <em>${t-n}</em></button><button class="tab ${filter==='done'?'on':''}" data-f="done">완료 <em>${n}</em></button><span class="sp"></span>
+  <label class="chkall"><input type="checkbox" id="all" ${cnt&&cnt===t-n?'checked':''}>전체 선택</label><button class="go ${cnt?'':'off'}">완료 체크 <span class="n">${cnt}</span></button></div>
+ <table><colgroup><col style="width:7%"><col style="width:20%"><col style="width:6%"><col style="width:16%"><col style="width:6%"><col style="width:8%"><col style="width:10%"><col style="width:11%"><col style="width:16%"></colgroup>
+ <tr><th>No.</th><th>품목명</th><th>두께</th><th>규격</th><th>단위</th><th>수량</th><th>재고</th><th>적요</th><th>처리</th></tr>
+ ${rows.map(([l,i])=>`<tr class="${l[7]?'done':picked.has(i)?'pick':''}"><td><button class="nsel ${picked.has(i)?'on':''} ${l[7]?'dis':''}" data-i="${i}">${i+1}</button></td><td class="l nm">${l[0]}</td><td>${l[1]}</td><td class="l">${l[2]}</td><td>${l[3]}</td><td class="q">${l[4]}</td><td class="l">${l[5]?`<span class="s0">${l[5]}</span>`:''}</td><td class="l">${l[6]}</td><td>${tog(!!l[7],i)}<span class="by">${l[7]||''}</span></td></tr>`).join('')}
+ </table>`;
+ document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===cur));
+ document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(L[i][7])return;picked.has(i)?picked.delete(i):picked.add(i);render();});
+ document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;render();});
+ document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const i=+b.dataset.t;if(L[i][7]&&!confirm((i+1)+'번 완료를 취소할까요?'))return;
+  b.classList.toggle('on'); // 움직임을 먼저 보여 주고 표를 다시 그림
+  setTimeout(()=>{if(L[i][7])L[i][7]='';else{L[i][7]='나 오늘';picked.delete(i);}render();},300);});
+ document.getElementById('all').onchange=e=>{picked.clear();if(e.target.checked)L.forEach((l,i)=>{if(!l[7])picked.add(i)});render();};
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{cur=b.dataset.v;render();});
+render();
+</script>
+</body>
+</html>

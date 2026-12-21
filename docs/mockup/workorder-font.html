@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>작업지시서 글씨 — 발주서 창 기준 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#dfe4ec;font-family:"Malgun Gothic",sans-serif;color:#1d2433}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:700 13px "Malgun Gothic",sans-serif}
+.bar b{margin-right:6px}
+.bar button{font:inherit;cursor:pointer;border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:9px 18px;font:13px/1.6 "Malgun Gothic",sans-serif;color:#5b4a14}
+.wrap{padding:20px;display:grid;gap:18px;justify-content:center}
+.panel{width:1100px;background:#fff;border-radius:14px;box-shadow:0 8px 30px rgba(15,23,42,.15);padding:18px 22px}
+.panel h3{font:800 13px "Malgun Gothic",sans-serif;color:#3b5bdb;margin-bottom:10px}
+.panel h3 span{color:#94a3b8;font-weight:600;margin-left:6px}
+
+/* 기준: 발주서 조회 팝업 품목 표 (지금 화면에서 잰 값) */
+.lk{font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.16px;color:#1d2433}
+.lk .row{display:grid;grid-template-columns:52px 104px minmax(160px,2fr) minmax(115px,1.4fr) 58px 52px 60px 46px 92px 91px;align-items:center;border-bottom:1px solid #eef1f5;min-height:50px}
+.lk .row.h{min-height:40px;background:#f8fafc;border-bottom:1px solid #e3e8f0;font-size:12.5px;font-weight:700;color:#5b6b82}
+.lk .row>div{padding:0 8px;font-size:13px}
+.lk .row.h>div{font-size:12.5px}
+.lk .no{display:inline-grid;place-items:center;width:26px;height:26px;border:1px solid #d5dbe5;border-radius:6px;color:#94a3b8;font-size:12px}
+.lk .nm{font-size:13.5px!important;font-weight:700;color:#0b1a2b}
+.lk .q{text-align:right;font-weight:700}
+.lk .s0{font-size:12.5px!important;font-weight:800;color:#b91c1c}.lk .s1{font-size:12.5px!important;font-weight:800;color:#15803d}
+.lk .pg{display:flex;align-items:center;gap:6px;font-size:12px!important;font-weight:700;color:#334155}.lk .pg i{flex:1;height:5px;border-radius:4px;background:#e5e9f0}
+
+/* 작업지시서 표 공통 뼈대(칸 선·처리 버튼은 그대로) */
+.wo table{width:100%;border-collapse:collapse;table-layout:fixed}
+.wo th,.wo td{border:1px solid #c5cbd3;padding:0 6px;height:42px;text-align:center}
+.wo td.l{text-align:left}
+.wo .nb{display:inline-grid;place-items:center;width:30px;height:30px;border:1px solid #b8bdc2;border-radius:4px;background:#fff}
+.wo .btn{display:inline-grid;place-items:center;height:32px;padding:0 9px;border-radius:5px;background:#1e3a5f;color:#fff;font-weight:700}
+.wo tr:nth-child(even) td{background:#f4f5f6}
+.wo .meta{margin-bottom:12px}
+.wo .meta th{width:13%}
+
+/* 지금 작업지시서 (지금 화면에서 잰 값) */
+.now{font-family:system-ui,"Noto Sans KR",sans-serif;color:#222}
+.now th{font-size:14px;font-weight:700;background:#e8ebef}
+.now td{font-size:16px;font-weight:400}
+.now .nm{font-weight:500}
+.now .meta th{font-size:15px}.now .meta td{font-size:16px}.now .meta td b{font-size:18px}
+.now .s0{color:#b91c1c;font-weight:800}.now .s1{color:#15803d;font-weight:800}
+.now .btn{font-size:14px}
+
+/* 시안 A: 글꼴만 발주서와 같게, 크기는 지금대로 */
+.va{font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.16px;color:#1d2433}
+.va th{font-size:14px;font-weight:700;background:#e8ebef;color:#33465c}
+.va td{font-size:16px}
+.va .nm{font-weight:700;color:#0b1a2b}
+.va .q{font-weight:700}
+.va .meta th{font-size:15px}.va .meta td b{font-size:18px}
+.va .s0{color:#b91c1c;font-weight:800}.va .s1{color:#15803d;font-weight:800}
+.va .btn{font-size:14px}
+
+/* 시안 B: 발주서와 똑같이(글꼴·크기·굵기·색) */
+.vb{font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.16px;color:#1d2433}
+.vb th{font-size:12.5px;font-weight:700;background:#f1f4f8;color:#5b6b82}
+.vb td{font-size:13px}
+.vb .nm{font-size:13.5px;font-weight:700;color:#0b1a2b}
+.vb .q{font-weight:700}
+.vb .meta th{font-size:12.5px}.vb .meta td{font-size:13.5px}.vb .meta td b{font-size:15px}
+.vb .s0{font-size:12.5px;color:#b91c1c;font-weight:800}.vb .s1{font-size:12.5px;color:#15803d;font-weight:800}
+.vb .btn{font-size:12.5px;height:28px}
+.vb th,.vb td{height:38px}
+
+/* 시안 C: 발주서 글꼴·굵기·색 + 태블릿에서 읽기 좋게 한 단계 크게 */
+.vc{font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.16px;color:#1d2433}
+.vc th{font-size:13.5px;font-weight:700;background:#f1f4f8;color:#5b6b82}
+.vc td{font-size:14.5px}
+.vc .nm{font-size:15px;font-weight:700;color:#0b1a2b}
+.vc .q{font-weight:700}
+.vc .meta th{font-size:13.5px}.vc .meta td{font-size:15px}.vc .meta td b{font-size:16.5px}
+.vc .s0{font-size:14px;color:#b91c1c;font-weight:800}.vc .s1{font-size:14px;color:#15803d;font-weight:800}
+.vc .btn{font-size:13.5px}
+</style>
+</head>
+<body>
+<div class="bar"><b>작업지시서 글씨</b>
+ <button data-v="a" class="on">시안 A · 글꼴만 같게</button>
+ <button data-v="b">시안 B · 발주서와 똑같이</button>
+ <button data-v="c">시안 C · 발주서 모양 + 한 단계 크게</button>
+</div>
+<div class="desc" id="desc"></div>
+<div class="wrap">
+ <div class="panel"><h3>기준 · 발주서 조회 팝업<span>지금 화면 그대로</span></h3><div class="lk" id="lk"></div></div>
+ <div class="panel"><h3>바꾼 뒤 · 작업지시서<span id="vname"></span></h3><div class="wo" id="after"></div></div>
+ <div class="panel"><h3>지금 · 작업지시서<span>비교용</span></h3><div class="wo now" id="now"></div></div>
+</div>
+<script>
+// 예시 데이터(가짜 거래처). [품목명, 규격, 두께, 수량, 단위, 재고(글자, 0이면 빨강)]
+const L=[['C/T COVER(H.D.G)','W300F','2.3T',3,'M',['0 M',0]],['CABLE TRAY(H.D.G)','W200*H100','1.8T',60,'M',['300 M',1]],['전산볼트','3/8 3M','',60,'EA',null],['C-CHANNEL(H.D.G)','41*41*L3000','2.0T',20,'EA',null],['C/T BOX CONN(H.D.G)','W300*H100','1.8T',10,'EA',['0 EA',0]],['C/T V/E(IN) COVER(H.D.G)','W200F','1.8T',5,'EA',['0 EA',0]]];
+const stk=s=>s?`<span class="${s[1]?'s1':'s0'}">${s[0]}</span>`:'';
+document.getElementById('lk').innerHTML='<div class="row h"><div>선택</div><div>진행도</div><div>품목명</div><div>규격</div><div>두께</div><div>중량</div><div style="text-align:right">수량</div><div>단위</div><div>재고</div><div>납기일자</div></div>'+L.map((l,i)=>`<div class="row"><div><span class="no">${i+1}</span></div><div class="pg"><i></i>0%</div><div class="nm">${l[0]}</div><div>${l[1]}</div><div>${l[2]}</div><div></div><div class="q">${l[3]}</div><div>${l[4]}</div><div>${stk(l[5])}</div><div>12-16(수)</div></div>`).join('');
+const wo=()=>`<table class="meta"><tr><th>거래처명</th><td class="l"><b>(주)가나전기</b></td><th>납기일자</th><td class="l"><b style="color:#b91c1c">2026-12-16</b></td></tr><tr><th>프로젝트</th><td class="l" colspan="3">(주)가나전기</td></tr><tr><th>현장주소</th><td class="l">○○시 ○○로 64번길 6</td><th>운임부담</th><td class="l">가나청구</td></tr></table>
+<table><colgroup><col style="width:6%"><col style="width:20%"><col style="width:6%"><col style="width:19%"><col style="width:6%"><col style="width:8%"><col style="width:11%"><col style="width:12%"><col style="width:12%"></colgroup>
+<tr><th>No.</th><th>품목명</th><th>두께</th><th>규격</th><th>단위</th><th>수량</th><th>재고</th><th>적요</th><th>처리</th></tr>
+${L.map((l,i)=>`<tr><td><span class="nb">${i+1}</span></td><td class="l nm">${l[0]}</td><td>${l[2]}</td><td class="l">${l[1]}</td><td>${l[4]}</td><td class="q">${l[3]}</td><td class="l">${stk(l[5])}</td><td></td><td><span class="btn">완료</span></td></tr>`).join('')}</table>`;
+const D={a:['<b>시안 A · 글꼴만 같게</b>: 발주서 창과 같은 글꼴(Pretendard → 없으면 Noto Sans KR → 맑은 고딕)로 바꾸고, 품목명·수량만 발주서처럼 굵게. 글씨 크기(16px)는 지금 그대로라 태블릿에서 읽기 쉬움.','글꼴만 같게'],
+b:['<b>시안 B · 발주서와 똑같이</b>: 글꼴·크기(13px)·굵기·색까지 발주서 창과 완전히 같게. 머리줄은 작은 회색 글씨, 품목명·수량 굵게. 한 화면에 많이 보이지만 태블릿에서는 글씨가 작음.','발주서와 똑같이'],
+c:['<b>시안 C · 발주서 모양 + 한 단계 크게</b>: 글꼴·굵기·색(머리줄 회색, 품목명·수량 굵게)은 발주서와 같게, 크기만 14.5px로 한 단계 크게. 발주서 창과 같은 느낌이면서 현장 태블릿에서도 읽기 좋음.','발주서 모양 + 한 단계 크게']};
+let cur='a';function show(){document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===cur));document.getElementById('desc').innerHTML=D[cur][0];document.getElementById('vname').textContent=D[cur][1];const a=document.getElementById('after');a.className='wo v'+cur;a.innerHTML=wo();document.getElementById('now').innerHTML=wo();}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{cur=b.dataset.v;show();});show();
+</script>
+</body>
+</html>

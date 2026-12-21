@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>작업지시서 처리 칸 — 누를 곳처럼 보이는 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#dfe4ec;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433;font-size:13.5px}
+button{font:inherit;cursor:pointer}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:700;font-size:13px}
+.bar b{margin-right:6px}
+.bar button{border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px;font-weight:700}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:9px 18px;font-size:13px;line-height:1.6;color:#5b4a14}
+.wrap{padding:20px;display:flex;justify-content:center}
+.panel{width:1100px;background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(15,23,42,.15);padding:18px 22px}
+.big{display:flex;gap:40px;align-items:center;justify-content:center;background:#f6f8fb;border:1px dashed #cbd5e1;border-radius:12px;padding:16px;margin-bottom:16px;font-size:12.5px;color:#64748b}
+.big div{display:flex;flex-direction:column;align-items:center;gap:8px}
+
+.nsel{display:inline-grid;place-items:center;width:26px;height:26px;border:1px solid #cad7e7;border-radius:5px;background:#fff;color:#91a0b3;font-size:11px;font-weight:600}
+.nsel.on{background:#2f6bff;border-color:#2f6bff;color:#fff}
+.nsel.dis{opacity:.45;cursor:default}
+.sum{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.sum .pb{width:240px;height:8px;border-radius:6px;background:#e5e9f0;overflow:hidden}.sum .pb i{display:block;height:100%;background:#16a34a;transition:width .3s}
+.sum .r{margin-left:auto;color:#475569}
+.tools{display:flex;align-items:center;gap:8px;margin-bottom:8px}.tools .sp{flex:1}
+.tab{height:32px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:700;background:#fff;color:#475569;border:1px solid #dfe5ee}
+.tab.on{background:#2f6bff;color:#fff;border-color:#2f6bff}.tab em{font-style:normal;font-size:11.5px;opacity:.75}
+.chkall{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#334155;cursor:pointer}
+.chkall input{width:18px;height:18px;accent-color:#2f6bff}
+.go{height:34px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:700;background:#2f6bff;color:#fff;border:0;display:inline-flex;align-items:center;gap:6px}
+.go.off{background:#eef2f7;color:#94a3b8}.go .n{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:999px;font-size:11.5px;padding:0 5px;background:#ffffff33}.go.off .n{background:#e2e8f0}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{background:#eef1f6;color:#334155;font-weight:700;border:1px solid #cfd6e0;padding:6px}
+td{border:1px solid #dfe4ec;padding:7px 8px;text-align:center;height:50px;transition:background .3s}
+td.l{text-align:left}td.nm{font-weight:700;color:#0b1a2b}td.q{font-weight:700}
+tr.done td{background:#f3fbf6}tr.done td:first-child{box-shadow:inset 4px 0 0 #16a34a}
+tr.pick td{background:#eef4ff}
+.s0{color:#b91c1c;font-weight:800;font-size:12.5px}
+.by{display:block;font-size:11px;color:#17664e;margin-top:3px;min-height:13px}
+
+/* 시안 1 · 지금(비교용): 두 칸 알약 */
+.seg{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;width:100px;height:26px;padding:2px;border-radius:999px;background:#eef2f7;border:1px solid #dfe5ee;font-size:11px;font-weight:700}
+.seg::before{content:"";position:absolute;top:2px;left:2px;width:calc(50% - 2px);height:calc(100% - 4px);border-radius:999px;background:#2f6bff;transition:transform .38s cubic-bezier(.34,1.56,.64,1),background .3s}
+.seg span{position:relative;z-index:1;display:grid;place-items:center;color:#94a3b8;transition:color .25s}.seg span:first-child{color:#fff}
+.seg.on::before{transform:translateX(100%);background:#16a34a}.seg.on span:first-child{color:#94a3b8}.seg.on span:last-child{color:#fff}
+
+/* 시안 2 · 튀어나온 두 칸 + 화살표: 빈 쪽이 "완료 ›" 버튼처럼 튀어나와 있고 반짝 */
+.seg2{position:relative;display:inline-grid;grid-template-columns:1fr 1.15fr;width:122px;height:32px;padding:0;border-radius:999px;border:0;background:#fff;box-shadow:inset 0 0 0 1px #c9dafc;font-size:12px;font-weight:800;overflow:hidden}
+.seg2 span{display:grid;place-items:center;transition:all .3s}
+.seg2 span:first-child{color:#1d4ed8;background:#e8f0ff}
+.seg2 span:last-child{color:#fff;background:linear-gradient(#3b7bff,#2459e0);box-shadow:0 2px 0 #1a46b8;border-radius:0 999px 999px 0;animation:nudge 1.6s ease-in-out infinite}
+.seg2:hover span:last-child{filter:brightness(1.08)}
+.seg2:active span:last-child{transform:translateY(1px);box-shadow:0 1px 0 #1a46b8}
+.seg2.on{box-shadow:inset 0 0 0 1px #a7f3c0}
+.seg2.on span:first-child{color:#94a3b8;background:#f1f5f9;font-weight:600}
+.seg2.on span:last-child{background:#16a34a;box-shadow:none;animation:none}
+@keyframes nudge{0%,70%,100%{padding-left:0}80%{padding-left:6px}90%{padding-left:0}}
+
+/* 시안 3 · 동그라미 체크 + 글자: 빈 동그라미 "완료하기" → 초록 ✓ "완료" */
+.ck{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px 0 6px;border-radius:999px;border:1.5px solid #2f6bff;background:#fff;color:#2f6bff;font-size:12.5px;font-weight:800;box-shadow:0 2px 6px rgba(47,107,255,.18);transition:all .25s}
+.ck i{width:22px;height:22px;border-radius:50%;border:2px solid #2f6bff;display:grid;place-items:center;font-style:normal;font-size:13px;color:transparent;transition:all .25s}
+.ck:hover{background:#f0f5ff}.ck:hover i{color:#93b4ff}
+.ck:active{transform:scale(.95)}
+.ck.on{border-color:#16a34a;background:#16a34a;color:#fff;box-shadow:none}.ck.on i{border-color:#fff;background:#fff;color:#16a34a}
+
+/* 시안 4 · 밀어서 완료: 손잡이(›)를 밀거나 눌러서 완료 */
+.sl{position:relative;width:118px;height:34px;border-radius:999px;border:0;background:#e8f0ff;box-shadow:inset 0 0 0 1px #c9dafc;color:#1d4ed8;font-size:11.5px;font-weight:800;overflow:hidden}
+.sl::after{content:"›";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#2f6bff;color:#fff;font-size:20px;line-height:26px;box-shadow:0 2px 4px rgba(15,23,42,.3);transition:transform .4s cubic-bezier(.34,1.56,.64,1),background .3s;animation:hint 1.8s ease-in-out infinite}
+.sl span{position:absolute;inset:0;display:grid;place-items:center;padding-left:26px;transition:opacity .2s}
+.sl .b{opacity:0;padding:0 26px 0 0;color:#fff}
+.sl.on{background:#16a34a;box-shadow:none}.sl.on::after{content:"✓";font-size:14px;color:#16a34a;background:#fff;transform:translateX(84px);animation:none}
+.sl.on .a{opacity:0}.sl.on .b{opacity:1}
+@keyframes hint{0%,60%,100%{transform:translateX(0)}75%{transform:translateX(10px)}}
+
+/* 시안 5 · 큰 버튼 "✓ 완료하기" → 초록 상태 "완료" + 작은 되돌리기 */
+.bt{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 16px;border-radius:999px;border:0;background:#2f6bff;color:#fff;font-size:12.5px;font-weight:800;box-shadow:0 3px 0 #1a46b8,0 4px 10px rgba(47,107,255,.25);transition:transform .1s,box-shadow .1s}
+.bt:hover{background:#2459e0}.bt:active{transform:translateY(2px);box-shadow:0 1px 0 #1a46b8}
+.bt.on{background:#dcfce7;color:#15803d;box-shadow:none;border:1px solid #86efac}
+.undo{display:block;margin:3px auto 0;border:0;background:none;color:#94a3b8;font-size:11px;text-decoration:underline}
+/* 5-A · 완료되면 진한 초록 + 밑에 작은 되돌리기 */
+.b5a{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 16px;border-radius:999px;border:0;background:#2f6bff;color:#fff;font-size:12.5px;font-weight:800;box-shadow:0 3px 0 #1a46b8,0 4px 10px rgba(47,107,255,.25);transition:transform .1s,box-shadow .1s,background .25s}
+.b5a:hover{background:#2459e0}.b5a:active{transform:translateY(2px);box-shadow:0 1px 0 #1a46b8}
+.b5a.on{background:#16a34a;box-shadow:0 3px 0 #11803a;cursor:default}
+.undo{display:block;margin:2px auto 0;border:0;background:none;color:#94a3b8;font-size:11px;text-decoration:underline;cursor:pointer}
+/* 5-B · 상태 글자 + 버튼: 왼쪽 작은 "진행중", 오른쪽 "완료하기 ›" */
+.b5b{display:inline-flex;align-items:center;gap:8px;border:0;background:none;padding:0}
+.b5b small{font-size:11px;font-weight:700;color:#64748b;background:#eef2f7;border-radius:999px;padding:2px 7px}
+.b5b b{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 14px;border-radius:999px;background:#2f6bff;color:#fff;font-size:12.5px;font-weight:800;box-shadow:0 3px 0 #1a46b8;transition:transform .1s,box-shadow .1s}
+.b5b:hover b{background:#2459e0}.b5b:active b{transform:translateY(2px);box-shadow:0 1px 0 #1a46b8}
+.b5b.on small{display:none}.b5b.on b{background:#dcfce7;color:#15803d;box-shadow:none;border:1px solid #86efac}
+/* 5-C · 칸 가득 큰 버튼(태블릿): 누르면 왼쪽부터 초록이 차오름 */
+.b5c{position:relative;width:100%;height:38px;border-radius:12px;border:0;background:#2f6bff;color:#fff;font-size:13px;font-weight:800;box-shadow:0 3px 0 #1a46b8;overflow:hidden;transition:transform .1s,box-shadow .1s}
+.b5c::before{content:"";position:absolute;inset:0;width:0;background:#16a34a;transition:width .35s ease}
+.b5c span{position:relative}
+.b5c:active{transform:translateY(2px);box-shadow:0 1px 0 #1a46b8}
+.b5c.on{background:#dcfce7;color:#15803d;box-shadow:none;border:1px solid #86efac}
+.b5c.go::before{width:100%}
+.big .b5c{width:150px}
+/* 3-A · 작게 + 체크 그려지기: 동그라미가 초록으로 차오르고 ✓가 그려짐, 완료는 연한 초록 */
+.c3a{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px 0 5px;border-radius:999px;border:1.5px solid #2f6bff;background:#fff;color:#2f6bff;font-size:12px;font-weight:800;box-shadow:0 2px 5px rgba(47,107,255,.16);transition:all .25s}
+.c3a svg{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px #2f6bff;transition:background .3s,box-shadow .3s}
+.c3a svg path{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:16;stroke-dashoffset:16;transition:stroke-dashoffset .35s .15s ease}
+.c3a:hover{background:#f0f5ff}.c3a:active{transform:scale(.95)}
+.c3a.on{border-color:#86efac;background:#f0fdf4;color:#15803d;box-shadow:none}.c3a.on svg{background:#16a34a;box-shadow:inset 0 0 0 2px #16a34a}.c3a.on svg path{stroke-dashoffset:0}
+/* 3-B · 테두리 없이 가볍게: 동그라미 + 글자만, 완료는 꽉 찬 초록 동그라미 */
+.c3b{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px 0 4px;border-radius:999px;border:0;background:transparent;color:#2f6bff;font-size:12.5px;font-weight:800;transition:background .2s}
+.c3b i{width:24px;height:24px;border-radius:50%;border:2.5px solid #2f6bff;display:grid;place-items:center;font-style:normal;font-size:13px;color:transparent;transition:all .25s}
+.c3b:hover{background:#eef4ff}.c3b:hover i{color:#93b4ff}.c3b:active i{transform:scale(.88)}
+.c3b.on{color:#15803d}.c3b.on i{background:#16a34a;border-color:#16a34a;color:#fff;transform:scale(1.05)}
+/* 3-C · 두 줄 글자: "진행중" 위 작게 + "눌러서 완료", 완료는 초록 */
+.c3c{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 6px;border-radius:999px;border:1.5px solid #2f6bff;background:#fff;color:#2f6bff;box-shadow:0 2px 6px rgba(47,107,255,.18);transition:all .25s;text-align:left}
+.c3c i{width:24px;height:24px;border-radius:50%;border:2px dashed #2f6bff;display:grid;place-items:center;font-style:normal;font-size:13px;color:transparent;animation:spin 6s linear infinite}
+.c3c span{display:flex;flex-direction:column;line-height:1.15}.c3c small{font-size:10.5px;font-weight:700;color:#64748b}.c3c b{font-size:12.5px;font-weight:800}
+.c3c:hover{background:#f0f5ff}.c3c:active{transform:scale(.95)}
+.c3c.on{border-color:#16a34a;background:#16a34a;color:#fff;box-shadow:none}.c3c.on i{border:2px solid #fff;background:#fff;color:#16a34a;animation:none}.c3c.on small{color:#dcfce7}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="bar"><b>누를 곳처럼 보이는 처리 칸</b>
+ <button data-v="a" class="on">1 · 지금(비교)</button>
+ <button data-v="b">2 · 튀어나온 완료 ›</button>
+ <button data-v="c">3 · 동그라미 체크</button>
+ <button data-v="d">4 · 밀어서 완료</button>
+ <button data-v="e">5 · 완료하기 버튼</button>
+ <button data-v="i">3-A · 작게+체크 그려짐</button>
+ <button data-v="j">3-B · 테두리 없이</button>
+ <button data-v="k">3-C · 두 줄 글자</button>
+ <button data-v="f">5-A · 진한 초록 + 되돌리기</button>
+ <button data-v="g">5-B · 상태 글자 + 버튼</button>
+ <button data-v="h">5-C · 칸 가득 큰 버튼</button>
+</div>
+<div class="desc" id="desc"></div>
+<div class="wrap"><div class="panel">
+ <div class="big" id="big"></div>
+ <div id="area"></div>
+</div></div>
+<script>
+// 예시 데이터(가짜). [품목명, 두께, 규격, 단위, 수량, 재고, 적요, 완료한 사람]
+const L=[['A-HANGER-NUT','','W40*H40','EA',100,'','',''],['HOR TEE','','W40*H40','EA',20,'','',''],['HOR ELBOW','','W40*H40','EA',20,'','','이출하 12-20'],['R/W JOINER','','W40*H40','EA',110,'','1박스',''],['SUS BAND','','W40*H40','EA','1,800','','',''],['CABLE TRAY(H.D.G)','2.3T','W300*H100','M',27,'0 M','9장',''],['VER ELBOW(O)','','W70*H40','EA',5,'','','이출하 12-19']];
+const picked=new Set([1]);let filter='all',cur='a';
+const D={a:'<b>1 · 지금(비교용)</b>: 지금 적용된 두 칸 알약. 회색 바탕이라 "상태 표시"처럼 보여 누르는 곳인지 헷갈릴 수 있음.',
+b:'<b>2 · 튀어나온 "완료 ›"</b>: 두 칸 알약은 그대로, 아직 안 한 쪽 "완료 ›"를 입체 파란 버튼으로 튀어나오게 하고 화살표가 가끔 살짝 움직임. 누르면 초록으로 채워짐.',
+c:'<b>3 · 동그라미 체크</b>: 빈 동그라미 + "완료하기". 체크박스처럼 "여기 체크"가 바로 읽힘. 누르면 초록 바탕에 ✓ "완료".',
+d:'<b>4 · 밀어서 완료</b>: 휴대폰 잠금 풀기처럼 ›손잡이가 가끔 오른쪽으로 꿈틀. 밀거나 눌러서 완료하면 손잡이가 오른쪽 끝으로 가며 초록 ✓. 실수로 눌리는 일이 적음.',
+i:'<b>3-A · 작게 + 체크 그려짐</b>: 3번을 조금 작게(30px). 누르면 동그라미가 초록으로 차오르면서 ✓가 슥 그려지고, 완료는 연한 초록 알약이라 표가 덜 요란함.',j:'<b>3-B · 테두리 없이</b>: 버튼 테두리를 없애고 동그라미+글자만. 표가 가장 깔끔하고, 마우스를 올리면 연한 파랑 바탕. 완료는 꽉 찬 초록 동그라미 ✓ + 초록 글자.',k:'<b>3-C · 두 줄 글자</b>: 동그라미(천천히 도는 점선 = 진행중) 옆에 작은 "진행중"과 큰 "눌러서 완료" 두 줄. 지금 상태와 할 일이 한 버튼에 다 들어감. 완료는 진한 초록.',f:'<b>5-A · 진한 초록 + 되돌리기</b>: 5번 버튼 그대로, 완료되면 같은 모양의 진한 초록 "✓ 완료"(입체 유지). 취소는 버튼이 아니라 밑에 작은 "되돌리기" 글자를 눌러야 해서 실수로 취소될 일이 적음.',g:'<b>5-B · 상태 글자 + 버튼</b>: 왼쪽에 지금 상태 "진행중"을 작은 회색 알약으로, 오른쪽에 할 일 "완료하기 ›" 버튼. 상태와 누를 곳이 나뉘어 있어 헷갈리지 않음. 완료되면 연한 초록 "✓ 완료"만.',h:'<b>5-C · 칸 가득 큰 버튼</b>: 처리 칸 폭을 꽉 채운 큰 버튼(태블릿에서 장갑 끼고도 누르기 쉬움). 누르면 왼쪽부터 초록이 차오른 뒤 연한 초록 "✓ 완료".',e:'<b>5 · 완료하기 버튼</b>: 가장 단순하게 "✓ 완료하기" 입체 버튼(눌리면 쑥 들어감). 완료되면 초록 상태 "✓ 완료"(다시 누르면 취소할지 물어봄).'};
+function tog(on,i){
+ const d=i===undefined?'':` data-t="${i}" title="${on?'누르면 완료 취소':'누르면 완료'}"`;
+ if(cur==='a')return `<button class="seg ${on?'on':''}"${d}><span>진행중</span><span>완료</span></button>`;
+ if(cur==='b')return `<button class="seg2 ${on?'on':''}"${d}><span>진행중</span><span>${on?'완료 ✓':'완료 ›'}</span></button>`;
+ if(cur==='c')return `<button class="ck ${on?'on':''}"${d}><i>✓</i>${on?'완료':'완료하기'}</button>`;
+ if(cur==='d')return `<button class="sl ${on?'on':''}"${d}><span class="a">밀어서 완료</span><span class="b">완료</span></button>`;
+ if(cur==='i')return `<button class="c3a ${on?'on':''}"${d}><svg viewBox="0 0 20 20"><path d="M5.5 10.5l3 3 6-6.5"/></svg>${on?'완료':'완료하기'}</button>`;
+ if(cur==='j')return `<button class="c3b ${on?'on':''}"${d}><i>✓</i>${on?'완료':'완료하기'}</button>`;
+ if(cur==='k')return `<button class="c3c ${on?'on':''}"${d}><i>✓</i><span><small>${on?'완료됨':'진행중'}</small><b>${on?'완료':'눌러서 완료'}</b></span></button>`;
+ if(cur==='f')return on?`<button class="b5a on" tabindex="-1">✓ 완료</button><button class="undo"${d}>되돌리기</button>`:`<button class="b5a"${d}>✓ 완료하기</button>`;
+ if(cur==='g')return `<button class="b5b ${on?'on':''}"${d}><small>진행중</small><b>${on?'✓ 완료':'완료하기 ›'}</b></button>`;
+ if(cur==='h')return `<button class="b5c ${on?'on':''}"${d}><span>${on?'✓ 완료':'✓ 완료하기'}</span></button>`;
+ return on?`<button class="bt on"${d}>✓ 완료</button>`:`<button class="bt"${d}>✓ 완료하기</button>`;
+}
+function render(){
+ const n=L.filter(l=>l[7]).length,t=L.length,cnt=picked.size;
+ document.getElementById('desc').innerHTML=D[cur]+' <i style="font-style:normal;color:#92400e">· 표에서 직접 눌러 보세요. 완료를 다시 누르면 취소할지 물어봄.</i>';
+ document.getElementById('big').innerHTML=`<div>${tog(false)}진행중일 때</div><div style="font-size:20px;color:#94a3b8">→</div><div>${tog(true)}완료일 때</div>`;
+ const rows=L.map((l,i)=>[l,i]).filter(([l])=>filter==='all'||(filter==='done'?l[7]:!l[7]));
+ document.getElementById('area').innerHTML=`
+ <div class="sum"><b>품목 완료 현황</b><div class="pb"><i style="width:${Math.round(n/t*100)}%"></i></div><span class="r">${t}품목 / <b style="color:#15803d">완료 ${n}</b> / 잔여 ${t-n}</span></div>
+ <div class="tools"><button class="tab ${filter==='all'?'on':''}" data-f="all">전체 <em>${t}</em></button><button class="tab ${filter==='todo'?'on':''}" data-f="todo">미완료 <em>${t-n}</em></button><button class="tab ${filter==='done'?'on':''}" data-f="done">완료 <em>${n}</em></button><span class="sp"></span>
+  <label class="chkall"><input type="checkbox" id="all" ${cnt&&cnt===t-n?'checked':''}>전체 선택</label><button class="go ${cnt?'':'off'}">완료 체크 <span class="n">${cnt}</span></button></div>
+ <table><colgroup><col style="width:7%"><col style="width:20%"><col style="width:6%"><col style="width:16%"><col style="width:6%"><col style="width:8%"><col style="width:10%"><col style="width:11%"><col style="width:16%"></colgroup>
+ <tr><th>No.</th><th>품목명</th><th>두께</th><th>규격</th><th>단위</th><th>수량</th><th>재고</th><th>적요</th><th>처리</th></tr>
+ ${rows.map(([l,i])=>`<tr class="${l[7]?'done':picked.has(i)?'pick':''}"><td><button class="nsel ${picked.has(i)?'on':''} ${l[7]?'dis':''}" data-i="${i}">${i+1}</button></td><td class="l nm">${l[0]}</td><td>${l[1]}</td><td class="l">${l[2]}</td><td>${l[3]}</td><td class="q">${l[4]}</td><td class="l">${l[5]?`<span class="s0">${l[5]}</span>`:''}</td><td class="l">${l[6]}</td><td>${tog(!!l[7],i)}<span class="by">${l[7]||''}</span></td></tr>`).join('')}
+ </table>`;
+ document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===cur));
+ document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(L[i][7])return;picked.has(i)?picked.delete(i):picked.add(i);render();});
+ document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;render();});
+ document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const i=+b.dataset.t;if(L[i][7]&&!confirm((i+1)+'번 완료를 취소할까요?'))return;
+  b.classList.toggle(b.classList.contains('b5c')&&!L[i][7]?'go':'on'); // 움직임을 먼저 보여 주고 표를 다시 그림
+  setTimeout(()=>{if(L[i][7])L[i][7]='';else{L[i][7]='나 오늘';picked.delete(i);}render();},300);});
+ document.getElementById('all').onchange=e=>{picked.clear();if(e.target.checked)L.forEach((l,i)=>{if(!l[7])picked.add(i)});render();};
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{cur=b.dataset.v;render();});
+render();
+</script>
+</body>
+</html>

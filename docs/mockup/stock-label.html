@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>재고 칸 "재고있음" 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#dfe4ec;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433;font-size:13px}
+button{font:inherit;cursor:pointer}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:700}
+.bar b{margin-right:6px}
+.bar button{border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px;font-weight:700}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:9px 18px;line-height:1.6;color:#5b4a14}
+.wrap{padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:1300px;margin:0 auto}
+.panel{background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(15,23,42,.15);padding:16px 18px}
+.panel h3{font-size:13px;color:#3b5bdb;margin-bottom:10px}.panel h3 span{color:#94a3b8;font-weight:600;margin-left:6px}
+table{width:100%;border-collapse:collapse}
+.lk th{font-size:12.5px;color:#5b6b82;text-align:left;padding:9px 8px;border-bottom:1px solid #e3e8f0;background:#f8fafc}
+.lk td{padding:10px 8px;border-bottom:1px solid #eef1f5}
+.wo th{background:#eef1f6;color:#334155;border:1px solid #cfd6e0;padding:6px}
+.wo td{border:1px solid #dfe4ec;padding:7px 8px;height:44px}
+td.nm{font-weight:700}td.q{font-weight:700;text-align:right}
+.now0{color:#b91c1c;font-weight:800;font-size:12.5px}.now1{color:#15803d;font-weight:800;font-size:12.5px}
+.use{display:block;font-size:11px;color:#94a3b8;font-weight:500}
+.tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:800;white-space:nowrap}
+.ok{background:#dcfce7;color:#15803d}.no{background:#fee2e2;color:#b91c1c}.lack{background:#fff1d6;color:#b45309}
+.sub{display:block;font-size:11px;color:#64748b;margin-top:2px;font-weight:500}
+.note{grid-column:1/-1;background:#fff;border-radius:12px;padding:12px 16px;line-height:1.7;color:#475569}
+.note b{color:#1d2433}
+</style>
+</head>
+<body>
+<div class="bar"><b>재고 칸</b>
+ <button data-v="a" class="on">A · 있으면 "재고있음"</button>
+ <button data-v="b">B · 재고있음 / 재고없음</button>
+ <button data-v="c">C · 재고있음 + 작은 수량</button>
+ <button data-v="now">지금(비교)</button>
+</div>
+<div class="desc" id="desc"></div>
+<div class="wrap">
+ <div class="panel"><h3>발주서 조회 팝업<span>재고 칸만 바뀜</span></h3><table class="lk" id="lk"></table></div>
+ <div class="panel"><h3>작업지시서 상세<span>재고 칸만 바뀜</span></h3><table class="wo" id="wo"></table></div>
+ <div class="note"><b>나누는 기준</b> · 재고있음 = 재고 쓰는 품목 중 지금 재고가 1 이상 · 재고없음 = 재고 쓰는 품목인데 재고 0 · 빈칸 = 재고를 안 쓰는 품목(볼트 등) · 이 발주서가 재고를 잡아 둔 품목("60 사용")은 C에서만 작게 보임</div>
+</div>
+<script>
+// 예시 데이터(가짜). [품목명, 수량, 단위, 재고(null=재고 안 쓰는 품목), 이 발주서가 잡아 둔 재고]
+const L=[['C/T COVER(H.D.G)',3,'M',0,0],['CABLE TRAY(H.D.G)',60,'M',300,60],['전산볼트',60,'EA',null,0],['C-CHANNEL(H.D.G)',20,'EA',null,0],['C/T BOX CONN(H.D.G)',10,'EA',0,0],['C/T BOX CONN(H.D.G)',10,'EA',0,0],['C/T V/E(IN) COVER(H.D.G)',5,'EA',0,0],['C/T H/E COVER(H.D.G)',5,'EA',0,0]];
+const D={a:'<b>A · 있으면 "재고있음"</b>: 재고가 있는 품목은 숫자 대신 초록 "재고있음" 알약. 재고 0은 지금처럼 빨간 "0 EA" 그대로.',
+b:'<b>B · 재고있음 / 재고없음</b>: 숫자를 모두 빼고 글자로만. 있으면 초록 "재고있음", 0이면 빨간 "재고없음". 가장 한눈에 들어옴.',
+c:'<b>C · 재고있음 + 작은 수량</b>: B처럼 글자 알약으로 보이고, 밑에 작게 현재고(이 발주서가 잡아 둔 게 있으면 "60 사용")도 같이. 숫자가 필요할 때 대비.',
+now:'<b>지금(비교용)</b>: 현재고 수량과 단위, 0이면 빨강.'};
+let cur='a';
+function cell(l){const st=l[3];if(st===null)return '';
+ if(cur==='now')return `<span class="${st>0?'now1':'now0'}">${st} ${l[2]}</span>${l[4]?`<span class="use">${l[4]} 사용</span>`:''}`;
+ if(cur==='a')return st>0?'<span class="tag ok">재고있음</span>':`<span class="now0">0 ${l[2]}</span>`;
+ if(cur==='b')return st>0?'<span class="tag ok">재고있음</span>':'<span class="tag no">재고없음</span>';
+ return st>0?`<span class="tag ok">재고있음</span><span class="sub">${st} ${l[2]}${l[4]?' · '+l[4]+' 사용':''}</span>`:`<span class="tag no">재고없음</span>`;}
+function render(){
+ document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===cur));
+ document.getElementById('desc').innerHTML=D[cur];
+ document.getElementById('lk').innerHTML='<tr><th>품목명</th><th style="text-align:right">수량</th><th>단위</th><th>재고</th><th>납기일자</th></tr>'+L.map(l=>`<tr><td class="nm">${l[0]}</td><td class="q">${l[1]}</td><td>${l[2]}</td><td>${cell(l)}</td><td>12-16(수)</td></tr>`).join('');
+ document.getElementById('wo').innerHTML='<tr><th>품목명</th><th>단위</th><th>수량</th><th>재고</th><th>처리</th></tr>'+L.map(l=>`<tr><td class="nm">${l[0]}</td><td style="text-align:center">${l[2]}</td><td class="q" style="text-align:center">${l[1]}</td><td>${cell(l)}</td><td style="text-align:center;color:#2f6bff;font-weight:800">◯ 완료하기</td></tr>`).join('');
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{cur=b.dataset.v;render();});render();
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>작업지시서 선택 칸·완료 버튼 — 발주서 조회 기준 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#dfe4ec;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433;font-size:13.5px}
+button{font:inherit;cursor:pointer}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:700;font-size:13px}
+.bar b{margin-right:6px}
+.bar button{border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px;font-weight:700}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:9px 18px;font-size:13px;line-height:1.6;color:#5b4a14}
+.wrap{padding:20px;display:flex;justify-content:center}
+.panel{width:1100px;background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(15,23,42,.15);padding:18px 22px}
+.ref{display:flex;align-items:center;gap:18px;flex-wrap:wrap;background:#f6f8fb;border:1px dashed #cbd5e1;border-radius:10px;padding:10px 14px;margin-bottom:16px;font-size:12.5px;color:#475569}
+.ref b{color:#334155}
+
+/* 발주서 조회와 같은 번호 선택 칸 */
+.nsel{display:inline-grid;place-items:center;width:26px;height:26px;border:1px solid #cad7e7;border-radius:5px;background:#fff;color:#91a0b3;font-size:11px;font-weight:600}
+.nsel.on{background:#2f6bff;border-color:#2f6bff;color:#fff}
+.nsel.dis{opacity:.45;cursor:default}
+.ref .st{display:inline-block;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:700}
+.st.prog{background:#e8f0ff;color:#1d4ed8}.st.done{background:#e2e8f0;color:#475569}
+
+.sum{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.sum .pb{width:240px;height:8px;border-radius:6px;background:#e5e9f0;overflow:hidden}.sum .pb i{display:block;height:100%;background:#16a34a;width:18%}
+.sum .r{margin-left:auto;color:#475569}
+.tools{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.tools .sp{flex:1}
+.chkall{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#334155;cursor:pointer}
+.chkall input{width:18px;height:18px;accent-color:#2f6bff;cursor:pointer}
+
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{background:#eef1f6;color:#334155;font-weight:700;border:1px solid #cfd6e0;padding:6px;font-size:13.5px}
+td{border:1px solid #dfe4ec;padding:7px 8px;text-align:center;height:46px}
+td.l{text-align:left}
+td.nm{font-weight:700;color:#0b1a2b}
+td.q{font-weight:700}
+tr.done td{background:#f3fbf6}
+tr.done td:first-child{box-shadow:inset 4px 0 0 #16a34a}
+tr.pick td{background:#eef4ff}
+.s0{color:#b91c1c;font-weight:800;font-size:12.5px}
+.by{display:block;font-size:11px;color:#17664e;margin-top:3px}
+
+/* 공통 알약 */
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:4px;border-radius:999px;font-weight:700;white-space:nowrap;line-height:1}
+.act{min-width:72px;height:30px;padding:0 14px;font-size:12.5px}
+.tab{height:32px;padding:0 14px;font-size:13px}
+.tab em{font-style:normal;font-size:11.5px;opacity:.75}
+.go{height:34px;padding:0 16px;font-size:13px}
+.go .n{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:999px;font-size:11.5px;padding:0 5px}
+
+/* 시안 A · 연한 알약(발주서 목록 "진행중"·"완료" 상태와 같은 색) */
+.va .act{background:#e8f0ff;color:#1d4ed8;border:1px solid #c9dafc}
+.va .act:hover{background:#dbe7ff}
+.va .act.ok{background:#dcfce7;color:#15803d;border-color:#a7f3c0}
+.va .tab{background:#f1f4f9;color:#475569;border:1px solid transparent}
+.va .tab.on{background:#e8f0ff;color:#1d4ed8;border-color:#c9dafc}
+.va .go{background:#2f6bff;color:#fff;border:0}.va .go .n{background:#ffffff33}
+.va .go.off{background:#eef2f7;color:#94a3b8}.va .go.off .n{background:#e2e8f0}
+
+/* 시안 B · 진한 알약(발주서 "수정" 버튼과 같은 파랑) */
+.vb .act{background:#2f6bff;color:#fff;border:1px solid #2f6bff}
+.vb .act:hover{background:#2459e0}
+.vb .act.ok{background:#dcfce7;color:#15803d;border-color:#a7f3c0}
+.vb .tab{background:#fff;color:#475569;border:1px solid #dfe5ee}
+.vb .tab.on{background:#2f6bff;color:#fff;border-color:#2f6bff}
+.vb .go{background:#2f6bff;color:#fff;border:0}.vb .go .n{background:#ffffff33}
+.vb .go.off{background:#eef2f7;color:#94a3b8}.vb .go.off .n{background:#e2e8f0}
+
+/* 시안 C · 흰 테두리 알약(누를 것만 눈에 띄게, 완료는 진한 초록) */
+.vc .act{background:#fff;color:#2f6bff;border:1.5px solid #2f6bff}
+.vc .act:hover{background:#f0f5ff}
+.vc .act.ok{background:#16a34a;color:#fff;border-color:#16a34a}
+.vc .tab{background:#fff;color:#475569;border:1px solid #dfe5ee}
+.vc .tab.on{background:#1d2433;color:#fff;border-color:#1d2433}
+.vc .go{background:#1d2433;color:#fff;border:0}.vc .go .n{background:#ffffff33}
+.vc .go.off{background:#eef2f7;color:#94a3b8}.vc .go.off .n{background:#e2e8f0}
+.desc i{font-style:normal;color:#92400e}
+</style>
+</head>
+<body>
+<div class="bar"><b>선택 칸 · 완료 버튼</b>
+ <button data-v="a" class="on">시안 A · 연한 알약</button>
+ <button data-v="b">시안 B · 진한 파랑 알약</button>
+ <button data-v="c">시안 C · 흰 테두리 알약</button>
+</div>
+<div class="desc" id="desc"></div>
+<div class="wrap"><div class="panel" id="panel">
+ <div class="ref"><b>발주서 조회 기준 →</b> 선택 칸 <span class="nsel">1</span> 안 고름 <span class="nsel on">1</span> 고름 &nbsp;·&nbsp; 상태 알약 <span class="st prog">진행중</span> <span class="st done">완료</span> &nbsp;·&nbsp; 전체 선택 <label class="chkall"><input type="checkbox" disabled>이 발주서 전체 품목 선택</label></div>
+ <div id="area"></div>
+</div></div>
+<script>
+// 예시 데이터(가짜). [품목명, 두께, 규격, 단위, 수량, 재고, 적요, 완료한 사람]
+const L=[['A-HANGER-NUT','','W40*H40','EA',100,'','',''],['HOR TEE','','W40*H40','EA',20,'','',''],['HOR ELBOW','','W40*H40','EA',20,'','','이출하 12-20'],['R/W JOINER','','W40*H40','EA',110,'','1박스',''],['SUS BAND','','W40*H40','EA','1,800','','',''],['CABLE TRAY(H.D.G)','2.3T','W300*H100','M',27,'0 M','9장',''],['VER ELBOW(O)','','W70*H40','EA',5,'','','이출하 12-19']];
+const picked=new Set([1]);let filter='all';
+const D={a:'<b>시안 A · 연한 알약</b>: 발주서 목록의 "진행중"(연한 파랑)·"완료"(연한 초록) 상태 알약과 같은 색. 화면이 차분하고, 안 한 품목은 "진행중", 누르면 초록 "완료"로 바뀜. 아래 "완료 체크" 묶음 버튼만 진한 파랑.',
+b:'<b>시안 B · 진한 파랑 알약</b>: 발주서 창 "수정" 버튼과 같은 파랑을 알약으로. "진행중"이 진한 파랑이라 할 일이 가장 눈에 잘 띔(현장 태블릿에서 찾기 쉬움). 누르면 연한 초록 "완료".',
+c:'<b>시안 C · 흰 테두리 알약</b>: "진행중"은 흰 바탕+파란 테두리, 누르면 진한 초록 "완료"로 꽉 채워져 "한 것/안 한 것"이 가장 또렷하게 갈림. 필터와 묶음 버튼은 진한 남색.'};
+let cur='a';
+function render(){
+ const n=L.filter(l=>l[7]).length,t=L.length,cnt=picked.size;
+ const rows=L.map((l,i)=>[l,i]).filter(([l])=>filter==='all'||(filter==='done'?l[7]:!l[7]));
+ document.getElementById('area').innerHTML=`<div class="v${cur}">
+ <div class="sum"><b>품목 완료 현황</b><div class="pb"><i></i></div><span class="r">${t}품목 / <b style="color:#15803d">완료 ${n}</b> / 잔여 ${t-n}</span></div>
+ <div class="tools"><button class="pill tab ${filter==='all'?'on':''}" data-f="all">전체 <em>${t}</em></button><button class="pill tab ${filter==='todo'?'on':''}" data-f="todo">미완료 <em>${t-n}</em></button><button class="pill tab ${filter==='done'?'on':''}" data-f="done">완료 <em>${n}</em></button><span class="sp"></span>
+  <label class="chkall"><input type="checkbox" id="all" ${cnt===t-n?'checked':''}>전체 선택</label>
+  <button class="pill go ${cnt?'':'off'}">완료 체크 <span class="n">${cnt}</span></button></div>
+ <table><colgroup><col style="width:7%"><col style="width:21%"><col style="width:6%"><col style="width:17%"><col style="width:6%"><col style="width:8%"><col style="width:10%"><col style="width:11%"><col style="width:14%"></colgroup>
+ <tr><th>No.</th><th>품목명</th><th>두께</th><th>규격</th><th>단위</th><th>수량</th><th>재고</th><th>적요</th><th>처리</th></tr>
+ ${rows.map(([l,i])=>`<tr class="${l[7]?'done':picked.has(i)?'pick':''}"><td><button class="nsel ${picked.has(i)?'on':''} ${l[7]?'dis':''}" data-i="${i}">${i+1}</button></td><td class="l nm">${l[0]}</td><td>${l[1]}</td><td class="l">${l[2]}</td><td>${l[3]}</td><td class="q">${l[4]}</td><td class="l">${l[5]?`<span class="s0">${l[5]}</span>`:''}</td><td class="l">${l[6]}</td><td>${l[7]?`<button class="pill act ok" data-t="${i}" title="누르면 완료 취소">완료</button><span class="by">${l[7]}</span>`:`<button class="pill act" data-t="${i}" title="누르면 완료">진행중</button>`}</td></tr>`).join('')}
+ </table></div>`;
+ document.getElementById('desc').innerHTML=D[cur]+' <i>· 처리 칸 알약은 발주서 조회 상태처럼 "진행중 → 완료". 눌러 보면 바뀌고, 완료를 다시 누르면 취소할지 물어봄.</i>';
+ document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===cur));
+ document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(L[i][7])return;picked.has(i)?picked.delete(i):picked.add(i);render();});
+ document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const i=+b.dataset.t;if(L[i][7]){if(!confirm((i+1)+'번 완료를 취소할까요?'))return;L[i][7]='';}else{L[i][7]='나 오늘';picked.delete(i);}render();});
+ document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;render();});
+ document.getElementById('all').onchange=e=>{picked.clear();if(e.target.checked)L.forEach((l,i)=>{if(!l[7])picked.add(i)});render();};
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{cur=b.dataset.v;render();});
+render();
+</script>
+</body>
+</html>

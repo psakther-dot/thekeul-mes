@@ -397,3 +397,112 @@ body.fw-fullscreen .field-work{border-radius:0;padding:6px!important}
 .fw-paper-summary .fw-sum-bar i{display:block;height:100%;background:#16a34a;border-radius:6px}
 .field-work .fw-paper .fw-detail-table td.fw-act button.fw-act-ok{background:#dcfce7;color:#15803d;border:1px solid #86efac}
 @media print{.fw-paper-summary .fw-sum-bar{display:none}.field-work .fw-paper-meta .fw-due-tag{display:none}}
+/* 작업지시서 상세 팝업(2026-12-21): 목록 위에 띄우고, 화면 아래 "← 뒤로"는 팝업 위에 보이게 */
+.fw-modal{position:fixed;inset:0;z-index:1100;display:flex;align-items:center;justify-content:center;padding:24px 24px 84px;background:rgba(15,30,50,.5)}
+.fw-modal-box.field-work{position:relative;border:0;width:min(1180px,96vw);max-height:100%;overflow:auto;background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(15,30,50,.35);padding:16px 20px 20px}
+.fw-modal-box .fw-modal-close{position:sticky;top:0;float:right;z-index:3;display:flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;margin:-4px -6px 0 8px;padding:0!important;border:0!important;border-radius:50%!important;background:#eef2f7!important;color:#334155!important;font-size:19px!important;font-weight:700;box-shadow:none!important;cursor:pointer}
+.fw-modal-box .fw-modal-close:hover{background:#e3e8f0!important}
+.fw-modal-box .fw-paper{margin:0}
+body:has(.fw-modal){overflow:hidden}
+body:has(.fw-modal) .mes-back-bar{position:fixed;left:0;right:0;bottom:0;z-index:1110}
+@media(max-width:900px){.fw-modal{padding:8px 8px 76px}.fw-modal-box.field-work{width:100%;border-radius:12px;padding:10px 12px 14px}}
+body.fw-fullscreen .fw-modal{padding:0 0 76px}
+body.fw-fullscreen .fw-modal-box.field-work{width:100%;height:100%;border-radius:0}
+@media print{.fw-modal{position:static;padding:0;background:none}.fw-modal-box.field-work{box-shadow:none;overflow:visible;max-height:none;width:auto;padding:0}.fw-modal-close{display:none!important}}
+/* 팝업 안에서 스크롤할 때: 전체 선택·완료 체크 줄을 팝업 맨 위에 딱 붙이고(위 여백만큼 올림), 오른쪽은 닫기(✕) 자리 비움 */
+@media(min-width:700px){
+ .fw-modal-box.field-work:not(#_) .fw-paper-filters{top:-16px;padding-right:54px}
+ .fw-modal-box.field-work:not(#_) .fw-paper-scroll th{top:40px}
+}
+@media(min-width:700px) and (max-width:900px){
+ .fw-modal-box.field-work:not(#_) .fw-paper-filters{top:-10px}
+ .fw-modal-box.field-work:not(#_) .fw-paper-scroll th{top:46px}
+}
+/* 작업지시서 상세: 내용 없는 칸은 "—" 없이 빈칸(2026-12-21 사용자 요청) — 재고 없음 표시도 숨김 */
+.field-work .fw-stock .mes-stock-cell.is-none{visibility:hidden}
+/* 작업지시서 상세 팝업 모양을 시안 1(docs/mockup/workorder-detail.html)과 같게(2026-12-21): 발주서 창과 같은 글꼴, 굵은 품목명·수량, 회색 제목칸, 연한 선 */
+.fw-modal-box.field-work:not(#_){font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433}
+.fw-modal-box.field-work:not(#_) .fw-paper{font-size:13.5px;color:#1d2433}
+.fw-modal-box.field-work:not(#_) .fw-title{align-items:end;border-bottom:3px double #1d2433;padding:6px 0 8px;margin-bottom:12px}
+.fw-modal-box.field-work:not(#_) .fw-title span{font-size:14px;font-weight:800}
+.fw-modal-box.field-work:not(#_) .fw-title span b{font-size:16px;color:#c81e1e;margin-right:4px}
+.fw-modal-box.field-work:not(#_) .fw-title strong{font-size:24px;font-weight:800;letter-spacing:.3em}
+.fw-modal-box.field-work:not(#_) .fw-paper-meta th,.fw-modal-box.field-work:not(#_) .fw-paper-meta td{border:1px solid #cfd6e0;padding:7px 10px;font-size:13.5px;color:#1d2433}
+.fw-modal-box.field-work:not(#_) .fw-paper-meta th{background:#f3f5f8;color:#475569;font-weight:700}
+.fw-modal-box.field-work:not(#_) .fw-paper-meta td strong{font-size:16px;font-weight:800}
+.fw-modal-box.field-work:not(#_) .fw-paper-meta td.fw-due-late strong{color:#b91c1c}
+.fw-modal-box.field-work:not(#_) .fw-paper-meta td.fw-due-soon strong{color:#b45309}
+.fw-modal-box.field-work:not(#_) .fw-paper-meta tr.fw-note-row th{background:#fff1d6;color:#b45309}
+.fw-modal-box.field-work:not(#_) .fw-paper-meta .fw-note{background:#fffaf0;font-size:13.5px}
+.fw-modal-box.field-work:not(#_) .fw-paper-summary,.fw-modal-box.field-work:not(#_) .fw-state-legend{font-size:13.5px}
+.fw-modal-box.field-work:not(#_) .fw-paper-summary>strong{font-weight:800}
+.fw-modal-box.field-work:not(#_) .fw-detail-table{font-size:13.5px}
+.fw-modal-box.field-work:not(#_) .fw-detail-table th{background:#eef1f6;color:#334155;font-size:13.5px;font-weight:700;border-color:#cfd6e0;padding:6px}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td{border-color:#dfe4ec;padding:7px 8px;color:#1d2433}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td strong{font-weight:700;color:#0b1a2b}
+.fw-modal-box.field-work:not(#_) .fw-detail-table:has(td.fw-stock) td:nth-child(6){font-weight:700}
+.fw-modal-box.field-work:not(#_) .fw-detail-table small{font-size:11.5px;font-weight:400;color:#64748b}
+.fw-modal-box.field-work:not(#_) .fw-detail-table .fw-number-check{font-size:13px;font-weight:700}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button{min-width:64px;height:34px;min-height:34px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:800;background:#1e3a5f;color:#fff;border:0}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-act-ok{background:#dcfce7;color:#15803d;border:1px solid #86efac}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act .fw-act-by{font-size:11px;color:#17664e}
+@media(max-width:900px){
+ .fw-modal-box.field-work:not(#_) .fw-paper,.fw-modal-box.field-work:not(#_) .fw-detail-table,.fw-modal-box.field-work:not(#_) .fw-detail-table th,.fw-modal-box.field-work:not(#_) .fw-paper-meta th,.fw-modal-box.field-work:not(#_) .fw-paper-meta td{font-size:14.5px}
+}
+/* 처리 칸 두 칸 알약(2026-12-21 시안 A 작게, docs/mockup/workorder-toggle.html): [진행중|완료] 색 칸이 미끄러짐 */
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;width:100px;min-width:0;height:26px;min-height:26px;padding:2px!important;border-radius:999px!important;background:#eef2f7!important;border:1px solid #dfe5ee!important;box-shadow:none!important;color:#94a3b8;font-size:11px!important;font-weight:700}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg::before{content:"";position:absolute;top:2px;left:2px;width:calc(50% - 2px);height:calc(100% - 4px);border-radius:999px;background:#2f6bff;box-shadow:0 1px 2px rgba(15,23,42,.2);transition:transform .25s ease,background .25s}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg span{position:relative;z-index:1;display:grid;place-items:center;color:#94a3b8;transition:color .25s}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg span:first-child{color:#fff}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg.is-on::before{transform:translateX(100%);background:#16a34a}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg.is-on span:first-child{color:#94a3b8}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg.is-on span:last-child{color:#fff}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg:disabled{opacity:.6}
+/* 번호 선택 칸: 발주서 조회와 같은 26px 칸(고르면 파랑) */
+.fw-modal-box.field-work:not(#_) .fw-detail-table .fw-number-check{width:26px;height:26px;min-height:26px;padding:0;border:1px solid #cad7e7;border-radius:5px;background:#fff;color:#91a0b3;font-size:11px;font-weight:600;box-shadow:none}
+.fw-modal-box.field-work:not(#_) .fw-detail-table .fw-number-check[aria-checked=true]{background:#2f6bff;border-color:#2f6bff;color:#fff}
+.fw-modal-box.field-work:not(#_) .fw-detail-table .fw-number-check:disabled{opacity:.45}
+/* 전체·미완료·완료: 알약(고른 것 파랑) */
+.fw-modal-box.field-work:not(#_) .fw-paper-filters>div[role=group] button{min-height:32px;height:32px;padding:0 14px!important;border-radius:999px!important;background:#fff!important;color:#475569!important;border:1px solid #dfe5ee!important;font-size:13px!important;font-weight:700}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters>div[role=group] button[aria-pressed=true]{background:#2f6bff!important;color:#fff!important;border-color:#2f6bff!important}
+/* 전체 선택: 발주서 조회처럼 체크칸 + 글자 */
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions button.fw-pick-all{min-height:32px;height:32px;min-width:0;padding:0 6px!important;background:transparent!important;border:0!important;color:#334155!important;font-size:13px!important;font-weight:600;gap:7px}
+.fw-modal-box.field-work:not(#_) .fw-pick-all .fw-pick-box{width:18px;height:18px;border:1.5px solid #94a3b8;border-radius:4px;background:#fff;display:inline-grid;place-items:center;font-size:12px;color:#fff}
+.fw-modal-box.field-work:not(#_) .fw-pick-all[aria-pressed=true] .fw-pick-box{background:#2f6bff;border-color:#2f6bff}
+/* 완료 체크: 파란 알약, 고른 게 없으면 연한 회색 */
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit{min-height:34px;height:34px;min-width:0;padding:0 16px!important;border-radius:999px!important;background:#2f6bff!important;color:#fff!important;border:0!important;font-size:13px!important;font-weight:700}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit .fw-pick-count{min-width:20px;height:20px;border-radius:999px;background:#ffffff33;color:#fff;font-size:11.5px;display:inline-grid;place-items:center;padding:0 5px}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit:disabled{background:#eef2f7!important;color:#94a3b8!important;opacity:1}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit:disabled .fw-pick-count{background:#e2e8f0;color:#94a3b8}
+/* 알약 움직임 조금 더(2026-12-21 사용자 요청): 누르는 순간 살짝 눌림, 색 칸은 통통 튀듯이 미끄러짐 */
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg{transition:transform .12s ease}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg:active:not(:disabled){transform:scale(.93)}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg::before{transition:transform .38s cubic-bezier(.34,1.56,.64,1),background .3s ease}
+.fw-modal-box.field-work:not(#_) .fw-detail-table tr td{transition:background .35s ease}
+@media(prefers-reduced-motion:reduce){.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg,.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-seg::before{transition:none;animation:none}}
+/* 처리 칸 동그라미 체크(2026-12-21 workorder-tap.html 3번) + 되돌리기 */
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act .fw-ck{display:inline-flex;align-items:center;gap:7px;min-width:0;width:auto;height:32px;min-height:32px;padding:0 13px 0 5px!important;border-radius:999px!important;border:1.5px solid #2f6bff!important;background:#fff!important;color:#2f6bff!important;font-size:12.5px!important;font-weight:800;box-shadow:0 2px 6px rgba(47,107,255,.18)!important;transition:transform .12s ease,background .25s,color .25s,border-color .25s;white-space:nowrap}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act .fw-ck i{width:21px;height:21px;border-radius:50%;border:2px solid #2f6bff;display:grid;place-items:center;font-style:normal;font-size:12px;line-height:1;color:transparent;transition:all .25s}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-ck:hover:not(:disabled){background:#f0f5ff!important}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-ck:hover:not(:disabled) i{color:#93b4ff}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-ck:active:not(:disabled){transform:scale(.94)}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-ck:disabled{opacity:.55}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act .fw-ck.is-on{border-color:#16a34a!important;background:#16a34a!important;color:#fff!important;box-shadow:none!important;animation:fw-ck-pop .35s cubic-bezier(.34,1.56,.64,1)}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act .fw-ck.is-on i{border-color:#fff;background:#fff;color:#16a34a}
+@keyframes fw-ck-pop{0%{transform:scale(.9)}100%{transform:scale(1)}}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-undo{display:block;margin:2px auto 0;min-width:0;width:auto;height:auto;min-height:0;padding:1px 4px!important;border:0!important;background:none!important;box-shadow:none!important;color:#94a3b8!important;font-size:11px!important;font-weight:500;text-decoration:underline;cursor:pointer}
+.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act button.fw-undo:hover:not(:disabled){color:#475569!important}
+@media(prefers-reduced-motion:reduce){.fw-modal-box.field-work:not(#_) .fw-detail-table td.fw-act .fw-ck{transition:none;animation:none}}
+/* 묶음 완료 버튼도 처리 칸과 같은 동그라미 체크 모양(2026-12-21) */
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit{gap:7px;height:34px;min-height:34px;padding:0 8px 0 5px!important;background:#fff!important;color:#2f6bff!important;border:1.5px solid #2f6bff!important;box-shadow:0 2px 6px rgba(47,107,255,.18)!important;font-size:13px!important;font-weight:800;transition:transform .12s ease,background .2s}
+.fw-modal-box.field-work:not(#_) .fw-pick-submit .fw-ck-dot{width:22px;height:22px;border-radius:50%;border:2px solid #2f6bff;display:grid;place-items:center;font-style:normal;font-size:12px;line-height:1;color:transparent;transition:all .2s}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit:hover:not(:disabled){background:#f0f5ff!important}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit:hover:not(:disabled) .fw-ck-dot{color:#93b4ff}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit:active:not(:disabled){transform:scale(.95)}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit .fw-pick-count{background:#2f6bff;color:#fff}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit:disabled{background:#fff!important;color:#94a3b8!important;border-color:#d5dce6!important;box-shadow:none!important}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit:disabled .fw-ck-dot{border-color:#cbd5e1}
+.fw-modal-box.field-work:not(#_) .fw-paper-filters .fw-pick-actions .fw-pick-submit:disabled .fw-pick-count{background:#eef2f7;color:#94a3b8}
+/* 재고 칸 "재고있음" 알약(2026-12-21 시안 C) */
+.field-work .fw-paper .fw-detail-table .mes-stock-cell b.mes-stock-tag{display:inline-block;border-radius:999px;padding:2px 9px;background:#dcfce7;color:#15803d;font-size:11.5px;font-weight:800;line-height:1.4}
+.field-work .fw-paper .fw-detail-table .mes-stock-cell small{font-size:11px;color:#64748b}

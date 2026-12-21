@@ -23,5 +23,7 @@ export function StockCell({row}:{row?:OrderStockRow;qty?:number}){
  if(!row)return <span className="mes-stock-cell is-none">—</span>;
  const u=row.unit,avail=Math.max(0,row.on_hand-row.reserved);
  const tip=`현재고 ${fmt(row.on_hand)} ${u}`+(row.reserved>0?` · 발주서들이 잡아 둔 양 ${fmt(row.reserved)} · 쓸 수 있는 양 ${fmt(avail)}`:'')+(row.safety_qty>0?` · 안전재고 ${fmt(row.safety_qty)}`:'');
- return <span className="mes-stock-cell" title={tip}><b className={row.on_hand<=0?'is-out':'is-ok'}>{fmt(row.on_hand)} {u}</b>{row.this_qty>0&&<small>{fmt(row.this_qty)} 사용</small>}</span>;
+ // 2026-12-21 사용자 선택 시안 C(docs/mockup/stock-label.html): 재고 있으면 초록 "재고있음" + 밑에 작게 현재고(· N 사용). 재고 0은 "눈만 아프다"고 해서 빈칸.
+ if(row.on_hand<=0&&row.this_qty<=0)return <span className="mes-stock-cell is-empty" title={tip}/>;
+ return <span className="mes-stock-cell" title={tip}><b className="mes-stock-tag">재고있음</b><small>{fmt(row.on_hand)} {u}{row.this_qty>0?` · ${fmt(row.this_qty)} 사용`:''}</small></span>;
 }
