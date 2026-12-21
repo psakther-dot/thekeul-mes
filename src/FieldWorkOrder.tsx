@@ -349,9 +349,8 @@ export default function FieldWorkOrder(props:Props){
    if(all)return '<tr>'+base+cols.map(code=>{if(!stagesOf(line).includes(code))return '<td class="c none">—</td>';const d=round(done(line.id,code));return doneAt(line,code)?'<td class="c ok">완료</td>':'<td class="r">'+(d>0?esc(format(d)):'')+'</td>';}).join('')+'</tr>';
    return '<tr>'+base+'<td>'+esc(line.item_note||'')+'</td></tr>';
   }).join('');
-  const dd=(()=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(order.due_date||'');if(!m)return '';const t=new Date();t.setHours(0,0,0,0);const n=Math.round((new Date(+m[1],+m[2]-1,+m[3]).getTime()-t.getTime())/864e5);return n<0?(-n)+'일 지남':n===0?'오늘':n+'일 남음';})();
   const info='<table class="info"><colgroup><col style="width:15%"><col style="width:35%"><col style="width:15%"><col></colgroup><tbody>'
-   +'<tr><th>거래처명</th><td class="big">'+esc(order.customer)+'</td><th>납기일자</th><td class="big">'+esc(order.due_date||'미정')+(dd?'<span class="tag">'+esc(dd)+'</span>':'')+'</td></tr>'
+   +'<tr><th>거래처명</th><td class="big">'+esc(order.customer)+'</td><th>납기일자</th><td class="big">'+esc(order.due_date||'미정')+'</td></tr>'
    +'<tr><th>프로젝트</th><td colspan="3">'+esc(order.project||'')+'</td></tr>'
    +'<tr><th>거래처 담당자</th><td>'+esc(order.customer_contact||'')+'</td><th>당사 담당자</th><td>'+esc(order.our_contact||'')+'</td></tr>'
    +'<tr><th>현장주소</th><td>'+esc(order.site_address||'')+'</td><th>운임부담</th><td>'+esc(order.freight_terms||'')+'</td></tr>'
@@ -366,8 +365,7 @@ export default function FieldWorkOrder(props:Props){
    +'.hd .no{text-align:right;font-size:16px;font-weight:800}.hd .no b{display:block;font-size:13px;font-weight:700}.hd .no small{display:block;font-size:11px;font-weight:400}'
    +'table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:7px 9px;text-align:left;vertical-align:middle}th{font-weight:700;text-align:center;white-space:nowrap}'
    +'.info{margin-bottom:12px}.info .big{font-size:15px;font-weight:800}.info .note{font-weight:700}'
-   +'.tag{display:inline-block;margin-left:7px;border:1px solid #000;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700;vertical-align:2px}'
-   +'.sum{font-size:13px;font-weight:700;margin:0 0 6px}.items thead th{border-bottom:2px solid #000}.items td b{font-weight:800}.items .q{font-weight:800;white-space:nowrap}'
+      +'.sum{font-size:13px;font-weight:700;margin:0 0 6px}.items thead th{border-bottom:2px solid #000}.items td b{font-weight:800}.items .q{font-weight:800;white-space:nowrap}'
    +'small{font-size:11.5px}.wn{font-weight:700}.stk{display:inline-block;border:1px solid #000;border-radius:3px;padding:0 5px;font-size:11px;font-weight:700;white-space:nowrap}'
    +'.c{text-align:center}.r{text-align:right;white-space:nowrap}.ok{font-weight:700}.none{color:#999}'
    +'.foot{position:fixed;left:0;right:0;bottom:0;text-align:center;font-size:13px}'
