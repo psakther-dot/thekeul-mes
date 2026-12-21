@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>품목관리 대분류 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--blue:#2f6bff;--ink:#1d2433;--sub:#64748b;--line:#dfe5ee}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#f4f6fa;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;padding:22px 28px 60px}
+button,select,input{font:inherit}
+button{cursor:pointer}
+.pick{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.pick b{font-size:15px;margin-right:6px}
+.pick button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 16px;font-weight:700;color:#475569}
+.pick button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.desc{color:var(--sub);font-size:12.5px;margin:-6px 0 14px;line-height:1.6}
+.card{background:#fff;border:1px solid #e6ecf4;border-radius:14px;padding:20px 22px;box-shadow:0 3px 18px rgba(27,56,97,.035)}
+.head h2{font-size:18px;font-weight:800}
+.head p{color:var(--sub);font-size:12.5px;margin-top:4px}
+.kpis{display:flex;gap:10px;margin:14px 0 4px}
+.kpis div{border:1px solid #eef0f5;border-radius:10px;padding:10px 14px;display:flex;gap:18px;align-items:center}
+.kpis b{font-size:12.5px;color:#475569}.kpis strong{font-size:18px}
+.tools{display:flex;align-items:center;gap:8px;margin:12px 0 10px;flex-wrap:wrap}
+.field{position:relative;flex:1;min-width:180px;max-width:340px}
+.field input{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px 0 30px;font-size:12.5px;background:#fff}
+.field::before{content:"⌕";position:absolute;left:10px;top:50%;transform:translateY(-52%);color:#94a3b8;font-size:15px}
+.seg{display:inline-flex;background:#f1f4f9;border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:650;color:#64748b;display:inline-flex;gap:6px;align-items:center}
+.seg button i{font-style:normal;background:#e2e8f0;color:#475569;border-radius:9px;padding:0 7px;font-size:11px;line-height:17px}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,30,60,.12)}
+.seg button.on i{background:var(--blue);color:#fff}
+.tw{border:1px solid #e9edf3;border-radius:10px;overflow:auto}
+table{width:100%;border-collapse:collapse}
+th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:12px;text-align:left;padding:10px;border-bottom:1px solid #e9edf3;white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid #f1f4f8;white-space:nowrap}
+.code{display:inline-block;background:#f1f4f9;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700;color:#475569}
+.sm{color:var(--sub);font-size:11.5px}
+.pill{display:inline-flex;align-items:center;height:24px;padding:0 10px;border:1px solid var(--line);border-radius:12px;font-size:11px;font-weight:700;color:#94a3b8}
+.pill.on{background:#16a34a;border-color:#16a34a;color:#fff}
+.cat{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700}
+.cat.tray{background:#e0f2fe;color:#0369a1}.cat.duct{background:#fef3c7;color:#b45309}.cat.etc{background:#f1f5f9;color:#475569}
+.pg{display:flex;align-items:center;gap:10px;margin:0 0 8px;color:var(--sub);font-size:12.5px}
+.pg b{color:var(--ink)}
+.note{margin-top:14px;color:var(--sub);font-size:12px;line-height:1.7}
+.note b{color:var(--ink)}
+
+/* 시안 1: 큰 대분류 탭 + 중분류 칩 */
+.big{display:flex;gap:8px;margin:14px 0 0;flex-wrap:wrap}
+.big button{flex:1;min-width:150px;border:1px solid #e6ecf4;background:#fff;border-radius:12px;padding:12px 14px;text-align:left;display:flex;justify-content:space-between;align-items:center}
+.big button b{font-size:14px}.big button small{display:block;color:var(--sub);font-size:11px;font-weight:600;margin-top:2px}
+.big button strong{font-size:17px;color:#475569}
+.big button.on{border-color:var(--blue);background:#f3f7ff;box-shadow:0 0 0 1px var(--blue) inset}
+.big button.on strong{color:var(--blue)}
+.chips{display:flex;gap:6px;margin:10px 0 0;flex-wrap:wrap;align-items:center}
+.chips span{color:var(--sub);font-size:12px;margin-right:2px}
+.chips button{border:1px solid var(--line);background:#fff;border-radius:16px;padding:4px 12px;font-size:12px;font-weight:700;color:#475569}
+.chips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.chips.mats button.on{background:#0f766e;border-color:#0f766e}
+.mat{display:inline-block;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:700;background:#ecfdf5;color:#0f766e}
+
+/* 시안 2: 왼쪽 분류 목록 */
+.split{display:grid;grid-template-columns:210px 1fr;gap:14px;margin-top:12px}
+.tree{border:1px solid #e9edf3;border-radius:10px;padding:8px;align-self:start}
+.tree h4{font-size:12px;color:var(--sub);margin:4px 6px 8px}
+.tree button{display:flex;width:100%;justify-content:space-between;border:0;background:none;border-radius:8px;padding:8px 10px;font-weight:700;color:#334155;text-align:left}
+.tree button small{color:#94a3b8;font-weight:600}
+.tree button.sub{padding-left:24px;font-weight:600;font-size:12.5px}
+.tree button.on{background:#eef4ff;color:var(--blue)}
+.tree button:hover:not(.on){background:#f7f9fc}
+
+/* 시안 3: 드롭다운 */
+.dd{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:#fff;font-weight:700;color:#334155}
+.dd.on{border-color:var(--blue);color:var(--blue);background:#f3f7ff}
+</style>
+</head>
+<body>
+<div class="pick"><b>품목관리 대분류 시안</b>
+ <button data-v="1" class="on">시안 1 · 큰 탭 + 작은 칩</button>
+ <button data-v="2">시안 2 · 왼쪽 분류 목록</button>
+ <button data-v="3">시안 3 · 고르기 칸(작게)</button>
+</div>
+<p class="desc" id="desc"></p>
+
+<div class="card" id="card">
+ <div class="head"><h2>품목관리</h2><p>미리보기용 가짜 데이터. 대분류·검색·필터를 바꾸면 1페이지로 돌아갑니다.</p></div>
+ <div class="kpis"><div><b>이카운트 품목</b><strong id="kAll"></strong></div><div><b>재고 사용</b><strong style="color:#15803d">1,259</strong></div></div>
+ <div id="catTop"></div>
+ <div id="body"></div>
+ <p class="note">
+  · 이카운트에는 품목 분류가 비어 있어서, <b>품목명 앞글자</b>로 나눕니다. 예: "C/T …" → 트레이, "C/D …" → 덕트.<br>
+  · 지금 생각한 나눔: <b>트레이</b> = C/T, M/T, CABLE TRAY… / <b>덕트</b> = C/D, P/D, CABLE DUCT…, PERFORATED DUCT… / <b>기타</b> = 나머지(브라켓·형강·소모품 등).<br>
+  · <b>재질</b>은 품목명 끝 괄호로 나눕니다. "GI+분"·"G.I+분체"처럼 줄여 쓴 것도 같은 재질로 묶습니다.<br>
+  · <b>확인 부탁</b>: P/D, M/T가 각각 무엇인지, 트레이·덕트 말고 더 나눌 대분류(예: 부속·구매품)가 있는지 알려 주세요. 이름과 나눔은 나중에도 바꿀 수 있습니다.<br>
+  · 품목이 41만 개라 DB에서 나눠 가져와야 해서, 품목 목록 함수에 "대분류" 조건을 하나 더 넣습니다(테스트 DB에 넣기 전에 여쭤봅니다).
+ </p>
+</div>
+
+<script>
+const DESC={
+ 1:'[고른 시안] 큰 대분류 탭(전체·트레이·덕트·기타) → 세부 칩(C/T·M/T…) → 재질 칩(GI·GI+분체·HR·HR+분체·H.D.G·P/M·기타). 셋을 함께 걸 수 있고 숫자는 그 조건의 품목 수입니다. 표에 재질 칸도 보입니다.',
+ 2:'표 왼쪽에 분류 목록을 세로로 둡니다. 대분류 밑에 세부 분류가 들여쓰기로 보입니다. 분류가 많아져도 정리가 잘 되지만 표 폭이 좁아집니다.',
+ 3:'검색칸 앞에 "대분류" 고르기 칸 하나만 둡니다. 화면이 가장 덜 바뀌지만, 어떤 분류가 있는지 열어 봐야 압니다.'
+};
+const CATS=[
+ {k:'all',t:'전체',sub:'모든 품목'},
+ {k:'tray',t:'트레이',sub:'C/T · M/T · CABLE TRAY',parts:[['C/T','C/T'],['M/T','M/T'],['CABLE TRAY','CABLE TRAY']]},
+ {k:'duct',t:'덕트',sub:'C/D · P/D · CABLE DUCT',parts:[['C/D','C/D'],['P/D','P/D'],['CABLE DUCT','CABLE DUCT'],['PERFORATED','PERFORATED DUCT']]},
+ {k:'etc',t:'기타',sub:'브라켓 · 형강 · 소모품'}
+];
+const parts={tray:['C/T','M/T','CABLE TRAY'],duct:['C/D','P/D','CABLE DUCT','PERFORATED']};
+const words={'C/T':['H/E COVER','STRAIGHT','ELBOW','TEE','CROSS','REDUCER'],'M/T':['BOX CONN','STRAIGHT','ELBOW'],'CABLE TRAY':['(GI)','(HR)'],'C/D':['BOX ANGLE CONN','STRAIGHT','V/E COVER(OUT)','ELBOW'],'P/D':['H/C COVER','STRAIGHT','TEE'],'CABLE DUCT':['(GI)','(HR)','(P/M)'],'PERFORATED':['DUCT(GI)','DUCT(GI+분체)']};
+const MATS=['GI','GI+분체','HR','HR+분체','H.D.G','P/M'];
+const etcN=['브라켓','ㄷ-형강','H-빔','앵글','베이스판','절연테이프','용접장갑','보강대'];
+const data=[];let n=1;
+for(const p of Object.keys(words)){const cnt={'C/D':70,'P/D':50,'C/T':36,'M/T':8,'CABLE TRAY':3,'CABLE DUCT':3,'PERFORATED':2}[p];for(let i=0;i<cnt;i++){const w=words[p][i%words[p].length];const mt=MATS[(i*7+p.length)%MATS.length];data.push({cd:'X'+String(n++).padStart(5,'0'),mat:mt,name:p+' '+w.replace(/\(.*\)$/,'')+'('+mt+')',spec:(100+(i%6)*50)+'*'+(50+(i%3)*25)+'*1.6T',unit:'EA',part:p,cat:p==='C/T'||p==='M/T'||p==='CABLE TRAY'?'tray':'duct',on:i%9===0});}}
+for(let i=0;i<10;i++)data.push({cd:'X'+String(n++).padStart(5,'0'),mat:'기타',name:etcN[i%etcN.length],spec:(40+i*5)+'*'+(40+i*5),unit:i%3?'EA':'M',part:'',cat:'etc',on:i%4===0});
+data.sort((a,b)=>a.cd<b.cd?-1:1);
+let v=1,cat='all',part='',mat='',q='',page=0;const size=20;
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('ko-KR');
+const SCALE=1000; // 화면 숫자는 실제 규모처럼 보이게(가짜)
+const count=(c,p,m=mat)=>data.filter(x=>(c==='all'||x.cat===c)&&(!p||x.part===p)&&(!m||x.mat===m)).length*SCALE;
+function rows(){return data.filter(x=>(cat==='all'||x.cat===cat)&&(!part||x.part===part)&&(!mat||x.mat===mat)&&(x.name+x.cd+x.spec).toUpperCase().includes(q.toUpperCase()));}
+function tableHtml(){const r=rows(),from=r.length?page*size+1:0,to=Math.min(r.length,(page+1)*size);
+ const label=(cat==='all'?'':(' · '+CATS.find(c=>c.k===cat).t+(part?' › '+part:'')))+(mat?' · 재질 '+mat:'');
+ return `<div class="pg">전체 <b>${fmt(r.length*SCALE)}</b>개 중 <b>${from}–${to}</b><span class="sm">${label}</span></div><div class="tw"><table><thead><tr><th>재고 사용</th><th>품목코드</th><th>대분류</th><th>품목명</th><th>재질</th><th>규격</th><th>단위</th></tr></thead><tbody>${r.slice(page*size,(page+1)*size).map(x=>`<tr><td><span class="pill ${x.on?'on':''}">${x.on?'사용':'안 씀'}</span></td><td><span class="code">${x.cd}</span></td><td><span class="cat ${x.cat}">${CATS.find(c=>c.k===x.cat).t}</span></td><td><b>${x.name}</b></td><td><span class="mat">${x.mat}</span></td><td class="sm">${x.spec}</td><td>${x.unit}</td></tr>`).join('')||'<tr><td colspan="7" class="sm" style="text-align:center;padding:30px">조건에 맞는 품목이 없습니다.</td></tr>'}</tbody></table></div>`;}
+const tools=(extra='')=>`<div class="tools">${extra}<label class="field"><input id="q" value="${q}" placeholder="품목코드·품목명·규격"></label><span class="seg"><button class="on">전체</button><button>재고 사용</button><button>재고 안 씀</button></span></div>`;
+function render(){
+ $('kAll').textContent=fmt(count('all'));
+ const tab=CATS.find(c=>c.k===cat);
+ if(v===1){
+  $('catTop').innerHTML=`<div class="big">${CATS.map(c=>`<button data-c="${c.k}" class="${c.k===cat?'on':''}"><span><b>${c.t}</b><small>${c.sub}</small></span><strong>${fmt(count(c.k))}</strong></button>`).join('')}</div>`+
+   (tab.parts?`<div class="chips"><span>세부</span><button data-p="" class="${!part?'on':''}">${tab.t} 전체</button>${tab.parts.map(([p,t])=>`<button data-p="${p}" class="${part===p?'on':''}">${t} <span class="sm" style="color:inherit;opacity:.7">${fmt(count(cat,p))}</span></button>`).join('')}</div>`:'')+
+   `<div class="chips mats"><span>재질</span><button data-m="" class="${!mat?'on':''}">전체</button>${[...MATS,'기타'].map(m=>`<button data-m="${m}" class="${mat===m?'on':''}">${m} <span class="sm" style="color:inherit;opacity:.7">${fmt(count(cat,part,m))}</span></button>`).join('')}</div>`;
+  $('body').innerHTML=tools()+tableHtml();
+ }
+ if(v===2){
+  $('catTop').innerHTML='';
+  const tree=CATS.map(c=>`<button data-c="${c.k}" class="${c.k===cat&&!part?'on':''}">${c.t}<small>${fmt(count(c.k))}</small></button>`+(c.parts&&(cat===c.k)?c.parts.map(([p,t])=>`<button class="sub ${part===p?'on':''}" data-c="${c.k}" data-p="${p}">${t}<small>${fmt(count(c.k,p))}</small></button>`).join(''):'')).join('');
+  $('body').innerHTML=`<div class="split"><div class="tree"><h4>대분류</h4>${tree}</div><div>${tools()}${tableHtml()}</div></div>`;
+ }
+ if(v===3){
+  $('catTop').innerHTML='';
+  const opts=CATS.map(c=>`<option value="${c.k}|" ${c.k===cat&&!part?'selected':''}>${c.k==='all'?'대분류: 전체':c.t} (${fmt(count(c.k))})</option>`+(c.parts?c.parts.map(([p,t])=>`<option value="${c.k}|${p}" ${c.k===cat&&part===p?'selected':''}>　└ ${t} (${fmt(count(c.k,p))})</option>`).join(''):'')).join('');
+  $('body').innerHTML=tools(`<select id="dd" class="dd ${cat!=='all'?'on':''}">${opts}</select>`)+tableHtml();
+  $('dd').onchange=e=>{[cat,part]=e.target.value.split('|');page=0;render();};
+ }
+ document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{cat=b.dataset.c;part=b.dataset.p||'';page=0;render();});
+ document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mat=b.dataset.m;page=0;render();});
+ document.querySelectorAll('.chips [data-p]').forEach(b=>b.onclick=()=>{part=b.dataset.p;page=0;render();});
+ const qi=$('q');qi.oninput=e=>{q=e.target.value;page=0;const pos=qi.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(pos,pos);};
+}
+document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{v=Number(b.dataset.v);document.querySelectorAll('.pick button').forEach(x=>x.classList.toggle('on',x===b));$('desc').textContent=DESC[v];render();});
+$('desc').textContent=DESC[1];render();
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {useBackLayer} from './backNav';
 import {Pager,savedPageSize,type StockItem} from './StockBoard';
@@ -10,7 +10,19 @@ import './stockBoard.css';
 // 이카운트 품목 전체를 쪽 나눔으로 보여 주고 품목마다 "재고 사용" 알약 버튼으로 켜고 끔(2026-12-18 사용자 요청). 필터: 전체 / 재고 사용 / 재고 안 씀 / 코드 없는 재고 품목.
 // DB: supabase/migrations/20261218120000_stock_item_code.sql, 20261218150000_stock_product_toggle.sql
 type Product={prod_cd:string;prod_des:string;size_des:string|null;unit:string|null};
-type PRow={prod_cd:string;prod_des:string;size_des:string|null;unit:string|null;stock_id:string|null;active:boolean;kind:'완제품'|'구매품'|null;stock_unit:string|null;safety_qty:number|null;note:string|null;on_hand:number|null};
+type PRow={prod_cd:string;prod_des:string;size_des:string|null;unit:string|null;stock_id:string|null;active:boolean;kind:'완제품'|'구매품'|null;stock_unit:string|null;safety_qty:number|null;note:string|null;on_hand:number|null;part?:string|null;mat?:string|null};
+// 대분류·세부·재질(2026-12-22 사용자 요청, 시안 docs/mockup/item-category.html 1번 + 재질). 이카운트 분류가 비어 있어 품목명으로 나눔.
+// DB: supabase/migrations/20261222100000_stock_product_category.sql (세부 = 품목명 앞글자, 재질 = 품목명 끝 괄호)
+type Cat='all'|'tray'|'duct'|'etc';
+const CATS:{k:Cat;t:string;sub:string;parts?:[string,string][]}[]=[
+ {k:'all',t:'전체',sub:'모든 품목'},
+ {k:'tray',t:'트레이',sub:'C/T · M/T · CABLE TRAY',parts:[['C/T','C/T'],['M/T','M/T'],['CABLE TRAY','CABLE TRAY']]},
+ {k:'duct',t:'덕트',sub:'C/D · P/D · CABLE DUCT',parts:[['C/D','C/D'],['P/D','P/D'],['CABLE DUCT','CABLE DUCT'],['PERFORATED','PERFORATED DUCT']]},
+ {k:'etc',t:'기타',sub:'브라켓 · 형강 · 소모품 등'},
+];
+const MATS=['GI','GI+분체','HR','HR+분체','H.D.G','P/M','기타'];
+type Group={p:string|null;m:string;n:number};
+const catOf=(part:string|null|undefined):Cat=>!part?'etc':CATS.find(c=>c.parts?.some(([k])=>k===part))?.k||'etc';
 // 여러 품목 한 번에 켜기/끄기(2026-12-21 사용자 요청). DB: 20261221090000_stock_product_bulk.sql
 type Bulk={on:boolean;rows:PRow[];unit:string;loading:boolean;all:boolean};
 const MAX_BULK=2000;
@@ -28,6 +40,12 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
  const[view,setView]=useState<'all'|'used'|'unused'|'nocode'>('all');
  const[page,setPage]=useState(0);
  const[size,setSize]=useState(savedPageSize); // 한 페이지 개수(20·50·100)
+ const[cat,setCat]=useState<Cat>('all');
+ const[part,setPart]=useState('');
+ const[mat,setMat]=useState('');
+ const[groups,setGroups]=useState<Group[]|null>(null); // 세부·재질별 품목 수(검색어·재고 사용 필터 반영). null = 아직 없음
+ const[catOk,setCatOk]=useState(true); // 테스트 DB에 대분류 함수가 아직 없으면 false(대분류 칸 숨김)
+ const countsKey=useRef('');
  const[prows,setProws]=useState<PRow[]>([]);
  const[ptotal,setPtotal]=useState(0);
  const[allTotal,setAllTotal]=useState<number|null>(null);
@@ -59,13 +77,18 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
  // 이카운트 품목 목록(검색어는 잠깐 멈춘 뒤 찾음)
  useEffect(()=>{if(view==='nocode')return;let live=true;const t=setTimeout(async()=>{
   setPloading(true);
-  const r=await db.rpc('list_mes_stock_products',{p_term:q,p_filter:view,p_offset:page*size,p_limit:size});
+  // 탭·칩 숫자(groups)는 검색어·필터가 바뀔 때만 다시 셈(쪽 넘기기·대분류 바꾸기는 안 셈)
+  const key=JSON.stringify([q,view,reloadKey]);const counts=catOk&&countsKey.current!==key;
+  let r=catOk?await db.rpc('list_mes_stock_products',{p_term:q,p_filter:view,p_offset:page*size,p_limit:size,p_cat:cat,p_part:part,p_mat:mat,p_counts:counts})
+   :await db.rpc('list_mes_stock_products',{p_term:q,p_filter:view,p_offset:page*size,p_limit:size});
   if(!live)return;
+  // 대분류 DB 변경 전이면(새 값을 모르는 함수) 예전 방식으로 다시
+  if(r.error&&catOk&&/p_cat|function|schema cache/i.test(r.error.message)){setCatOk(false);setPloading(false);return;}
   if(r.error){setMsg('품목 목록을 불러오지 못했습니다: '+r.error.message);setProws([]);setPtotal(0);}
-  else{const d=r.data as {total:number;rows:PRow[]};setProws((d.rows||[]).map(x=>({...x,on_hand:x.on_hand==null?null:Number(x.on_hand),safety_qty:x.safety_qty==null?null:Number(x.safety_qty)})));setPtotal(Number(d.total||0));if(view==='all'&&!q.trim())setAllTotal(Number(d.total||0));}
+  else{const d=r.data as {total:number;rows:PRow[];groups?:Group[]|null};if(counts&&d.groups){countsKey.current=key;setGroups(d.groups.map(g=>({...g,n:Number(g.n)})));}setProws((d.rows||[]).map(x=>({...x,on_hand:x.on_hand==null?null:Number(x.on_hand),safety_qty:x.safety_qty==null?null:Number(x.safety_qty)})));setPtotal(Number(d.total||0));if(view==='all'&&!q.trim()&&cat==='all'&&!part&&!mat)setAllTotal(Number(d.total||0));}
   setPloading(false);
- },q.trim()?350:0);return()=>{live=false;clearTimeout(t);};},[db,q,view,page,size,reloadKey]);
- useEffect(()=>{setPage(0);setSel(new Map());},[q,view]);
+ },q.trim()?350:0);return()=>{live=false;clearTimeout(t);};},[db,q,view,page,size,reloadKey,cat,part,mat,catOk]);
+ useEffect(()=>{setPage(0);setSel(new Map());},[q,view,cat,part,mat]);
  useEffect(()=>{setPage(0);},[size]);
 
  // 고른 품목(쪽을 넘겨도 유지) 또는 검색 결과 전체를 한 번에 켜기/끄기
@@ -78,7 +101,7 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
   setBulk({on,rows:[],unit:'',loading:true,all});
   const got:PRow[]=[];
   for(let off=0;off<Math.min(ptotal,MAX_BULK);off+=200){
-   const r=await db.rpc('list_mes_stock_products',{p_term:q,p_filter:view,p_offset:off,p_limit:200});
+   const r=await db.rpc('list_mes_stock_products',catOk?{p_term:q,p_filter:view,p_offset:off,p_limit:200,p_cat:cat,p_part:part,p_mat:mat,p_counts:false}:{p_term:q,p_filter:view,p_offset:off,p_limit:200});
    if(r.error){setBulkErr('검색 결과를 불러오지 못했습니다: '+r.error.message);break;}
    const d=r.data as {rows:PRow[]};got.push(...(d.rows||[]));if((d.rows||[]).length<200)break;
   }
@@ -128,6 +151,12 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
  const rows=items.filter(x=>!x.item_code&&(!s||has(x.item_name,s)||has(x.spec,s)));
  const cnt={all:allTotal,used:items.filter(x=>x.item_code&&x.active).length,unused:allTotal==null?null:allTotal-items.filter(x=>x.item_code&&x.active).length,nocode:items.filter(x=>!x.item_code).length};
 
+ // 탭·칩 숫자: 고른 대분류·세부·재질 조건으로 groups를 더함
+ const gCount=(c:Cat,p:string,m:string)=>groups?groups.filter(g=>(p?g.p===p:c==='all'||catOf(g.p)===c)&&(!m||g.m===m)).reduce((a,g)=>a+g.n,0):null;
+ const nf=(n:number|null)=>n==null?'…':fmt(n);
+ const curCat=CATS.find(c=>c.k===cat)!;
+ const filtered=!!q.trim()||cat!=='all'||!!mat;
+
  function edit(x:StockItem&{moves:number}){setFound(null);setTerm('');setForm({id:x.id,item_code:x.item_code||'',item_name:x.item_name,spec:x.spec,unit:x.unit,kind:x.kind,safety_qty:String(x.safety_qty),note:x.note,active:x.active,used:x.moves>0||x.reserved>0,picking:false});}
  async function search(){
   const t=term.trim();if(!t||searching)return;
@@ -162,6 +191,11 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
   <div className="sk-kpis">
    {([['all','k1','이카운트 품목','전체'],['used','k3','재고 사용','알약 켠 품목'],['unused','k4','재고 안 씀','알약 끈 품목'],...(cnt.nocode?[['nocode','k2','코드 없는 재고','코드 연결이 필요해요']]:[])] as [typeof view,string,string,string][]).map(([v,c,t,sub])=><button key={v} type="button" className={c+(view===v?' on':'')} aria-pressed={view===v} onClick={()=>setView(v)}><span><b>{t}</b><small>{sub}</small></span><strong>{cnt[v]==null?'…':fmt(cnt[v]!)}</strong></button>)}
   </div>
+  {catOk&&view!=='nocode'&&<>
+   <div className="sk-cats" role="group" aria-label="대분류">{CATS.map(c=><button key={c.k} type="button" className={cat===c.k?'on':''} aria-pressed={cat===c.k} onClick={()=>{setCat(c.k);setPart('');}}><span><b>{c.t}</b><small>{c.sub}</small></span><strong>{nf(gCount(c.k,'',mat))}</strong></button>)}</div>
+   {curCat.parts&&<div className="sk-chips" role="group" aria-label="세부 분류"><span>세부</span><button type="button" className={!part?'on':''} aria-pressed={!part} onClick={()=>setPart('')}>{curCat.t} 전체</button>{curCat.parts.map(([k,t])=><button key={k} type="button" className={part===k?'on':''} aria-pressed={part===k} onClick={()=>setPart(k)}>{t} <i>{nf(gCount(cat,k,mat))}</i></button>)}</div>}
+   <div className="sk-chips is-mat" role="group" aria-label="재질"><span>재질</span><button type="button" className={!mat?'on':''} aria-pressed={!mat} onClick={()=>setMat('')}>전체</button>{MATS.map(m=><button key={m} type="button" className={mat===m?'on':''} aria-pressed={mat===m} onClick={()=>setMat(m)}>{m} <i>{nf(gCount(cat,part,m))}</i></button>)}</div>
+  </>}
   <div className="sk-tools">
    <label className="sk-field is-wide"><input value={q} placeholder="품목코드·품목명·규격 (? = 아무 글자, 예: 2HSB40*40*?H2.0)" aria-label="품목 검색" onChange={e=>setQ(e.target.value)}/></label>
    <span className="sk-seg" role="group" aria-label="재고 사용 필터">{([['all','전체'],['used','재고 사용'],['unused','재고 안 씀']] as const).map(([k,t])=><button key={k} type="button" className={view===k?'on':''} aria-pressed={view===k} onClick={()=>setView(k)}>{t}</button>)}</span>
@@ -173,19 +207,19 @@ export default function StockItemMaster({db,canEdit,focusId,onFocusDone}:{db:Sup
    <button type="button" className="sk-btn sm grn" disabled={!sel.size||busy} onClick={()=>void openBulk(true,false)}>선택 품목 재고 사용 켜기</button>
    <button type="button" className="sk-btn sm" disabled={!sel.size||busy} onClick={()=>void openBulk(false,false)}>선택 품목 끄기</button>
    {sel.size>0&&<button type="button" className="sk-btn sm ghost" onClick={()=>setSel(new Map())}>선택 해제</button>}
-   {q.trim()&&ptotal>0&&view!=='used'&&<button type="button" className="sk-btn sm pri" disabled={busy||ptotal>MAX_BULK} title={ptotal>MAX_BULK?`검색 결과가 ${fmt(MAX_BULK)}개를 넘어요. 검색어를 더 자세히 넣으세요.`:undefined} onClick={()=>void openBulk(true,true)}>검색 결과 {fmt(ptotal)}개 모두 켜기</button>}
-   {q.trim()&&ptotal>0&&view==='used'&&<button type="button" className="sk-btn sm" disabled={busy||ptotal>MAX_BULK} onClick={()=>void openBulk(false,true)}>검색 결과 {fmt(ptotal)}개 모두 끄기</button>}
+   {filtered&&ptotal>0&&view!=='used'&&<button type="button" className="sk-btn sm pri" disabled={busy||ptotal>MAX_BULK} title={ptotal>MAX_BULK?`${q.trim()?'검색 결과':'고른 분류'}가 ${fmt(MAX_BULK)}개를 넘어요. 검색어나 분류를 더 좁혀 주세요.`:undefined} onClick={()=>void openBulk(true,true)}>{q.trim()?'검색 결과':'고른 분류'} {fmt(ptotal)}개 모두 켜기</button>}
+   {filtered&&ptotal>0&&view==='used'&&<button type="button" className="sk-btn sm" disabled={busy||ptotal>MAX_BULK} onClick={()=>void openBulk(false,true)}>{q.trim()?'검색 결과':'고른 분류'} {fmt(ptotal)}개 모두 끄기</button>}
   </div>}
   {view==='nocode'?<div className="sk-table"><p className="sk-sub" style={{margin:'8px 12px'}}>예전에 품목명으로 만든 재고 품목입니다. 줄을 눌러 <b>이카운트 코드 연결</b>을 해 주세요.</p><table><thead><tr><th>품목코드</th><th>구분</th><th>품목명</th><th>규격</th><th>단위</th><th className="num">안전재고</th><th className="num">현재고</th><th>사용</th></tr></thead>
    <tbody>{loading?<tr><td colSpan={8} className="sk-empty">불러오는 중…</td></tr>:!rows.length?<tr><td colSpan={8} className="sk-empty">코드 없는 재고 품목이 없습니다.</td></tr>:rows.map(x=><tr key={x.id} className={'sk-row'+(x.active?'':' is-off')} onClick={()=>canEdit&&edit(x)} title={canEdit?'품목 정보 수정':undefined}>
     <td><span className="sk-st low">코드 없음</span></td><td><span className={'sk-kd '+(x.kind==='구매품'?'buy':'fg')}>{x.kind}</span></td><td><b>{x.item_name}</b></td><td className="sk-sub">{x.spec}</td><td>{x.unit}</td>
     <td className="num sk-sub">{fmt(x.safety_qty)}</td><td className="num"><b>{fmt(x.on_hand)}</b> <small>{x.unit}</small></td><td>{x.active?<small>사용</small>:<small className="sk-sub">사용 안 함</small>}</td></tr>)}</tbody></table></div>
-  :<>{prows.length>0&&<Pager top total={ptotal} page={page} size={size} onPage={setPage} onSize={setSize} busy={ploading}/>}<div className="sk-table"><table className={ploading?'is-loading':''}><thead><tr>{canEdit&&<th className="sk-ck"><input type="checkbox" aria-label="이 쪽 품목 모두 선택" checked={pageAll} disabled={!prows.length} onChange={pickPage}/></th>}<th>재고 사용</th><th>품목코드</th><th>품목명</th><th>규격</th><th>단위</th><th>구분</th><th className="num">안전재고</th><th className="num">현재고</th></tr></thead>
-   <tbody>{ploading&&!prows.length?<tr><td colSpan={canEdit?9:8} className="sk-empty">불러오는 중…</td></tr>:!prows.length?<tr><td colSpan={canEdit?9:8} className="sk-empty">{view==='used'?'재고 사용을 켠 품목이 없습니다. "전체"에서 알약을 켜세요.':'조건에 맞는 품목이 없습니다.'}</td></tr>:prows.map(p=>{const x=p.stock_id?items.find(i=>i.id===p.stock_id):undefined;const u=p.stock_unit||String(p.unit||'').toUpperCase();
+  :<>{prows.length>0&&<Pager top total={ptotal} page={page} size={size} onPage={setPage} onSize={setSize} busy={ploading}/>}<div className="sk-table"><table className={ploading?'is-loading':''}><thead><tr>{canEdit&&<th className="sk-ck"><input type="checkbox" aria-label="이 쪽 품목 모두 선택" checked={pageAll} disabled={!prows.length} onChange={pickPage}/></th>}<th>재고 사용</th><th>품목코드</th>{catOk&&<th>대분류</th>}<th>품목명</th>{catOk&&<th>재질</th>}<th>규격</th><th>단위</th><th>구분</th><th className="num">안전재고</th><th className="num">현재고</th></tr></thead>
+   <tbody>{ploading&&!prows.length?<tr><td colSpan={(canEdit?9:8)+(catOk?2:0)} className="sk-empty">불러오는 중…</td></tr>:!prows.length?<tr><td colSpan={(canEdit?9:8)+(catOk?2:0)} className="sk-empty">{view==='used'?'재고 사용을 켠 품목이 없습니다. "전체"에서 알약을 켜세요.':'조건에 맞는 품목이 없습니다.'}</td></tr>:prows.map(p=>{const x=p.stock_id?items.find(i=>i.id===p.stock_id):undefined;const u=p.stock_unit||String(p.unit||'').toUpperCase();
     return <tr key={p.prod_cd} className={(p.active?'is-on':'')+(sel.has(p.prod_cd)?' is-picked':'')+(p.active&&x&&canEdit?' sk-row':'')} onClick={()=>{if(p.active&&x&&canEdit)edit(x);}} title={p.active&&x&&canEdit?'품목 정보 수정(안전재고·메모 등)':undefined}>
      {canEdit&&<td className="sk-ck" onClick={e=>{e.stopPropagation();pickRow(p);}}><input type="checkbox" aria-label={`${p.prod_cd} 선택`} checked={sel.has(p.prod_cd)} onClick={e=>e.stopPropagation()} onChange={()=>pickRow(p)}/></td>}
      <td onClick={e=>e.stopPropagation()}><button type="button" role="switch" aria-checked={p.active} aria-label={`${p.prod_cd} 재고 사용`} className={'sk-pill'+(p.active?' on':'')} disabled={!canEdit||busy} onClick={()=>void toggle(p)}><i/>{p.active?'사용':'안 씀'}</button></td>
-     <td><span className="sk-code">{p.prod_cd}</span></td><td><b>{p.prod_des}</b></td><td className="sk-sub">{p.size_des}</td><td>{p.active?u:p.unit}</td>
+     <td><span className="sk-code">{p.prod_cd}</span></td>{catOk&&<td>{(()=>{const c=catOf(p.part);return <span className={'sk-cat '+c}>{CATS.find(x=>x.k===c)!.t}</span>;})()}</td>}<td><b>{p.prod_des}</b></td>{catOk&&<td>{p.mat&&p.mat!=='기타'?<span className="sk-mat">{p.mat}</span>:<small className="sk-sub">—</small>}</td>}<td className="sk-sub">{p.size_des}</td><td>{p.active?u:p.unit}</td>
      <td onClick={e=>e.stopPropagation()}>{p.active?<span className="sk-seg sm">{(['완제품','구매품'] as const).map(k=><button key={k} type="button" className={p.kind===k?'on':''} disabled={!canEdit||busy} onClick={()=>void setKindOf(p,k)}>{k}</button>)}</span>:<small className="sk-sub">—</small>}</td>
      <td className="num sk-sub">{p.active?fmt(Number(p.safety_qty||0)):'—'}</td><td className="num">{p.active?<><b>{fmt(Number(p.on_hand||0))}</b> <small>{u}</small></>:<small className="sk-sub">{p.stock_id&&Number(p.on_hand||0)!==0?fmt(Number(p.on_hand))+' '+u:'—'}</small>}</td></tr>;})}</tbody></table></div>
   <Pager total={ptotal} page={page} size={size} onPage={setPage} onSize={setSize} busy={ploading}/></>}

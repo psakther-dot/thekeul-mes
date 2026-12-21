@@ -171,3 +171,23 @@
 .sk:not(#_) .sk-sizes{display:inline-flex;background:#f1f4f9;border-radius:8px;padding:2px}
 .sk:not(#_) .sk-sizes button{height:auto;border:0;background:transparent;border-radius:6px;padding:4px 9px;font-size:11.5px;font-weight:700;color:#64748b;cursor:pointer;margin:0}
 .sk:not(#_) .sk-sizes button.on{background:#fff;color:var(--sk-ink);box-shadow:0 1px 3px rgba(20,30,60,.12)}
+/* 품목관리 대분류·세부·재질(2026-12-22, 시안 item-category.html 1번) */
+.sk:not(#_) .sk-cats{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
+.sk:not(#_) .sk-cats button{flex:1;min-width:150px;height:auto;display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #e6ecf4;border-radius:12px;background:#fff;padding:11px 14px;text-align:left;cursor:pointer;color:var(--sk-ink);margin:0}
+.sk:not(#_) .sk-cats button span{display:flex;flex-direction:column;gap:2px}
+.sk:not(#_) .sk-cats button b{font-size:14px}
+.sk:not(#_) .sk-cats button small{color:var(--sk-sub);font-size:11px;font-weight:600}
+.sk:not(#_) .sk-cats button strong{font-size:17px;color:#475569}
+.sk:not(#_) .sk-cats button:hover:not(.on){background:#f8fafd}
+.sk:not(#_) .sk-cats button.on{border-color:var(--sk-blue);background:#f3f7ff;box-shadow:0 0 0 1px var(--sk-blue) inset}
+.sk:not(#_) .sk-cats button.on strong{color:var(--sk-blue)}
+.sk:not(#_) .sk-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 0}
+.sk:not(#_) .sk-chips>span{color:var(--sk-sub);font-size:12px;min-width:30px}
+.sk:not(#_) .sk-chips button{height:28px;border:1px solid var(--sk-line);border-radius:16px;background:#fff;padding:0 12px;font-size:12px;font-weight:700;color:#475569;cursor:pointer;margin:0}
+.sk:not(#_) .sk-chips button i{font-style:normal;font-weight:600;opacity:.65;margin-left:2px}
+.sk:not(#_) .sk-chips button.on{background:var(--sk-ink);border-color:var(--sk-ink);color:#fff}
+.sk:not(#_) .sk-chips.is-mat button.on{background:#0f766e;border-color:#0f766e}
+.sk:not(#_) .sk-cat{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;background:#f1f5f9;color:#475569}
+.sk:not(#_) .sk-cat.tray{background:#e0f2fe;color:#0369a1}
+.sk:not(#_) .sk-cat.duct{background:#fef3c7;color:#b45309}
+.sk:not(#_) .sk-mat{display:inline-block;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:700;background:#ecfdf5;color:#0f766e;white-space:nowrap}
