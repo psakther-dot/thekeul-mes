@@ -332,3 +332,16 @@
 .order-lookup:not(#_) .mes-stock-cell b.mes-stock-tag{display:inline-block;border-radius:999px;padding:2px 9px;background:#dcfce7;color:#15803d;font-size:11.5px;font-weight:800;line-height:1.4}
 .order-lookup:not(#_) .mes-stock-cell small{font-weight:500;color:#64748b}
 .order-lookup:not(#_) .mes-stock-cell.is-none{visibility:hidden} /* 재고 안 쓰는 품목도 빈칸(재고 0을 빈칸으로 바꾸면서 맞춤) */
+/* 발주서 조회 팝업 금액(2026-12-21 시안 C): "₩ 금액 보기"를 눌러야 단가·공급가액·부가세 칸과 합계 줄이 펼쳐짐 */
+.order-lookup:not(#_) .mes-lookup-money-btn{margin-left:10px;height:30px;padding:0 13px;border-radius:999px;border:1.5px solid #c9d9ff;background:#fff;color:#2f6bff;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+.order-lookup:not(#_) .mes-lookup-money-btn:hover{background:#f0f5ff}
+.order-lookup:not(#_) .mes-lookup-money-btn.is-on{background:#2f6bff;border-color:#2f6bff;color:#fff}
+.order-lookup:not(#_) .mes-ecount-details.is-tidy.show-money .mes-lookup-line>span:nth-child(11),
+.order-lookup:not(#_) .mes-ecount-details.is-tidy.show-money .mes-lookup-line>span:nth-child(12),
+.order-lookup:not(#_) .mes-ecount-details.is-tidy.show-money .mes-lookup-line>span:nth-child(13){display:flex!important;justify-content:flex-end;font-variant-numeric:tabular-nums}
+.order-lookup:not(#_) .mes-ecount-details .mes-money.is-zero{color:#cbd5e1}
+@media(min-width:1251px){.order-lookup:not(#_) .mes-ecount-details.is-tidy.show-money:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{grid-template-columns:52px 104px minmax(150px,2fr) minmax(105px,1.4fr) 58px 52px 60px 46px 92px 84px 100px 84px 91px var(--oc-note) var(--oc-dw)}}
+@media(max-width:1250px){.order-lookup:not(#_) .mes-ecount-details.is-tidy.show-money:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{grid-template-columns:44px 65px minmax(110px,2fr) minmax(90px,1.4fr) 48px 44px 46px 34px 84px 72px 90px 74px 78px var(--oc-note) var(--oc-dw)}}
+@media(max-width:900px){.order-lookup:not(#_) .mes-ecount-details.is-tidy.show-money:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{min-width:1010px}}
+.order-lookup:not(#_) .mes-lookup-money-total{background:#f3f7ff;font-weight:800;border-top:2px solid #c9d9ff}
+.order-lookup:not(#_) .mes-lookup-money-total .mes-money-sum{color:#1e40af;white-space:nowrap}

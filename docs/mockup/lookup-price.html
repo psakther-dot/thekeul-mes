@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>발주서 조회 팝업 금액 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#dfe4ec;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433;font-size:13px}
+button{font:inherit;cursor:pointer}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:700}
+.bar b{margin-right:6px}
+.bar button{border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px;font-weight:700}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:9px 18px;line-height:1.6;color:#5b4a14}
+.box{max-width:1180px;margin:22px auto;background:#fff;border-radius:16px;box-shadow:0 12px 40px rgba(15,23,42,.18);padding:20px 22px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.card{border:1px solid #e3e8f0;border-radius:12px;padding:10px 12px;background:#fbfcfe}
+.card i{display:block;font-style:normal;font-size:11.5px;color:#64748b;font-weight:700;margin-bottom:3px}
+.card b{font-size:14px}
+.card.money{background:#f3f7ff;border-color:#c9d9ff}
+.card.money .tot{font-size:18px;color:#1e40af}
+.card.money small{display:block;color:#64748b;font-size:11.5px;margin-top:2px}
+.hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.hd b{font-size:15px}.hd b span{color:#2f6bff}
+.tg{border:1px solid #c9d9ff;background:#fff;color:#2f6bff;border-radius:999px;padding:5px 12px;font-weight:800;font-size:12px}
+.tg.on{background:#2f6bff;color:#fff}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:#5b6b82;text-align:left;padding:9px 8px;border-bottom:1px solid #e3e8f0;background:#f8fafc;white-space:nowrap}
+td{padding:10px 8px;border-bottom:1px solid #eef1f5;white-space:nowrap}
+td.nm{font-weight:700}.r{text-align:right}
+td.m{font-variant-numeric:tabular-nums}
+.zero{color:#cbd5e1}
+tfoot td{background:#f3f7ff;font-weight:800;border-top:2px solid #c9d9ff}
+.stk{display:inline-block;border-radius:999px;background:#dcfce7;color:#15803d;font-size:11px;font-weight:800;padding:1px 8px}
+.lock{margin-top:14px;color:#64748b;font-size:12px}
+</style>
+</head>
+<body>
+<div class="bar"><b>발주서 조회 · 금액</b>
+ <button data-v="a" class="on">A · 표에 금액 3칸 + 합계 줄</button>
+ <button data-v="b">B · 위 카드에 합계 + 표엔 금액 1칸</button>
+ <button data-v="c">C · "금액 보기" 눌러야 펼침</button>
+</div>
+<div class="desc" id="desc"></div>
+<div class="box" id="box"></div>
+<script>
+// 가짜 데이터: [품목명, 규격, 수량, 단위, 단가, 재고]
+const L=[['C/T COVER(H.D.G)','W300F',3,'M',18500,0],['CABLE TRAY(H.D.G)','W200*H100',60,'M',24000,1],['전산볼트','3/8 3M',60,'EA',1200,0],['C-CHANNEL(H.D.G)','41*41*L3000',20,'EA',15800,0],['C/T BOX CONN(H.D.G)','W300*H100',10,'EA',9500,0],['C/T V/E(IN) COVER(H.D.G)','W200F',5,'EA',0,0]];
+const f=n=>n.toLocaleString('ko-KR');
+const sup=l=>l[2]*l[4],vat=l=>Math.round(sup(l)*0.1);
+const S=L.reduce((a,l)=>a+sup(l),0),V=L.reduce((a,l)=>a+vat(l),0);
+const D={a:'<b>A · 표에 금액 3칸 + 합계 줄</b>: 예전처럼 단가·공급가액·부가세 칸을 다시 보여 주고, 표 맨 아래에 합계 줄. 단가가 0인 품목은 회색 "0". 이카운트 발주서와 가장 비슷.',
+b:'<b>B · 위 카드에 합계 + 표엔 금액 1칸</b>: 위쪽 정보 카드 옆에 "금액" 카드(합계, 밑에 공급가액·부가세). 표에는 공급가액 한 칸만 넣어 표가 덜 넓어짐.',
+c:'<b>C · "금액 보기" 눌러야 펼침</b>: 평소엔 금액이 안 보이다가 표 위 [₩ 금액 보기]를 누르면 단가·공급가액·부가세 칸과 합계 줄이 나타남. 옆에 사람이 있을 때 금액이 바로 안 보임.'};
+let cur='a',open=false;
+function render(){
+ document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===cur));
+ document.getElementById('desc').innerHTML=D[cur]+' <br>※ 세 시안 모두 단가 볼 권한(관리자·영업)이 있는 사람에게만 보이고, 현장용 발주서 조회에는 안 나옴.';
+ const money=cur==='a'||(cur==='c'&&open);
+ const one=cur==='b';
+ let h=`<div class="cards"><div class="card"><i>거래처</i><b>(주)한빛전기</b></div><div class="card"><i>프로젝트</i><b>세종 물류센터 신축공사</b></div><div class="card"><i>일정</i><b>발주 12-11 · 납기 12-16</b></div>`+(one?`<div class="card money"><i>금액 (부가세 포함)</i><b class="tot">₩${f(S+V)}</b><small>공급가액 ${f(S)} · 부가세 ${f(V)}</small></div>`:`<div class="card"><i>당사 담당</i><b>박지훈 대리</b></div>`)+`</div>`;
+ h+=`<div class="hd"><b>품목 <span>${L.length}</span></b>${cur==='c'?`<button class="tg ${open?'on':''}" id="tg">₩ 금액 ${open?'숨기기':'보기'}</button>`:''}</div>`;
+ h+=`<table><thead><tr><th>No.</th><th>품목명</th><th>규격</th><th class="r">수량</th><th>단위</th><th>재고</th>${money?'<th class="r">단가</th><th class="r">공급가액</th><th class="r">부가세</th>':''}${one?'<th class="r">공급가액</th>':''}<th>납기일자</th></tr></thead><tbody>`;
+ h+=L.map((l,i)=>`<tr><td>${i+1}</td><td class="nm">${l[0]}</td><td>${l[1]}</td><td class="r"><b>${l[2]}</b></td><td>${l[3]}</td><td>${l[5]?'<span class="stk">재고있음</span>':''}</td>${money?`<td class="r m ${l[4]?'':'zero'}">${f(l[4])}</td><td class="r m ${l[4]?'':'zero'}">${f(sup(l))}</td><td class="r m ${l[4]?'':'zero'}">${f(vat(l))}</td>`:''}${one?`<td class="r m ${l[4]?'':'zero'}">${f(sup(l))}</td>`:''}<td>12-16(수)</td></tr>`).join('');
+ h+='</tbody>';
+ if(money)h+=`<tfoot><tr><td colspan="6">합계</td><td></td><td class="r m">${f(S)}</td><td class="r m">${f(V)}</td><td class="m" style="color:#1e40af">총 ₩${f(S+V)}</td></tr></tfoot>`;
+ h+='</table>';
+ document.getElementById('box').innerHTML=h;
+ const t=document.getElementById('tg');if(t)t.onclick=()=>{open=!open;render();};
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{cur=b.dataset.v;open=false;render();});render();
+</script>
+</body>
+</html>
