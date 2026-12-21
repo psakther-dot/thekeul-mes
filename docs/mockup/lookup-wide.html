@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>발주서 조회 — PC 넓은 화면 정리 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--ink:#1d2433;--sub:#64748b;--mute:#94a3b8;--line:#e3e8f0;--blue:#2f6bff}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#cfd6e0;color:var(--ink);font-size:13px;letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 20px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar b{margin-right:8px}
+.bar button{border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px;font-weight:700;font-size:12.5px}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.bar .sep{width:1px;height:22px;background:#475569;margin:0 6px}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:9px 20px;font-size:13px;color:#5b4a14;line-height:1.6}
+.desc b{color:#1d2433}
+.stage{width:1920px;height:1000px;position:relative;margin:0 auto;background:#f4f6fa;overflow:hidden}
+.side{position:absolute;left:0;top:0;bottom:0;width:210px;background:#fff;border-right:1px solid var(--line);padding:18px 14px}
+.side .logo{font-weight:800;color:#1d4ed8;font-size:15px;margin-bottom:22px}
+.side div.m{padding:9px 10px;border-radius:8px;color:#334155;font-weight:600;margin-bottom:3px}
+.side div.m.on{background:#e8efff;color:#1d4ed8}
+.main{position:absolute;left:210px;right:0;top:0;bottom:0;padding:22px 28px}
+.main h1{font-size:22px;margin-bottom:16px}
+.dim{position:absolute;inset:0;background:rgba(15,23,42,.45)}
+.pop{position:absolute;top:28px;left:50%;transform:translateX(-50%);background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.3);padding:18px 24px 22px;max-height:944px;overflow:hidden}
+.ph{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid #eef1f6;margin-bottom:12px}
+.no{background:#eaf1ff;color:#1d4ed8;font-weight:800;font-size:12px;border-radius:6px;padding:3px 8px}
+.ph strong{font-size:18px}.ph strong span{color:var(--sub);font-weight:600}
+.due{border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;font-weight:700;font-size:11.5px;border-radius:12px;padding:2px 9px}
+.hb{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-weight:700;font-size:12px;color:#334155}
+.hb.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.x{margin-left:auto;width:34px;height:34px;border-radius:50%;background:#eef1f6;display:grid;place-items:center;font-size:16px;color:#475569}
+small.l{display:block;font-size:11.5px;font-weight:600;color:#8a93a6;margin-bottom:2px}
+.empty{color:#b3bccb}
+.card{border:1px solid var(--line);border-radius:12px;background:#fff;padding:11px 15px;min-width:0}
+.card h5{font-size:12px;color:#3b5bdb;margin-bottom:6px}
+.cust b{font-size:18px}.cust .pj{color:#475569}
+.ci{display:grid;grid-template-columns:1fr 1fr;gap:16px}.ci .pp{border-left:1px solid #eef1f6;padding-left:16px;display:flex;flex-direction:column;gap:6px}
+.when{background:#fbfcfe}.when .r{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}.when .r span{color:var(--sub);font-weight:700;font-size:12px}.when .r b{font-size:14.5px}.when .r.big b{font-size:19px;color:#b91c1c}
+.dd{float:right;background:#fef2f2;color:#b91c1c;border-radius:10px;padding:1px 9px;font-weight:800;font-size:11.5px}
+.btn{display:inline-block;margin-left:5px;border:1px solid var(--line);border-radius:6px;padding:0 7px;font-size:11px;font-weight:700;color:#475569;background:#fff}
+.btn.map{color:#03a94d;border-color:#b7e4c7}
+.note{background:#fff7e6;border-color:#fde2a8}.note h5{color:#b45309}.note .v{color:#92400e;font-weight:800}
+.mini{display:flex;gap:8px;align-items:center;border:1px dashed var(--line);border-radius:10px;padding:6px 12px;color:var(--mute);font-size:12px;background:#fcfdfe}
+.mini b{color:#64748b;font-size:12px}
+/* 품목 표 */
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{background:#f6f8fb;color:#475569;font-weight:700;font-size:12px;text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid #eef1f6;white-space:nowrap}
+td.nm{font-weight:700}
+td.n,th.n{text-align:right}
+.bx{display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid #d5dbe5;border-radius:5px;color:#64748b;font-size:11px}
+.pg{display:inline-block;width:46px;height:4px;background:#eef1f6;border-radius:3px;vertical-align:middle;margin-right:4px}
+.out{color:#b91c1c;font-weight:800}.ok{color:#15803d;font-weight:800}
+.tw{border:1px solid #cfd6e0;border-radius:10px;overflow:hidden}
+.ih{display:flex;align-items:center;gap:8px;margin:14px 0 8px}.ih h4{font-size:14px}.ih em{color:#2f6bff;font-style:normal;font-weight:800}.ih span{color:var(--sub);font-size:12px}
+.ih .r{margin-left:auto;display:flex;gap:8px}.chk{border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12px;color:#94a3b8;background:#fff}
+.dw{color:#2563eb;font-size:11px;font-weight:700;border:1px solid #c7d7fe;border-radius:5px;padding:0 5px;margin-left:6px}
+.ruler{position:absolute;left:0;right:0;bottom:0;height:26px;background:repeating-linear-gradient(90deg,transparent 0 99px,rgba(239,68,68,.35) 99px 100px);pointer-events:none;display:none}
+/* 목록 */
+.lst{background:#fff;border-radius:14px;padding:18px 22px;border:1px solid var(--line)}
+.lst .flt{display:flex;gap:10px;margin-bottom:12px}.lst .flt div{border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--mute);flex:1}
+.st{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:800;background:#e8efff;color:#1d4ed8}
+.late{display:inline-block;background:#fef2f2;color:#b91c1c;border-radius:8px;padding:0 6px;font-size:11px;font-weight:700;margin-left:4px}
+.v{display:none}
+</style>
+</head>
+<body>
+<div class="bar">
+ <b>발주서 팝업</b>
+ <button data-v="p0" class="on">지금 모양</button>
+ <button data-v="p1">시안 1 · 폭 줄이고 빈칸 접기</button>
+ <button data-v="p2">시안 2 · 왼쪽 정보 + 오른쪽 품목</button>
+ <button data-v="p3">시안 3 · 정보 한 줄 + 표 열 정리</button>
+ <span class="sep"></span><b>발주서 목록</b>
+ <button data-v="l0">지금 모양</button>
+ <button data-v="l1">시안 4 · 목록 칸 폭 정리</button>
+</div>
+<div class="desc" id="desc"></div>
+
+<div class="stage" id="stage">
+ <div class="side"><div class="logo">THEKEUL MES</div><div class="m">운영 대시보드</div><div class="m">발주서 등록</div><div class="m on">발주서 조회</div><div class="m">작업지시서</div><div class="m">출고관리</div><div class="m">후처리 관리</div><div class="m">재고관리</div></div>
+ <div class="main"><h1>발주서 조회</h1><div id="listArea"></div></div>
+ <div class="dim" id="dim"></div>
+ <div id="popArea"></div>
+</div>
+
+<script>
+// 예시 데이터(가짜)
+const L=[['C/T COVER(H.D.G)','W300F','2.3T','','M',3,'0 M','out'],['CABLE TRAY(H.D.G)','W200*H100','1.8T','251','M',60,'300 M','ok'],['전산볼트','3/8 3M','','','EA',60,'',''],['C-CHANNEL(H.D.G)','41*41*L3000','2.0T','','EA',20,'',''],['C/T BOX CONN(H.D.G)','W300*H100','1.8T','','EA',10,'0 EA','out'],['C/T BOX CONN(H.D.G)','W200*H100','1.8T','','EA',10,'0 EA','out'],['C/T V/E(IN) COVER(H.D.G)','W200F','1.8T','','EA',5,'0 EA','out'],['HOR ELBOW(H.D.G)','W300*H100','1.8T','','EA',4,'','']];
+const stock=(s,c)=>s?`<span class="${c}">${s}</span>`:'<span class="empty">—</span>';
+const head=(extra='')=>`<div class="ph"><span class="no">S-0</span><strong>(주)가나전기 <span>· (주)가나전기</span></strong><span class="due">⏱ 납기 12-16(수) · D+5</span><button class="hb">진행도 상세보기</button><button class="hb pri">✎ 수정</button>${extra}<span class="x">✕</span></div>`;
+const custCard=`<div class="card cust"><h5>👤 거래처</h5><div class="ci"><div><b>(주)가나전기</b><div class="pj">(주)가나전기</div></div><div class="pp"><div><small class="l">거래처 담당자</small>홍길동 실장님</div><div><small class="l">당사 담당자</small>김철수 부장 010-0000-0000</div></div></div></div>`;
+const whenCard=`<div class="card when"><h5>📅 일정</h5><div class="r"><span>발주일자</span><b>2026-12-11</b></div><div class="r big"><span>납기일자</span><b>12-16(수)</b></div><span class="dd">5일 지남</span></div>`;
+const addr='목포시 ○○로 64번길 6 홍길동 실장님 010-0000-0000';
+const siteCard=`<div class="card"><div style="display:grid;grid-template-columns:2fr 1fr;gap:14px"><div><h5>📍 현장주소</h5>${addr}<span class="btn">복사</span><span class="btn map">🗺 지도</span></div><div><h5>🚚 운임부담</h5>가나청구</div></div></div>`;
+const itemsHead=`<div class="ih"><h4>품목 <em>8</em></h4><span>· 완료 0 / 8</span><div class="r"><span class="chk">☐ 이 발주서 전체 품목 선택</span><span class="chk">선택 0품목 출고요청</span></div></div>`;
+// 지금: 빈 칸까지 모두 있는 표
+const tableNow=()=>`<div class="tw"><table><tr><th style="width:52px">선택</th><th style="width:104px">진행도</th><th>품목명</th><th style="width:205px">규격</th><th style="width:62px">두께</th><th style="width:56px">중량</th><th style="width:46px">단위</th><th class="n" style="width:60px">수량</th><th style="width:92px">재고</th><th style="width:55px">단가</th><th style="width:75px">공급가액</th><th style="width:58px">부가세</th><th style="width:91px">납기일자</th><th style="width:141px">적요</th><th style="width:56px">도면</th></tr>${L.map((l,i)=>`<tr><td><span class="bx">${i+1}</span></td><td><span class="pg"></span>0%</td><td class="nm">${l[0]}</td><td>${l[1]}</td><td>${l[2]}</td><td>${l[3]}</td><td>${l[4]}</td><td class="n"><b>${l[5]}</b></td><td>${stock(l[6],l[7])}</td><td></td><td></td><td></td><td>12-16(수)</td><td></td><td></td></tr>`).join('')}</table></div>`;
+// 정리: 모두 빈 열(단가·공급가액·부가세·적요·도면)은 숨기고, 숫자 칸을 품목명 가까이. 도면이 있으면 품목명 옆 작은 표시
+const tableTidy=(o={})=>`<div class="tw"><table style="table-layout:auto"><tr><th style="width:46px">선택</th><th style="width:90px">진행도</th><th>품목명</th><th>규격</th><th>두께</th><th>중량</th><th class="n">수량</th><th>단위</th><th>재고</th><th>납기일자</th>${o.note?'<th>적요</th>':''}</tr>${L.map((l,i)=>`<tr><td><span class="bx">${i+1}</span></td><td><span class="pg"></span>0%</td><td class="nm">${l[0]}${i===1&&o.dw?'<span class="dw">도면</span>':''}</td><td>${l[1]}</td><td>${l[2]}</td><td>${l[3]}</td><td class="n"><b>${l[5]}</b></td><td>${l[4]}</td><td>${stock(l[6],l[7])}</td><td>12-16(수)</td>${o.note?`<td>${i===0?'9장':''}</td>`:''}</tr>`).join('')}</table></div>`;
+
+const P={
+p0:()=>`<div class="pop" style="width:1500px">${head()}
+ <div style="display:grid;grid-template-columns:1fr 280px;gap:10px">${custCard}${whenCard}</div>
+ <div style="margin-top:10px">${siteCard}</div>
+ <div class="card" style="margin-top:10px"><h5>💬 비고</h5><span class="empty">없음</span></div>
+ <div class="card" style="margin-top:10px"><h5>📝 특이사항</h5><span class="empty">없음</span></div>
+ ${itemsHead}${tableNow()}</div>`,
+p1:()=>`<div class="pop" style="width:1180px">${head()}
+ <div style="display:grid;grid-template-columns:1fr 250px;gap:10px">${custCard}${whenCard}</div>
+ <div style="margin-top:10px">${siteCard}</div>
+ <div style="display:flex;gap:8px;margin-top:10px"><div class="mini"><b>💬 비고</b> 없음</div><div class="mini"><b>📝 특이사항</b> 없음</div></div>
+ ${itemsHead}${tableTidy({dw:true})}</div>`,
+p2:()=>`<div class="pop" style="width:1560px">${head()}
+ <div style="display:grid;grid-template-columns:330px 1fr;gap:16px;align-items:start">
+  <div style="display:flex;flex-direction:column;gap:10px">
+   <div class="card cust"><h5>👤 거래처</h5><b>(주)가나전기</b><div class="pj">(주)가나전기</div><div style="margin-top:8px;padding-top:8px;border-top:1px solid #eef1f6;display:grid;gap:6px"><div><small class="l">거래처 담당자</small>홍길동 실장님</div><div><small class="l">당사 담당자</small>김철수 부장 010-0000-0000</div></div></div>
+   ${whenCard}
+   <div class="card"><h5>📍 현장주소</h5>${addr}<div style="margin-top:4px"><span class="btn" style="margin:0">복사</span><span class="btn map">🗺 지도</span></div><h5 style="margin-top:9px">🚚 운임부담</h5>가나청구</div>
+   <div class="mini"><b>💬 비고</b> 없음</div><div class="mini"><b>📝 특이사항</b> 없음</div>
+  </div>
+  <div>${itemsHead.replace('margin:14px 0 8px','margin:0 0 8px')}${tableTidy({dw:true,note:true})}</div>
+ </div></div>`,
+p3:()=>`<div class="pop" style="width:1280px">${head()}
+ <div style="display:grid;grid-template-columns:1.25fr 1.5fr .9fr 230px;gap:10px">
+  <div class="card cust"><h5>👤 거래처</h5><b style="font-size:16px">(주)가나전기</b><div class="pj">(주)가나전기</div><div style="margin-top:6px;font-size:12px;color:#475569">홍길동 실장님 · 김철수 부장 010-0000-0000</div></div>
+  <div class="card"><h5>📍 현장주소</h5>${addr}<div style="margin-top:4px"><span class="btn" style="margin:0">복사</span><span class="btn map">🗺 지도</span></div></div>
+  <div class="card"><h5>🚚 운임부담</h5>가나청구</div>
+  ${whenCard}
+ </div>
+ <div style="display:flex;gap:8px;margin-top:8px"><div class="mini"><b>💬 비고</b> 없음</div><div class="mini"><b>📝 특이사항</b> 없음</div><span style="color:#94a3b8;font-size:12px;align-self:center">※ 내용이 있으면 노란 카드로 크게 펼쳐짐</span></div>
+ ${itemsHead}${tableTidy({dw:true})}</div>`
+};
+const ROWS=[['TEST-STOCK-01','진행중','재고시험거래처','재고 연동 시험','12-24(목)','<span class="late" style="background:#fff7e6;color:#b45309">3일 남음</span>','CABLE TRAY(H.D.G) [W300*H100] 외 2건'],['S-0','완료','다라전기','마바건설 ○○동 현장','12-15(화)','','관통슬리브(GI) [W300*150*D200] 외 3건'],['S-0','진행중','사아산업(주)','사아산업(주)','12-22(화)','<span class="late" style="background:#fff7e6;color:#b45309">1일 남음</span>','CABLE TRAY (P/M) [W600*H100] 외 15건'],['S-0','진행중','(주)가나전기','(주)가나전기','12-16(수)','<span class="late">5일 지연</span>','C/T COVER(H.D.G) [W300F] 외 7건'],['S-0','진행중','자차전기','자차전기','12-17(목)','<span class="late">4일 지연</span>','CABLE TRAY(SY) [W600*H100] 외 6건'],['S-0','진행중','(주)카타이엔지','(주)파하 ○○센터 신축공사','12-16(수)','<span class="late">5일 지연</span>','C/D VER ELBOW(OUT)(GI+주황) [W400*H100] 외 2건'],['S-1','진행중','주식회사 거너테크','더러전기(○○ 데이터센터)','12-14(월)','<span class="late">7일 지연</span>','HANGER CHANNEL(H.D.G) [40*40*L950] 외 1건']];
+const LISTS={
+l0:()=>`<div class="lst"><div class="flt"><div>발주번호 검색</div><div>거래처 검색</div><div>프로젝트 검색</div><div>품목 검색</div></div><div class="tw"><table><tr><th style="width:62px">선택</th><th style="width:108px">발주번호</th><th style="width:92px">진행도</th><th style="width:180px">거래처명</th><th style="width:553px">프로젝트명</th><th style="width:80px">납기일자</th><th>품목명(요약)</th></tr>${ROWS.map((r,i)=>`<tr><td><span class="bx">${i+1}</span></td><td><b>${r[0]}</b></td><td><span class="st">${r[1]}</span></td><td><b>${r[2]}</b></td><td>${r[3]}</td><td>${r[4]}<br>${r[5]}</td><td>${r[6]}</td></tr>`).join('')}</table></div></div>`,
+l1:()=>`<div class="lst" style="max-width:1500px"><div class="flt"><div>발주번호 검색</div><div>거래처 검색</div><div>프로젝트 검색</div><div>품목 검색</div></div><div class="tw"><table style="table-layout:auto"><tr><th style="width:52px">선택</th><th>발주번호</th><th>진행도</th><th>납기일자</th><th>거래처명</th><th>프로젝트명</th><th>품목명(요약)</th></tr>${ROWS.map((r,i)=>`<tr><td><span class="bx">${i+1}</span></td><td><b>${r[0]}</b></td><td><span class="st">${r[1]}</span></td><td>${r[4]} ${r[5]}</td><td><b>${r[2]}</b></td><td style="max-width:300px;overflow:hidden;text-overflow:ellipsis" title="${r[3]}">${r[3]}</td><td style="max-width:420px;overflow:hidden;text-overflow:ellipsis">${r[6]}</td></tr>`).join('')}</table></div></div>`
+};
+const D={
+p0:'<b>지금 모양</b>(1920 모니터 기준): 팝업이 1500px로 넓고, 현장주소는 왼쪽 끝·운임부담은 오른쪽 끝. 비고·특이사항이 비어 있어도 한 줄씩 차지. 품목 표는 늘 비어 있는 단가·공급가액·부가세·적요·도면 칸 때문에 품목명 → 납기일자까지 눈이 멀리 감.',
+p1:'<b>시안 1 · 폭 줄이고 빈칸 접기</b>: 팝업을 1180px로 좁혀 가운데 모음. 비어 있는 비고·특이사항은 작은 한 줄로 접힘(내용 있으면 지금처럼 카드). 품목 표는 모든 줄이 빈 열(단가·공급가액·부가세·적요·도면)을 숨기고, 도면이 있으면 품목명 옆에 작은 "도면" 표시. 수량 바로 옆에 단위·재고.',
+p2:'<b>시안 2 · 왼쪽 정보 + 오른쪽 품목</b>: 넓은 화면을 옆으로 씀. 왼쪽 세로칸에 거래처·일정·현장·비고·특이사항, 오른쪽에 품목 표. 위쪽 정보 때문에 품목 표가 밀려 내려가지 않아 품목이 많은 발주서도 한 화면에 더 많이 보임.',
+p3:'<b>시안 3 · 정보 한 줄 + 표 열 정리</b>: 위쪽 정보를 카드 4개 한 줄(거래처 · 현장주소 · 운임 · 일정)로 낮게, 담당자는 거래처 아래 작게. 비고·특이사항은 비어 있으면 작은 표시만. 팝업 1280px, 표 열 정리는 시안 1과 같음.',
+l0:'<b>목록 지금 모양</b>: 화면이 넓으면 프로젝트명 칸만 553px로 늘어나 납기일자·품목 요약이 오른쪽 멀리 떨어짐.',
+l1:'<b>시안 4 · 목록 칸 폭 정리</b>: 목록 전체 최대 폭 1500px. 납기일자를 진행도 옆으로 당기고(자주 보는 것끼리 붙임), 긴 프로젝트명·품목 요약은 일정 길이에서 "…"로 줄이고 마우스를 올리면 전체가 보임.'
+};
+const sb=document.getElementById('stage');
+function show(v){document.querySelectorAll('.bar button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));document.getElementById('desc').innerHTML=D[v];
+ const isPop=v[0]==='p';document.getElementById('listArea').innerHTML=LISTS[isPop?'l0':v]();document.getElementById('dim').style.display=isPop?'block':'none';document.getElementById('popArea').innerHTML=isPop?P[v]():'';fit();}
+function fit(){sb.style.zoom=Math.min(1,(document.documentElement.clientWidth-4)/1920);}
+addEventListener('resize',fit);
+document.querySelectorAll('.bar button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+show('p0');
+</script>
+</body>
+</html>

@@ -274,3 +274,57 @@
 .order-lookup:not(#_) .mes-stock-cell.is-none{color:#cbd5e1}
 /* 전량 재고로 잡아 둔 품목(2026-12-21): 출하 완료 체크 전까지 재고있음 */
 .order-lookup:not(#_) .mes-order-state.is-stock{background:#e0f2fe;color:#0369a1}
+/* 발주서 조회 팝업 위쪽 정보 카드(2026-12-21 사용자 선택 시안 G, docs/mockup/lookup-header.html) */
+.order-lookup:not(#_) .mes-oi{display:flex;flex-direction:column;gap:10px;margin-bottom:20px}
+.order-lookup:not(#_) .mes-oi-top{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:10px}
+.order-lookup:not(#_) .mes-oi-card{border:1px solid #e3e8f0;border-radius:12px;background:#fff;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+.order-lookup:not(#_) .mes-oi-card h5{display:flex;gap:6px;align-items:center;margin:0 0 7px;font-size:12px;font-weight:700;color:#3b5bdb}
+.order-lookup:not(#_) .mes-oi-card small{display:block;font-size:12px;font-weight:600;color:#8a93a6;margin-bottom:2px}
+.order-lookup:not(#_) .mes-oi-card span{font-size:14px;white-space:pre-wrap}
+.order-lookup:not(#_) .mes-oi .is-empty{color:#b3bccb}
+.order-lookup:not(#_) .mes-oi-cust-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.order-lookup:not(#_) .mes-oi-cust-name{font-size:19px;font-weight:800;color:#1d2433}
+.order-lookup:not(#_) .mes-oi-proj{color:#475569;font-size:14px;margin-top:2px}
+.order-lookup:not(#_) .mes-oi-people{border-left:1px solid #eef1f6;padding-left:18px;display:flex;flex-direction:column;gap:8px}
+.order-lookup:not(#_) .mes-oi-when{background:#fbfcfe;display:flex;flex-direction:column;gap:6px}
+.order-lookup:not(#_) .mes-oi-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.order-lookup:not(#_) .mes-oi-row>span{color:#64748b;font-weight:700;font-size:12px}
+.order-lookup:not(#_) .mes-oi-row b{font-size:15px;color:#1d2433}
+.order-lookup:not(#_) .mes-oi-row.is-due b{font-size:20px}
+.order-lookup:not(#_) .mes-oi-row.is-due.is-late b{color:#b91c1c}.order-lookup:not(#_) .mes-oi-row.is-due.is-soon b{color:#b45309}
+.order-lookup:not(#_) .mes-oi-dd{align-self:flex-end;border-radius:10px;padding:2px 10px;font-weight:800;font-size:12px;background:#eef2f7;color:#475569}
+.order-lookup:not(#_) .mes-oi-dd.is-late{background:#fef2f2;color:#b91c1c}.order-lookup:not(#_) .mes-oi-dd.is-soon{background:#fff7e6;color:#b45309}
+.order-lookup:not(#_) .mes-oi-site{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+.order-lookup:not(#_) .mes-oi-btn{display:inline-block;min-height:0;height:auto;line-height:1.6;margin-left:6px;border:1px solid #e3e8f0;background:#fff;border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:700;color:#475569;text-decoration:none;cursor:pointer;vertical-align:1px;white-space:nowrap}
+.order-lookup:not(#_) .mes-oi-btn:hover{background:#f1f5f9}
+.order-lookup:not(#_) .mes-oi-btn.is-map{color:#03a94d;border-color:#b7e4c7}.order-lookup:not(#_) .mes-oi-btn.is-map:hover{background:#ecfdf3}
+.order-lookup:not(#_) .mes-oi-note.has-note{background:#fff7e6;border-color:#fde2a8}
+.order-lookup:not(#_) .mes-oi-note.has-note h5{color:#b45309}
+.order-lookup:not(#_) .mes-oi-note.has-note span{color:#92400e;font-weight:800}
+@media(max-width:900px){.order-lookup:not(#_) .mes-oi-top{grid-template-columns:minmax(0,1fr)}.order-lookup:not(#_) .mes-oi-site{grid-template-columns:minmax(0,1fr);gap:10px}}
+@media(max-width:560px){.order-lookup:not(#_) .mes-oi-cust-in{grid-template-columns:minmax(0,1fr);gap:10px}.order-lookup:not(#_) .mes-oi-people{border-left:0;padding-left:0;border-top:1px solid #eef1f6;padding-top:10px}}
+/* PC 넓은 화면 정리(2026-12-21 사용자 선택 시안 1, docs/mockup/lookup-wide.html)
+   팝업 폭 1500→1180px. 작업지시된 발주서 품목 표: 늘 비어 있는 단가·공급가액·부가세 열 숨김,
+   모든 품목 적요가 비면 적요 열, 도면이 하나도 없으면 도면 열 숨김. 수량 바로 옆에 단위·재고. */
+.order-lookup:not(#_) .mes-lookup-detail-row .mes-lookup-detail:not(:has(.mes-field-details)){width:min(1180px,94vw)}
+.order-lookup:not(#_) .mes-ecount-details.is-tidy .mes-lookup-line>span:nth-child(11),
+.order-lookup:not(#_) .mes-ecount-details.is-tidy .mes-lookup-line>span:nth-child(12),
+.order-lookup:not(#_) .mes-ecount-details.is-tidy .mes-lookup-line>span:nth-child(13){display:none!important}
+.order-lookup:not(#_) .mes-ecount-details.is-tidy.no-note .mes-lookup-line>span:nth-child(15){display:none!important}
+.order-lookup:not(#_) .mes-ecount-details.is-tidy:not(:has(.mes-lookup-drawing-cell>*)) .mes-lookup-line>span:nth-child(16){display:none!important}
+.order-lookup:not(#_) .mes-ecount-details.is-tidy .mes-lookup-line>span:nth-child(9){order:1}
+.order-lookup:not(#_) .mes-ecount-details.is-tidy .mes-lookup-line>span:nth-child(8){order:2}
+.order-lookup:not(#_) .mes-ecount-details.is-tidy .mes-lookup-line>span:nth-child(n+10){order:3}
+.order-lookup:not(#_) .mes-ecount-details.is-tidy{--oc-note:minmax(90px,1fr);--oc-dw:56px}
+.order-lookup:not(#_) .mes-ecount-details.is-tidy.no-note{--oc-note: }
+.order-lookup:not(#_) .mes-ecount-details.is-tidy:not(:has(.mes-lookup-drawing-cell>*)){--oc-dw: }
+@media(min-width:1251px){.order-lookup:not(#_) .mes-ecount-details.is-tidy:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{grid-template-columns:52px 104px minmax(160px,2fr) minmax(115px,1.4fr) 58px 52px 60px 46px 92px 91px var(--oc-note) var(--oc-dw)}}
+@media(max-width:1250px){.order-lookup:not(#_) .mes-ecount-details.is-tidy:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{grid-template-columns:44px 65px minmax(120px,2fr) minmax(95px,1.4fr) 48px 44px 46px 34px 84px 78px var(--oc-note) var(--oc-dw)}}
+/* 발주서 목록(2026-12-21 사용자 선택 시안 4): 넓은 화면에서 목록 폭 최대 1500px, 납기일자는 맨 뒤,
+   긴 프로젝트명·품목 요약은 한 줄로 줄이고 "…"(마우스를 올리면 전체) */
+@media(min-width:1251px){
+.mes-app-root .mes-content>.order-lookup.mes-lookup-section:not(#_){max-width:1500px!important}
+.order-lookup:not(#_) .mes-lookup-table td.mes-lookup-project,.order-lookup:not(#_) .mes-lookup-table td.mes-lookup-summary{max-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:900px){.order-lookup:not(#_) .mes-ecount-details.is-tidy:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{min-width:780px}}
+.order-lookup:not(#_) .mes-oi-cust-left{display:flex;flex-direction:column;gap:10px}.order-lookup:not(#_) .mes-oi-cust-left .mes-oi-proj{font-size:14.5px;font-weight:600;color:#334155}.order-lookup:not(#_) .mes-oi-cust .mes-oi-people{align-self:stretch;justify-content:center}

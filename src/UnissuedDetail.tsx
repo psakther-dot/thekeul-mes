@@ -3,6 +3,7 @@
 import React,{useEffect,useState} from 'react';
 import {Clock} from 'lucide-react';
 import {useOrderStock,StockCell} from './orderStock';
+import OrderInfoCards from './OrderInfoCards';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 type Item={name?:string|null;spec?:string|null;thickness?:string|null;weight?:string|null;unit?:string|null;qty?:string|number|null;due?:string|null;note?:string|null};
@@ -46,12 +47,7 @@ export default function UnissuedDetail({db,id,orderNo,customer,project,due,state
    {due&&<span className={'mes-lookup-detail-due'+(days!==null&&days<0?' is-late':days!==null&&days<=3?' is-soon':'')}><Clock size={13} strokeWidth={2.2} aria-hidden="true"/>납기 {shortDate(due)}{days!==null?(days<0?` · D+${-days}`:days===0?' · 오늘':` · D-${days}`):''}</span>}
    <span className={'mes-order-state is-'+state}>{stateText}</span></div></div>
   {error?<p className="hint" role="alert">{error}</p>:!doc?<p className="hint">불러오는 중…</p>:<>
-  <div className="mes-lookup-order-info-grid" role="group" aria-label="발주서 기본 정보">
-   <div className="w2"><small>거래처명</small><b>{h.customer||'—'}</b></div><div><small>납기일자</small><b>{h.due||'미정'}</b></div><div><small>운임부담</small>{limited(h.freight)}</div>
-   <div className="w2"><small>프로젝트</small>{text(h.project)}</div><div><small>거래처 담당자</small>{limited(h.customerContact)}</div><div><small>당사 담당자</small>{limited(h.ourContact)}</div>
-   <div className="w2"><small>현장주소</small>{text(h.address)}</div><div className="w2"><small>비고</small>{text(h.remark)}</div>
-   <div className="w4 is-note"><small>특이사항</small>{limited(h.special)}</div>
-  </div>
+  {/* 위쪽 정보: 2026-12-21 사용자 선택 시안 G(OrderInfoCards) */}<OrderInfoCards db={db} orderId={issued?issued.id:null} orderDate={issued?undefined:(h.date??null)} customer={h.customer} project={h.project} customerContact={h.customerContact} ourContact={h.ourContact} due={h.due} address={h.address} freight={h.freight} remark={h.remark} special={h.special} partial={doc?.partial} shortDate={shortDate} daysToDue={daysToDue}/>
   <div className="mes-lookup-items-head"><h4>품목<em>{items.length}</em></h4><span>{sameUnit?`· 합계 수량 ${items.reduce((t,l)=>t+num(l.qty),0).toLocaleString()} ${items[0].unit||''}`:''}</span></div>
   <div className="mes-lookup-detail-table mes-ecount-details mes-unissued-details">
    <div className="mes-lookup-line mes-lookup-line-heading"><span>번호</span><span>품목명</span><span>규격</span><span>두께</span><span>중량</span><span>단위</span><span>수량</span><span>재고</span><span>납기일자</span><span>적요</span></div>

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>발주서 조회 팝업 — 상단 정보 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--blue:#2f6bff;--ink:#1d2433;--sub:#64748b;--mute:#94a3b8;--line:#e3e8f0}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#e9edf3;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;padding:22px 28px 60px}
+button{font:inherit;cursor:pointer}
+.pick{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.pick b{font-size:15px;margin-right:6px}
+.pick button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 16px;font-weight:700;color:#475569}
+.pick button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.desc{color:#475569;font-size:12.5px;margin:0 0 10px;min-height:18px}
+.opt{display:flex;gap:6px;align-items:center;margin-bottom:14px;font-size:12.5px;color:var(--sub)}
+.opt button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 12px;font-weight:700;color:#475569}
+.opt button.on{background:#eaf1ff;border-color:#bcd0ff;color:#1d4ed8}
+.pop{background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(15,30,60,.18);padding:18px 22px 22px;max-width:1240px}
+.ph{display:flex;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid #eef1f6;margin-bottom:14px}
+.no{background:#eaf1ff;color:#1d4ed8;font-weight:800;font-size:12px;border-radius:6px;padding:3px 8px}
+.ph strong{font-size:17px}.ph strong span{color:#64748b;font-weight:600}
+.due{border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;font-weight:700;font-size:11.5px;border-radius:12px;padding:2px 9px}
+.hb{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-weight:700;font-size:12px;color:#334155}
+.hb.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+small.l{display:block;font-size:11.5px;font-weight:700;color:#8a93a6;margin-bottom:3px}
+.empty{color:#b3bccb}
+.items{margin-top:18px;color:var(--mute);font-size:12px;border-top:1px dashed #e3e8f0;padding-top:12px}
+.v{display:none}.A .vA,.B .vB,.C .vC,.D .vD,.E .vE,.F .vF,.G .vG{display:block}
+
+/* A: 요청안 — 5칸 / 프로젝트 / 현장주소·운임 / 비고 / 특이사항 */
+.ga{display:grid;grid-template-columns:1.3fr 1fr 1.3fr .8fr .8fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ga>div{background:#fff;padding:11px 16px;min-width:0}
+.ga .s5{grid-column:1/-1}.ga .s4{grid-column:span 4}
+.ga b{font-size:14.5px}
+.ga .date b{font-size:14.5px}.ga .date.isdue b{color:#b91c1c}
+.ga .note{background:#fffaf0}.ga .note small.l{color:#b45309}
+
+/* B: 추천 — 누구/어디 카드 + 일정 카드, 아래 한 줄 정보, 특이사항은 있을 때만 크게 */
+.gb{display:grid;grid-template-columns:1fr 300px;gap:12px}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px 18px;background:#fff}
+.who .cust{font-size:18px;font-weight:800}
+.who .proj{font-size:14px;color:#334155;margin-top:2px}
+.who .people{display:flex;gap:22px;margin-top:12px;padding-top:12px;border-top:1px solid #f1f4f8;flex-wrap:wrap}
+.who .people div{min-width:0}
+.who .people span{font-size:13.5px}
+.when{display:flex;flex-direction:column;justify-content:center;gap:10px;background:#fbfcfe}
+.when .row{display:flex;justify-content:space-between;align-items:baseline}
+.when .row span{color:var(--sub);font-weight:700;font-size:12px}
+.when .row b{font-size:15px}
+.when .row.big b{font-size:20px;color:#b91c1c}
+.when .dd{align-self:flex-end;background:#fef2f2;color:#b91c1c;border-radius:10px;padding:2px 10px;font-weight:800;font-size:12px}
+.where{display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:12px}
+.where>div{background:#fff;padding:10px 16px;min-width:0}
+.copy{margin-left:6px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:1px 7px;font-size:11px;color:#475569;font-weight:700}
+.nt{margin-top:12px;border-radius:12px;padding:12px 16px;background:#fff7e6;border:1px solid #fde2a8;color:#92400e;font-weight:700;font-size:14px;display:flex;gap:10px;align-items:flex-start}
+.nt i{font-style:normal;background:#f59e0b;color:#fff;border-radius:6px;padding:1px 8px;font-size:11.5px;white-space:nowrap}
+.nt.none{background:#fafbfd;border-color:var(--line);color:var(--mute);font-weight:600;font-size:12.5px;padding:8px 16px}
+.nt.none i{background:#cbd5e1}
+
+/* C: 서류(작업지시서) 모양 — 왼쪽 회색 이름칸 + 값, 2단 */
+.gc{width:100%;border-collapse:collapse;border:1px solid #cfd6e0;font-size:13.5px}
+.gc th{width:110px;background:#f3f5f8;color:#475569;font-weight:700;text-align:left;padding:9px 12px;border:1px solid #dfe4ec;font-size:12.5px;white-space:nowrap}
+.gc td{padding:9px 12px;border:1px solid #dfe4ec;min-width:0}
+.gc td.strong{font-weight:800;font-size:14.5px}
+.gc td.isdue{font-weight:800;color:#b91c1c}
+.gc tr.note th{background:#fff1d6;color:#b45309}.gc tr.note td{background:#fffaf0;color:#92400e;font-weight:700}
+
+.has-note .n-empty{display:none!important}.no-note .n-full{display:none!important}
+.tip{margin-top:14px;color:#64748b;font-size:12px;line-height:1.7}
+
+/* D: 한 줄 요약 + 자세히 펼치기 */
+.sum{display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.sum>div{padding:11px 16px;border-right:1px solid #eef1f6;min-width:0}
+.sum>div:last-of-type{border-right:0}
+.sum .c1{flex:1.4}.sum .c1 b{font-size:16px}.sum .c1 span{color:var(--sub);margin-left:6px}
+.sum .c2 b{font-size:14px}.sum .c2 .ar{color:var(--mute);margin:0 6px}.sum .c2 .red{color:#b91c1c}
+.sum .tog{margin:0 12px 0 auto;border:1px solid var(--line);background:#f8fafc;border-radius:8px;padding:6px 12px;font-weight:700;font-size:12px;color:#334155;white-space:nowrap}
+.more{display:none;grid-template-columns:1fr 1fr 2fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;overflow:hidden;margin-top:-6px;padding-top:6px}
+.more>div{background:#fbfcfe;padding:10px 16px;min-width:0}
+.vD.open .more{display:grid}
+/* E: 왼쪽 세로 정보칸 + 오른쪽 품목 표 */
+.ge{display:grid;grid-template-columns:270px 1fr;gap:14px}
+.side{border:1px solid var(--line);border-radius:12px;background:#fbfcfe;padding:14px 16px;display:flex;flex-direction:column;gap:11px}
+.side .cust{font-size:17px;font-weight:800}.side .proj{color:#475569;margin-top:-8px}
+.side .dates{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#fff;border:1px solid #eef1f6;border-radius:10px;padding:9px 11px}
+.side .dates b{font-size:14px}.side .dates .red{color:#b91c1c}
+.side hr{border:0;border-top:1px solid #eef1f6}
+.side .n{background:#fff7e6;border:1px solid #fde2a8;border-radius:10px;padding:9px 11px;color:#92400e;font-weight:700}
+.side .n small.l{color:#b45309}
+.fake{border:1px dashed #cbd5e1;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--mute);min-height:330px;background:repeating-linear-gradient(180deg,#fff 0 40px,#f8fafc 40px 41px)}
+/* F: 일정 막대 + 3칸 카드 */
+.tl{border:1px solid var(--line);border-radius:12px;padding:14px 22px 12px;background:#fff}
+.tl .bar{position:relative;height:6px;background:#eef1f6;border-radius:4px;margin:24px 8px 8px}
+.tl .fill{position:absolute;left:0;top:0;bottom:0;width:100%;background:linear-gradient(90deg,#93c5fd,#ef4444);border-radius:4px}
+.tl .pt{position:absolute;top:-24px;transform:translateX(-50%);text-align:center;white-space:nowrap;font-size:11.5px;color:var(--sub);font-weight:700}
+.tl .pt:after{content:"";display:block;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid #3b82f6;margin:4px auto 0}
+.tl .pt.due{color:#b91c1c}.tl .pt.due:after{border-color:#ef4444}
+.tl .pt.now{color:#0f172a}.tl .pt.now:after{background:#0f172a;border-color:#0f172a}
+.tl .lbl{display:flex;justify-content:space-between;margin-top:12px;color:var(--sub);font-size:12px}
+.tl .lbl b{color:#b91c1c}
+.g3{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:12px;margin-top:12px}
+.g3 .card h5{font-size:12px;color:#3b5bdb;margin-bottom:8px;display:flex;gap:6px;align-items:center}
+.g3 .card .it{margin-bottom:7px}.g3 .card .it:last-child{margin-bottom:0}
+.g3 .card.memo{background:#fffaf0;border-color:#fde2a8}.g3 .card.memo h5{color:#b45309}
+
+/* G: F의 3칸 카드 + B의 "언제" 카드 · 특이사항 띠 */
+.gg{display:grid;grid-template-columns:1fr 300px;gap:12px}
+.gcust-in{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.gppl{border-left:1px solid #eef1f6;padding-left:18px;display:flex;flex-direction:column;gap:8px}
+.gppl .it{margin:0!important}
+.copy.map{text-decoration:none;display:inline-block;color:#03a94d;border-color:#b7e4c7;margin-left:4px}
+.gline .kvs{display:grid;grid-template-columns:2fr 1fr;gap:16px}.gline .kv{min-width:0}
+
+.gline{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:13px 16px;background:#fff}
+.gline h5{font-size:12px;color:#3b5bdb;margin-bottom:8px;display:flex;gap:6px;align-items:center}
+.gline.memo{background:#fff7e6;border-color:#fde2a8}.gline.memo h5{color:#b45309}.gline.memo .n-full{color:#92400e;font-weight:800;font-size:14px}
+.no-note .gline.memo{background:#fff;border-color:var(--line)}.no-note .gline.memo h5{color:#3b5bdb}
+.gg .card h5{font-size:12px;color:#3b5bdb;margin-bottom:8px;display:flex;gap:6px;align-items:center}
+.gg .card .it{margin-bottom:7px}.gg .card .it:last-child{margin-bottom:0}
+.gg .when{gap:8px}
+.gmemo{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-top:12px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--line)}
+.gmemo>div{background:#fff;padding:11px 16px}
+.gmemo .sp{background:#fff7e6}.gmemo .sp small.l{color:#b45309}.gmemo .sp span.n-full{color:#92400e;font-weight:800;font-size:14px}
+.no-note .gmemo .sp{background:#fff}.no-note .gmemo .sp small.l{color:#8a93a6}
+</style>
+</head>
+<body class="A has-note">
+<div class="pick"><b>발주서 조회 팝업 · 상단 정보</b>
+ <button data-v="A" class="on">시안 A · 요청하신 배치</button>
+ <button data-v="B">시안 B · 추천: 누구 / 언제 나눠 보기</button>
+ <button data-v="C">시안 C · 작업지시서 서류 모양</button>
+ <button data-v="D">시안 D · 한 줄 요약 + 펼치기</button>
+ <button data-v="E">시안 E · 왼쪽 정보칸</button>
+ <button data-v="F">시안 F · 일정 막대</button>
+ <button data-v="G">시안 G · F 카드 + B</button>
+</div>
+<p class="desc" id="desc"></p>
+<div class="opt">특이사항:
+ <button data-n="has-note" class="on">있는 발주서</button><button data-n="no-note">없는 발주서</button>
+ <span>— 예시 이름·전화번호는 가짜입니다.</span>
+</div>
+
+<div class="pop">
+ <div class="ph"><span class="no">S-0</span><strong>(주)가나전기 <span>· (주)가나전기</span></strong><span class="due">⏱ 납기 12-16(수) · D+5</span><button class="hb">진행도 상세보기</button><button class="hb pri">✎ 수정</button></div>
+
+ <!-- A -->
+ <div class="v vA"><div class="ga">
+  <div><small class="l">거래처명</small><b>(주)가나전기</b></div>
+  <div><small class="l">거래처 담당자</small><span>홍길동 실장님</span></div>
+  <div><small class="l">당사 담당자</small><span>김철수 부장 010-0000-0000</span></div>
+  <div class="date"><small class="l">발주일자</small><b>2026-12-10</b></div>
+  <div class="date isdue"><small class="l">납기일자</small><b>2026-12-16</b></div>
+  <div class="s5"><small class="l">프로젝트</small><span>(주)가나전기</span></div>
+  <div class="s4"><small class="l">현장주소</small><span>목포시 ○○로 64번길 6 홍길동 실장님 010-0000-0000</span></div>
+  <div><small class="l">운임부담</small><span>가나청구</span></div>
+  <div class="s5"><small class="l">비고</small><span class="empty">없음</span></div>
+  <div class="s5 note"><small class="l">특이사항</small><span class="n-full" style="color:#92400e;font-weight:700">****층별 포장**** 하차 시 지게차 없음</span><span class="n-empty empty">없음</span></div>
+ </div></div>
+
+ <!-- B -->
+ <div class="v vB">
+  <div class="gb">
+   <div class="card who"><small class="l">거래처 · 프로젝트</small><div class="cust">(주)가나전기</div><div class="proj">(주)가나전기</div>
+    <div class="people"><div><small class="l">거래처 담당자</small><span>홍길동 실장님</span></div><div><small class="l">당사 담당자</small><span>김철수 부장 010-0000-0000</span></div></div></div>
+   <div class="card when"><div class="row"><span>발주일자</span><b>2026-12-10</b></div><div class="row big"><span>납기일자</span><b>12-16(수)</b></div><span class="dd">5일 지남</span></div>
+  </div>
+  <div class="where">
+   <div><small class="l">현장주소</small><span>목포시 ○○로 64번길 6 홍길동 실장님 010-0000-0000</span><button class="copy">복사</button></div>
+   <div><small class="l">운임부담</small><span>가나청구</span></div>
+   <div><small class="l">비고</small><span class="empty">없음</span></div>
+  </div>
+  <div class="nt n-full"><i>특이사항</i><span>****층별 포장**** 하차 시 지게차 없음</span></div>
+  <div class="nt none n-empty"><i>특이사항</i><span>없음</span></div>
+ </div>
+
+ <!-- C -->
+ <div class="v vC"><table class="gc">
+  <tr><th>거래처명</th><td class="strong">(주)가나전기</td><th>발주일자</th><td>2026-12-10</td></tr>
+  <tr><th>프로젝트</th><td>(주)가나전기</td><th>납기일자</th><td class="isdue">2026-12-16 (5일 지남)</td></tr>
+  <tr><th>거래처 담당자</th><td>홍길동 실장님</td><th>당사 담당자</th><td>김철수 부장 010-0000-0000</td></tr>
+  <tr><th>현장주소</th><td>목포시 ○○로 64번길 6 홍길동 실장님 010-0000-0000</td><th>운임부담</th><td>가나청구</td></tr>
+  <tr><th>비고</th><td colspan="3" class="empty">없음</td></tr>
+  <tr class="note"><th>특이사항</th><td colspan="3"><span class="n-full">****층별 포장**** 하차 시 지게차 없음</span><span class="n-empty" style="color:#d4b98a;font-weight:400">없음</span></td></tr>
+ </table></div>
+
+ <!-- D -->
+ <div class="v vD" id="vD">
+  <div class="sum">
+   <div class="c1"><b>(주)가나전기</b><span>(주)가나전기</span></div>
+   <div class="c2"><small class="l">발주 → 납기</small><b>12-10</b><span class="ar">→</span><b class="red">12-16(수) · 5일 지남</b></div>
+   <div><small class="l">운임</small><b>가나청구</b></div>
+   <button class="tog" onclick="document.getElementById('vD').classList.toggle('open')">담당자·주소 자세히 ▾</button>
+  </div>
+  <div class="more">
+   <div><small class="l">거래처 담당자</small><span>홍길동 실장님</span></div>
+   <div><small class="l">당사 담당자</small><span>김철수 부장 010-0000-0000</span></div>
+   <div><small class="l">현장주소</small><span>목포시 ○○로 64번길 6 홍길동 실장님 010-0000-0000</span><button class="copy">복사</button></div>
+   <div><small class="l">비고</small><span class="empty">없음</span></div>
+  </div>
+  <div class="nt n-full"><i>특이사항</i><span>****층별 포장**** 하차 시 지게차 없음</span></div>
+ </div>
+
+ <!-- E -->
+ <div class="v vE"><div class="ge">
+  <div class="side">
+   <div><small class="l">거래처</small><div class="cust">(주)가나전기</div></div>
+   <div class="proj">(주)가나전기</div>
+   <div class="dates"><div><small class="l">발주일자</small><b>12-10(목)</b></div><div><small class="l">납기일자</small><b class="red">12-16(수)</b><div style="color:#b91c1c;font-size:11.5px;font-weight:700">5일 지남</div></div></div>
+   <div><small class="l">거래처 담당자</small><span>홍길동 실장님</span></div>
+   <div><small class="l">당사 담당자</small><span>김철수 부장 010-0000-0000</span></div>
+   <hr>
+   <div><small class="l">현장주소</small><span>목포시 ○○로 64번길 6 홍길동 실장님 010-0000-0000</span> <button class="copy">복사</button></div>
+   <div><small class="l">운임부담</small><span>가나청구</span></div>
+   <div><small class="l">비고</small><span class="empty">없음</span></div>
+   <div class="n n-full"><small class="l">특이사항</small>****층별 포장**** 하차 시 지게차 없음</div>
+  </div>
+  <div class="fake">품목 표 자리 (오른쪽 넓게, 스크롤해도 왼쪽 정보는 그대로)</div>
+ </div></div>
+
+ <!-- F -->
+ <div class="v vF">
+  <div class="tl">
+   <div class="bar"><div class="fill"></div>
+    <span class="pt" style="left:0%">발주 12-10</span>
+    <span class="pt" style="left:18%">작업지시 12-11</span>
+    <span class="pt due" style="left:55%">납기 12-16</span>
+    <span class="pt now" style="left:100%">오늘 12-21</span>
+   </div>
+   <div class="lbl"><span>발주부터 11일째</span><b>납기 5일 지남</b></div>
+  </div>
+  <div class="g3">
+   <div class="card"><h5>👤 거래처</h5><div class="it"><b style="font-size:16px">(주)가나전기</b><div style="color:#475569">(주)가나전기</div></div><div class="it"><small class="l">거래처 담당자</small>홍길동 실장님</div><div class="it"><small class="l">당사 담당자</small>김철수 부장 010-0000-0000</div></div>
+   <div class="card"><h5>📍 현장 · 운송</h5><div class="it"><small class="l">현장주소</small>목포시 ○○로 64번길 6 홍길동 실장님 010-0000-0000 <button class="copy">복사</button></div><div class="it"><small class="l">운임부담</small>가나청구</div></div>
+   <div class="card memo"><h5>📝 메모</h5><div class="it"><small class="l">특이사항</small><span class="n-full" style="color:#92400e;font-weight:700">****층별 포장**** 하차 시 지게차 없음</span><span class="n-empty empty">없음</span></div><div class="it"><small class="l">비고</small><span class="empty">없음</span></div></div>
+  </div>
+ </div>
+
+ <!-- G -->
+ <div class="v vG">
+  <div class="gg">
+   <div class="card gcust"><h5>👤 거래처</h5><div class="gcust-in"><div class="it"><b style="font-size:19px">(주)가나전기</b><div style="color:#475569;margin-top:2px">(주)가나전기</div></div><div class="gppl"><div class="it"><small class="l">거래처 담당자</small>홍길동 실장님</div><div class="it"><small class="l">당사 담당자</small>김철수 부장 010-0000-0000</div></div></div></div>
+   <div class="card when"><h5>📅 일정</h5><div class="row"><span>발주일자</span><b>2026-12-10</b></div><div class="row big"><span>납기일자</span><b>12-16(수)</b></div><span class="dd">5일 지남</span></div>
+  </div>
+  <div class="gline"><div class="kvs"><div class="kv"><h5>📍 현장주소</h5><span>목포시 ○○로 64번길 6 홍길동 실장님 010-0000-0000</span><button class="copy">복사</button><a class="copy map" href="https://map.naver.com/p/search/%EB%AA%A9%ED%8F%AC%EC%8B%9C%20%E2%97%8B%E2%97%8B%EB%A1%9C%2064%EB%B2%88%EA%B8%B8%206" target="_blank" rel="noopener" title="네이버 지도에서 찾기(새 창)">🗺 지도</a></div><div class="kv"><h5>🚚 운임부담</h5><span>가나청구</span></div></div></div>
+  <div class="gline"><h5>💬 비고</h5><span class="empty">없음</span></div>
+  <div class="gline memo"><h5>📝 특이사항</h5><span class="n-full">****층별 포장**** 하차 시 지게차 없음</span><span class="n-empty empty">없음</span></div>
+ </div>
+
+ <p class="items">▼ 아래는 지금처럼 품목 표가 이어집니다.</p>
+ <p class="tip">· 발주일자는 지금 팝업에 없는 칸이라, 실제로 만들 때 발주서 원본(주문서)에서 날짜를 가져와 넣습니다.<br>· 세 시안 모두 거래처 → 일정 → 장소 → 메모 순서로 위에서 아래로 읽히게 했습니다.</p>
+</div>
+
+<script>
+const D={A:'요청하신 그대로: 첫 줄에 거래처명·담당자 2명·발주일자·납기일자, 그 아래 프로젝트 / 현장주소·운임부담 / 비고 / 특이사항이 한 줄씩.',
+B:'추천: 왼쪽 큰 카드에 "누구"(거래처·프로젝트·담당자), 오른쪽에 "언제"(발주일·납기, 납기는 크게 빨강). 아래 한 줄에 현장주소(복사 버튼)·운임·비고. 특이사항은 있을 때만 노랗게 크게, 없으면 얇게.',
+G:'위에 카드 2칸(거래처 / 일정), 그 아래 현장·운송 한 줄 → 비고 한 줄 → 특이사항 한 줄(있으면 노랗게).',
+D:'가장 짧게: 거래처·프로젝트, 발주→납기, 운임만 한 줄. 담당자·주소·비고는 "자세히"를 눌러야 펼쳐짐(버튼 눌러 보세요). 품목 표가 위로 올라와 품목이 많은 발주서에 좋음. 특이사항은 늘 보임.',
+E:'정보를 왼쪽 세로칸에 모으고 품목 표를 오른쪽에 넓게. 품목을 내려 보면서도 거래처·납기·특이사항이 계속 보임. 넓은 모니터용(태블릿에서는 위아래로 바뀜).',
+F:'맨 위에 일정 막대(발주→작업지시→납기→오늘)로 얼마나 늦었는지 한눈에. 아래는 거래처 / 현장·운송 / 메모 3칸 카드.',
+C:'작업지시서 종이와 같은 표 모양(왼쪽 회색 이름칸). 칸이 반듯해서 줄 맞춰 읽기 쉽고 인쇄물과 눈에 익은 모양이 같음.'};
+const b=document.body,desc=document.getElementById('desc');
+const setV=v=>{b.classList.remove('A','B','C','D','E','F','G');b.classList.add(v);document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x.dataset.v===v));desc.textContent=D[v];};
+document.querySelectorAll('[data-v]').forEach(x=>x.onclick=()=>setV(x.dataset.v));
+document.querySelectorAll('[data-n]').forEach(x=>x.onclick=()=>{b.classList.remove('has-note','no-note');b.classList.add(x.dataset.n);document.querySelectorAll('[data-n]').forEach(y=>y.classList.toggle('on',y===x));});
+setV('G');
+</script>
+</body>
+</html>
