@@ -218,7 +218,7 @@ export function StockInstructDialog({db,targets,skipped,onCancel,onConfirm}:{db:
       <td className="num">{x?<input className={'sk-use'+(n>q||n<0?' is-bad':'')} type="number" min="0" max={q} step="any" value={v} aria-label={`${i+1}번 재고 사용 수량`} onChange={e=>setUse(p=>({...p,[d.id]:(p[d.id]||[]).map((y,j)=>j===i?e.target.value:y)}))}/>:<small className="sk-sub">—</small>} {x?u:''}</td>
       <td className="num"><b className={q-n>0?'sk-blue':'sk-sub'}>{fmt(Math.max(0,q-n))}</b> {u}</td></tr>;})}</tbody></table></div></div>)}
    {over.length>0&&<p className="sk-warn">가용 재고보다 많이 쓰는 품목이 있습니다: {over.join(', ')}</p>}
-   <p className="sk-sub">재고 사용분은 "예약"으로 잡히고, 출고완료하면 재고에서 빠집니다. 발주 수량을 전부 재고로 채운 품목은 작업지시서에서 바로 완료로 표시됩니다.</p>
+   <p className="sk-sub">재고 사용분은 "예약"으로 잡히고, 출고완료하면 재고에서 빠집니다. 발주 수량을 전부 재고로 채운 품목은 발주서 조회에 "재고있음"으로 보이고, 출하에서 포장 후 완료 체크하면 출고가능이 됩니다.</p>
   </div>
   <div className="sk-pop-f"><span className="sk-sub">{data?`재고 사용 ${stockLines}품목`:''}</span><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onCancel}>취소</button><button type="button" className="sk-btn pri" disabled={!data||bad||over.length>0} onClick={()=>onConfirm(Object.fromEntries(Object.entries(use).map(([k,a])=>[k,a.map(v=>Number(v)||0)])))}>작업지시</button></div>
  </div></div>;

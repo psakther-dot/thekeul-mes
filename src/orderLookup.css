@@ -259,10 +259,10 @@
 .order-lookup:not(#_) .mes-due-tag.is-ok{background:#dff5e6;color:#1b7a3d}
 
 /* 발주서 조회 팝업 "재고" 칸(2026-12-21 사용자 선택 시안 B, src/orderStock.tsx) — 수량 오른쪽 */
-@media(min-width:1251px){.order-lookup:not(#_) .mes-ecount-details:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{grid-template-columns:52px 104px minmax(150px,2fr) minmax(115px,1.45fr) 62px 56px 46px 60px 132px 55px 75px 58px 91px minmax(90px,1fr) 56px}}
-@media(max-width:1250px){.order-lookup:not(#_) .mes-ecount-details:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{grid-template-columns:44px 65px minmax(120px,2fr) minmax(95px,1.4fr) 48px 44px 34px 46px 112px 42px 55px 46px 78px minmax(65px,1fr) 56px}}
-.order-lookup:not(#_) .mes-ecount-details.mes-unissued-details:not(.mes-field-details) .mes-lookup-line{grid-template-columns:52px minmax(150px,2fr) minmax(115px,1.5fr) 70px 70px 60px 80px 132px 96px minmax(100px,1.3fr)}
-@media(max-width:900px){.order-lookup:not(#_) .mes-ecount-details.mes-unissued-details:not(.mes-field-details) .mes-lookup-line{min-width:740px;grid-template-columns:38px minmax(130px,2fr) minmax(90px,1.4fr) 48px 44px 44px 60px 112px 84px minmax(70px,1fr)}}
+@media(min-width:1251px){.order-lookup:not(#_) .mes-ecount-details:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{grid-template-columns:52px 104px minmax(150px,2fr) minmax(115px,1.45fr) 62px 56px 46px 60px 92px 55px 75px 58px 91px minmax(90px,1fr) 56px}}
+@media(max-width:1250px){.order-lookup:not(#_) .mes-ecount-details:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{grid-template-columns:44px 65px minmax(120px,2fr) minmax(95px,1.4fr) 48px 44px 34px 46px 84px 42px 55px 46px 78px minmax(65px,1fr) 56px}}
+.order-lookup:not(#_) .mes-ecount-details.mes-unissued-details:not(.mes-field-details) .mes-lookup-line{grid-template-columns:52px minmax(150px,2fr) minmax(115px,1.5fr) 70px 70px 60px 80px 92px 96px minmax(100px,1.3fr)}
+@media(max-width:900px){.order-lookup:not(#_) .mes-ecount-details.mes-unissued-details:not(.mes-field-details) .mes-lookup-line{min-width:720px;grid-template-columns:38px minmax(130px,2fr) minmax(90px,1.4fr) 48px 44px 44px 60px 84px 84px minmax(70px,1fr)}}
 .order-lookup:not(#_) .mes-lookup-detail .mes-unissued-details .mes-lookup-line>span:nth-child(9){font-weight:400}
 .order-lookup:not(#_) .mes-lookup-detail .mes-unissued-details .mes-lookup-line>span:nth-child(10){justify-content:flex-start!important;padding-right:5px;font-weight:400}
 .order-lookup:not(#_) .mes-lookup-detail .mes-unissued-details .mes-lookup-line-heading>span:nth-child(10){font-weight:700}
@@ -272,3 +272,5 @@
 .order-lookup:not(#_) .mes-stock-cell b.is-out{color:#b91c1c}
 .order-lookup:not(#_) .mes-stock-cell small{font-size:11px;font-weight:600;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .order-lookup:not(#_) .mes-stock-cell.is-none{color:#cbd5e1}
+/* 전량 재고로 잡아 둔 품목(2026-12-21): 출하 완료 체크 전까지 재고있음 */
+.order-lookup:not(#_) .mes-order-state.is-stock{background:#e0f2fe;color:#0369a1}

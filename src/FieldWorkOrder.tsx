@@ -551,7 +551,7 @@ export default function FieldWorkOrder(props:Props){
      })}{!shown.length&&<tr><td colSpan={4+cols.length}>표시할 품목이 없습니다.</td></tr>}</tbody>
     </table>;})()}</div>:
    <div className="fw-scroll fw-paper-scroll" ref={scroll} key={stage}>
-    <table aria-label="공정별 작업 품목" className="fw-detail-table"><colgroup>{(dm?[6,20,5,18,5,8,15,10,13]:[7,19,6,21,6,9,9,6,6,11]).map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
+    <table aria-label="공정별 작업 품목" className="fw-detail-table"><colgroup>{(dm?[6,22,5,19,5,8,11,10,14]:[7,19,6,21,6,9,9,6,6,11]).map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
      <thead><tr>{(dm?['No.','품목명','두께','규격','단위','수량','재고','적요','처리']:['No.','품목명','두께','규격','단위','수량','적요','완료','잔여','실적']).map((label,i)=><th key={i} scope="col">{label}</th>)}</tr></thead>
      <tbody>{shown.map(line=>{
       const ready=validPlan(line), remainingQty=leftAt(line,stage), availQty=left(line), doneQty=round(done(line.id,stage)), finished=isDone(line);
