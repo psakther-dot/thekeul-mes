@@ -62,7 +62,7 @@ export function openPrintWindow(){return window.open('','_blank','width=860,heig
 export function writePrint(w:Window|null,title:string,body:string){
  if(!w)return false;
  w.document.open();
- w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4;margin:16mm}body{margin:0;padding:24px}@media print{body{padding:0}.noprint{display:none}}${PO_CSS}.noprint{margin-bottom:14px;padding:10px 12px;background:#eef4ff;border-radius:8px;font:13px "Malgun Gothic",sans-serif}</style></head><body><div class="noprint">팩스는 인쇄할 프린터에서 <b>팩스(복합기)</b>를 고르거나 인쇄해서 복합기로 보내세요. 이메일에 붙일 PDF는 프린터에서 <b>"PDF로 저장"</b>을 고르세요.</div>${body}<script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
+ w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4;margin:16mm}body{margin:0;padding:24px}@media print{body{padding:0}.noprint{display:none}}${PO_CSS}.noprint{margin-bottom:14px;padding:10px 12px;background:#eef4ff;border-radius:8px;font:13px "Malgun Gothic",sans-serif}</style></head><body><div class="noprint"><b>팩스로 보내기(PC 팩스, 종이 없이)</b>: 인쇄 창의 프린터(대상)에서 이름에 <b>Fax</b>가 들어간 회사 복합기 팩스를 고르기 → [인쇄] → 뜨는 팩스 창에 받는 팩스 번호 입력 → [보내기]. 팩스 프린터가 목록에 없으면 인쇄해서 복합기에서 팩스로 보내세요.<br>이메일에 붙일 PDF는 프린터에서 <b>"PDF로 저장"</b>을 고르세요.</div>${body}<script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
  w.document.close();
  return true;
 }
@@ -147,7 +147,7 @@ export function PurchaseOrderDialog({db,picked,vendors,company,onVendorsChanged,
       <td className="num"><input className="pr-in po-in" type="number" min="0" step="any" placeholder="선택" value={lines[r.id].price} onChange={e=>setLines(p=>({...p,[r.id]:{...p[r.id],price:e.target.value}}))}/></td></tr>)}</tbody></table></div></div>
     <div className="po-f"><label>전달 사항</label><textarea className="pr-memo-in" maxLength={1000} value={note} onChange={e=>setNote(e.target.value)} placeholder="예) 아연도금 제품으로, 도착 전 연락 바랍니다."/></div>
     <div className="po-f"><label>보내는 방법</label><div className="po-send">{(['fax','email','print'] as Method[]).map(m=><label key={m} className={method===m?'on':''}><input type="radio" name="po-method" checked={method===m} onChange={()=>setMethod(m)}/><span><b>{METHOD[m]}</b><small>{m==='fax'?(v?.fax||'팩스 번호 없음'):m==='email'?(v?.email||'이메일 없음'):'직접 보내기'}</small></span></label>)}</div>
-     <small className="sk-sub">{method==='fax'?'인쇄 창이 열리면 프린터에서 팩스(복합기)를 고르거나 인쇄해서 팩스로 보내세요.':method==='email'?'인쇄 창에서 "PDF로 저장" → 함께 열리는 메일 프로그램에 PDF를 붙여 보내세요.':'인쇄하거나 PDF로 저장합니다.'}</small></div>
+     <small className="sk-sub">{method==='fax'?`인쇄 창이 열리면 프린터에서 이름에 Fax가 들어간 복합기 팩스를 고르고 [인쇄] → 팩스 번호 ${v?.fax||''} 입력 → 보내기(종이 없이 PC 팩스). 없으면 인쇄해서 복합기로 팩스.`:method==='email'?'인쇄 창에서 "PDF로 저장" → 함께 열리는 메일 프로그램에 PDF를 붙여 보내세요.':'인쇄하거나 PDF로 저장합니다.'}</small></div>
     {!company.name&&<p className="sk-warn" style={{fontWeight:500}}>문서 아래 우리 회사 정보가 비어 있습니다. 구매 메뉴 "발주서" 탭의 [회사 정보]에서 한 번 입력하세요.</p>}
     {err&&<p className="sk-warn" role="alert">{err}</p>}
    </div>
