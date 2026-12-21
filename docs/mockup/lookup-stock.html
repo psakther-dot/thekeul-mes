@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>발주서 조회 팝업 — 재고 표시 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--blue:#2f6bff;--ink:#1d2433;--sub:#64748b;--line:#dfe5ee;--grn:#15803d}
+body{font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:#e9edf3;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;padding:22px 28px 60px}
+button{font:inherit;cursor:pointer}
+.pick{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.pick b{font-size:15px;margin-right:6px}
+.pick button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 16px;font-weight:700;color:#475569}
+.pick button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.desc{color:#475569;font-size:12.5px;margin:0 0 14px;min-height:18px}
+.state{display:flex;gap:6px;align-items:center;margin-bottom:14px;font-size:12.5px;color:var(--sub)}
+.state button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 12px;font-weight:700;color:#475569}
+.state button.on{background:#eaf1ff;border-color:#bcd0ff;color:#1d4ed8}
+.pop{background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(15,30,60,.18);padding:18px 22px 22px;max-width:1240px}
+.ph{display:flex;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid #eef1f6}
+.no{background:#eaf1ff;color:#1d4ed8;font-weight:800;font-size:12px;border-radius:6px;padding:3px 8px}
+.ph strong{font-size:17px}.ph strong span{color:#64748b;font-weight:600}
+.due{border:1px solid #fcd34d;background:#fffbeb;color:#b45309;font-weight:700;font-size:11.5px;border-radius:12px;padding:2px 9px}
+.ih{display:flex;align-items:center;gap:8px;margin:18px 0 8px}
+.ih h4{font-size:14px}.ih h4 em{font-style:normal;color:var(--blue);margin-left:4px}
+.ih>span{color:var(--sub);font-size:12px}
+.ih .r{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:12px;color:#475569;font-weight:700}
+.ghost{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;color:#94a3b8;font-weight:700;font-size:12px}
+table{width:100%;border-collapse:collapse;border:1px solid #dfe5ee;font-size:12.5px}
+th{background:#f7f9fc;color:#5b6b82;font-weight:700;font-size:11.5px;text-align:left;padding:9px 8px;border-bottom:1px solid #e3e8f0;white-space:nowrap}
+td{padding:10px 8px;border-bottom:1px solid #eef1f6;vertical-align:middle}
+td.n,th.n{text-align:right}
+.sel{display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid #cbd5e1;border-radius:5px;font-size:11px;color:#64748b}
+.ok{background:#dcfce7;color:#15803d;border-radius:10px;padding:2px 8px;font-weight:700;font-size:11px}
+.bar{display:inline-flex;align-items:center;gap:6px;color:#64748b;font-size:11px}.bar i{width:44px;height:4px;border-radius:3px;background:#e5e9f0;display:inline-block}
+.name b{display:block}
+/* 꼬리표 */
+.tag{display:inline-flex;align-items:center;gap:4px;margin-top:4px;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700;white-space:nowrap}
+.tag.use{background:#e8f7ee;color:#15803d;border:1px solid #bfe8cd}
+.tag.mix{background:#eef4ff;color:#1d4ed8;border:1px solid #c9d9ff}
+.tag.can{background:#fff7e6;color:#b45309;border:1px solid #fde2a8}
+.tag.none{background:#f1f5f9;color:#94a3b8;border:1px solid #e2e8f0}
+.tag.low{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+/* B: 재고 칸 */
+.sc{line-height:1.45;white-space:nowrap}.sc small{display:block;color:#94a3b8;font-size:11px}
+.sc b.g{color:var(--grn)}.sc b.r{color:#b91c1c}
+/* C: 요약 막대 + 펼침 */
+.sum{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:10px 14px;border-radius:10px;background:#f3fbf5;border:1px solid #d5efdd}
+.sum b{font-size:13px}.sum span{color:#475569;font-size:12.5px}.sum .k{display:inline-flex;gap:4px;align-items:baseline}.sum .k strong{font-size:15px;color:var(--grn)}
+.sum .go{margin-left:auto;border:1px solid #bfe8cd;background:#fff;color:#15803d;border-radius:8px;padding:5px 12px;font-weight:700;font-size:12px}
+.tag.btn{cursor:pointer}.tag.btn:after{content:"▾";font-size:9px}
+tr.more td{background:#fafcff;padding:0 8px 12px 62px;border-bottom:1px solid #eef1f6}
+.box{display:grid;grid-template-columns:repeat(5,auto) 1fr;gap:4px 22px;align-items:baseline;padding:10px 14px;border:1px solid #e3e8f0;border-radius:10px;background:#fff;font-size:12px}
+.box small{color:#94a3b8;font-size:11px;display:block}.box b{font-size:14px}
+.box a{justify-self:end;color:#2563eb;font-weight:700;text-decoration:none;font-size:12px}
+.note{margin-top:14px;color:#64748b;font-size:12px;line-height:1.7}
+.v{display:none}.A .vA,.B .vB,.C .vC{display:revert}
+.A .vA.tag,.C .vC.tag{display:inline-flex}
+.pre .after,.post .before{display:none !important}
+</style>
+</head>
+<body class="A post">
+<div class="pick"><b>발주서 조회 팝업 · 재고 표시</b>
+ <button data-v="A" class="on">시안 A · 품목명 밑 꼬리표</button>
+ <button data-v="B">시안 B · 재고 칸 추가</button>
+ <button data-v="C">시안 C · 요약 막대 + 눌러서 자세히</button>
+</div>
+<p class="desc" id="desc"></p>
+<div class="state">발주서 상태:
+ <button data-s="pre">작업지시 전</button><button data-s="post" class="on">작업지시 후(진행중)</button>
+ <span>— 작업지시 전에는 "쓸 수 있는 재고", 작업지시 후에는 "이 발주서에 잡아 둔 재고"를 보여 줍니다.</span>
+</div>
+
+<div class="pop">
+ <div class="ph"><span class="no">TEST-STOCK-01</span><strong>재고시험거래처 <span>· 재고 연동 시험</span></strong><span class="due">납기 12-24(목) · D-3</span></div>
+
+ <div class="ih"><h4>품목<em>4</em></h4><span>· 완료 1 / 4</span>
+  <div class="r"><label><input type="checkbox"> 이 발주서 전체 품목 선택</label><button class="ghost">선택 0품목 출고요청</button></div></div>
+
+ <!-- C: 요약 막대 -->
+ <div class="sum v vC">
+  <b>📦 재고</b>
+  <span class="k after">재고로 채움 <strong>100</strong> M</span><span class="after">· 새로 만들 것 140 M · 3번 품목은 재고 0(안전재고 모자람)</span>
+  <span class="k before">재고 있는 품목 <strong>2</strong>개</span><span class="before">· 3번 품목은 재고 0 · 작업지시할 때 재고 사용 수량을 고를 수 있어요</span>
+  <button class="go">재고관리에서 보기 ›</button>
+ </div>
+
+ <table>
+  <thead><tr><th style="width:44px">선택</th><th style="width:84px">진행도</th><th>품목명</th><th>규격</th><th>단위</th><th class="n">수량</th>
+   <th class="v vB">재고</th><th>단가</th><th>공급가액</th><th>납기일자</th><th>적요</th><th>도면</th></tr></thead>
+  <tbody>
+   <!-- 1: 전량 재고 -->
+   <tr><td><span class="sel">1</span></td><td><span class="ok after">출고가능</span><span class="bar before"><i></i>—</span></td>
+    <td class="name"><b>CABLE TRAY(H.D.G)</b>
+     <span class="v vA tag use after">📦 재고 60 사용 · 생산 없음</span><span class="v vA tag can before">📦 재고 있음 · 쓸 수 있는 100 M</span>
+     <span class="v vC tag use btn after" data-m="m1">📦 재고 60</span><span class="v vC tag can btn before" data-m="m1">📦 재고 100 가능</span></td>
+    <td>W300*H100</td><td>M</td><td class="n"><b>60</b></td>
+    <td class="v vB sc"><span class="after"><b class="g">재고 60</b><small>생산 0 · 현재고 120</small></span><span class="before"><b class="g">100 가능</b><small>현재고 120</small></span></td>
+    <td></td><td></td><td>12-24(목)</td><td></td><td></td></tr>
+   <tr class="more v vC" id="m1" hidden><td colspan="12"><div class="box">
+    <div><small>현재고</small><b>120</b> M</div><div><small>다른 발주서가 잡아 둠</small><b>20</b></div><div><small>이 발주서가 잡아 둠</small><b class="after">100</b><b class="before">0</b></div><div><small>쓸 수 있는 재고</small><b style="color:#15803d" class="after">0</b><b style="color:#15803d" class="before">100</b></div><div><small>품목코드</small><b style="font-size:12px">CTB3*1*2H1.8</b></div><a href="#">재고관리에서 보기 ›</a></div></td></tr>
+   <!-- 2: 일부 재고 -->
+   <tr><td><span class="sel">2</span></td><td><span class="bar"><i></i>0%</span></td>
+    <td class="name"><b>CABLE TRAY(H.D.G)</b>
+     <span class="v vA tag mix after">📦 재고 40 + 생산 140</span><span class="v vA tag can before">📦 재고 있음 · 쓸 수 있는 100 M</span>
+     <span class="v vC tag mix btn after" data-m="m2">📦 재고 40 + 생산 140</span><span class="v vC tag can btn before" data-m="m2">📦 재고 100 가능</span></td>
+    <td>W300*H100</td><td>M</td><td class="n"><b>180</b></td>
+    <td class="v vB sc"><span class="after"><b class="g">재고 40</b><small>생산 140 · 현재고 120</small></span><span class="before"><b class="g">100 가능</b><small>현재고 120</small></span></td>
+    <td></td><td></td><td>12-24(목)</td><td></td><td></td></tr>
+   <tr class="more v vC" id="m2" hidden><td colspan="12"><div class="box">
+    <div><small>현재고</small><b>120</b> M</div><div><small>다른 발주서가 잡아 둠</small><b>20</b></div><div><small>이 발주서가 잡아 둠</small><b class="after">100</b><b class="before">0</b></div><div><small>쓸 수 있는 재고</small><b style="color:#15803d" class="after">0</b><b style="color:#15803d" class="before">100</b></div><div><small>품목코드</small><b style="font-size:12px">CTB3*1*2H1.8</b></div><a href="#">재고관리에서 보기 ›</a></div></td></tr>
+   <!-- 3: 재고 품목인데 재고 없음 -->
+   <tr><td><span class="sel">3</span></td><td><span class="bar"><i></i>0%</span></td>
+    <td class="name"><b>2HOLE SINGLE BRACKET(H.D.G)</b>
+     <span class="v vA tag low after">📦 재고 품목 · 재고 0 → 전량 생산</span><span class="v vA tag low before">📦 재고 품목 · 지금 재고 0</span>
+     <span class="v vC tag low btn" data-m="m3">📦 재고 0</span></td>
+    <td>40*40*L1000</td><td>EA</td><td class="n"><b>30</b></td>
+    <td class="v vB sc"><b class="r">재고 0</b><small>현재고 0 · 안전재고 50</small></td>
+    <td></td><td></td><td>12-24(목)</td><td></td><td></td></tr>
+   <tr class="more v vC" id="m3" hidden><td colspan="12"><div class="box">
+    <div><small>현재고</small><b>0</b> EA</div><div><small>다른 발주서가 잡아 둠</small><b>0</b></div><div><small>이 발주서가 잡아 둠</small><b>0</b></div><div><small>안전재고</small><b style="color:#b91c1c">50 (모자람)</b></div><div><small>품목코드</small><b style="font-size:12px">2HSB40*40*10H2.0</b></div><a href="#">재고관리에서 보기 ›</a></div></td></tr>
+   <!-- 4: 재고 안 쓰는 품목 -->
+   <tr><td><span class="sel">4</span></td><td><span class="bar"><i></i>0%</span></td>
+    <td class="name"><b>재고시험 만들 품목</b></td>
+    <td>W100</td><td>EA</td><td class="n"><b>5</b></td>
+    <td class="v vB sc"><small>—</small></td>
+    <td></td><td></td><td>12-24(목)</td><td></td><td></td></tr>
+  </tbody>
+ </table>
+ <p class="note">· 재고 사용을 켜지 않은 품목(4번)은 지금처럼 아무것도 안 붙습니다.<br>· 숫자는 예시입니다. 실제로는 품목관리에서 켠 품목(품목코드 + 단위가 같은 것)의 현재고와, 작업지시 때 잡아 둔(예약) 수량을 씁니다.</p>
+</div>
+
+<script>
+const D={A:'품목명 밑에 작은 꼬리표 하나. 표 칸은 그대로라 가장 덜 바뀜. 숫자를 자세히 보려면 재고관리로 가야 함.',
+B:'수량 옆에 "재고" 칸을 하나 더 만듦. 여러 품목을 위아래로 비교하기 쉬움. 표가 조금 넓어짐.',
+C:'위쪽에 이 발주서 재고 요약 막대 + 품목명 밑 꼬리표. 꼬리표를 누르면 그 줄 아래에 현재고·다른 발주서 예약·쓸 수 있는 재고가 펼쳐짐.'};
+const b=document.body,desc=document.getElementById('desc');
+const setV=v=>{b.classList.remove('A','B','C');b.classList.add(v);document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x.dataset.v===v));desc.textContent=D[v];};
+document.querySelectorAll('[data-v]').forEach(x=>x.onclick=()=>setV(x.dataset.v));
+document.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{b.classList.remove('pre','post');b.classList.add(x.dataset.s);document.querySelectorAll('[data-s]').forEach(y=>y.classList.toggle('on',y===x));});
+document.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{const r=document.getElementById(x.dataset.m);r.hidden=!r.hidden;});
+setV('A');
+</script>
+</body>
+</html>

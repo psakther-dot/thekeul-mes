@@ -37,7 +37,7 @@ const KIND_NAME:Record<string,string>={plate:'도금',paint:'도장'};
 
 export default function InsightsBoard({db,orders,lines,dispatches,ready,isShipped,onGo,onOpenOrder,onRefresh}:Props){
  const [fin,setFin]=useState<FinData|null>(null);const [finError,setFinError]=useState('');
- useEffect(()=>{let live=true;void db.rpc('list_mes_finish').then(({data,error})=>{if(!live)return;setFinError(error?error.message:'');if(!error)setFin(data as FinData);});return ()=>{live=false};},[db,orders]);
+ useEffect(()=>{let live=true;void db.rpc('list_mes_finish').then(({data,error})=>{if(!live)return;setFinError(error?error.message:'');if(!error){/* 응답 모양이 다르면(빈 배열 등) 카드만 비우고 화면은 그대로 — 화면 검사(field-work-browser)가 첫 화면에서 멈추던 것 */const d=data as Partial<FinData>|null;setFin(d&&typeof d==='object'&&!Array.isArray(d)?{kinds:d.kinds||{},sent:d.sent||[],shipments:d.shipments||[]}:null);}});return ()=>{live=false};},[db,orders]);
  const [unissued,setUnissued]=useState<Unissued[]|null>(null);const queue=unissued?unissued.length:null;
  useEffect(()=>{let live=true;void db.rpc('list_mes_unissued_orders').then(({data,error})=>{if(!live)return;setUnissued(error||!Array.isArray(data)?null:data as Unissued[]);});return ()=>{live=false};},[db,orders]);
  // 취소·수정 알림
