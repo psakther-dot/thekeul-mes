@@ -3,6 +3,8 @@ import './fieldWorkOrder.css';
 import './workOrderList.css';
 import {useBackLayer} from './backNav';
 import {isShipCode} from './shipCode';
+import type {SupabaseClient} from '@supabase/supabase-js';
+import {useOrderStock,StockCell} from './orderStock';
 
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;special_note?:string;order_remark?:string;customer_contact?:string;our_contact?:string;freight_terms?:string;site_address?:string};
 type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;thickness:string;treatment:string;order_qty:number;order_unit:string;production_unit:string;factor:number;item_note?:string};
@@ -22,6 +24,8 @@ type Props={
  initialOrderId?:string;initialStage?:string;
  /** 재고관리(2026-12-18): 작업지시 때 재고에서 쓰기로 한 수량(품목 id → 수량). 수량 칸은 만들 양(발주 − 재고 사용)으로 보여 줌 */
  stockUse?:Record<string,number>;
+ /** 상세 표 "재고" 칸(2026-12-21, 발주서 조회 팝업과 같은 칸): 현재고·잡아 둔 재고를 불러올 때 씀 */
+ db?:SupabaseClient|null;
  workNotes?:{line_id:string;note:string;stage_notes:Record<string,string>}[];
  // 품목 구분(line_id → 구매품·재고·외주·사급). 공정 있는 품목은 품목명 옆, 공정 없는 품목은 표 아래 목록에 보여준다.
  noneReasons?:Record<string,string>;
@@ -65,7 +69,7 @@ type Sort=keyof typeof sorts;
 const groupKey='mes-workorder-group-customer';
 
 export default function FieldWorkOrder(props:Props){
- const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage,workNotes,noneReasons,onDelete,onReturn,doneMode,stockUse}=props;
+ const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage,workNotes,noneReasons,onDelete,onReturn,doneMode,stockUse,db}=props;
  const stockOf=(line:Line)=>Number(stockUse?.[line.id]||0);
  const makeQty=(line:Line)=>(Number(line.order_qty)-stockOf(line))/Number(line.factor);
  const dm=!!doneMode;
@@ -181,6 +185,7 @@ export default function FieldWorkOrder(props:Props){
  const stageLines=dm?lines:lines.filter(line=>stageIds.has(line.id));
  const matchingIds=new Set(matchingLines.map(line=>line.id));
  const order=orders.find(item=>item.id===orderId);
+ const stockRows=useOrderStock(dm?db:null,orderId||null,stockUse);
  const left=(line:Line)=>availAt(line,stage); // 지금 등록 가능한 수량(앞 공정 여유 반영)
  const groups=new Map<string,Line[]>();
  for(const line of stageLines){
@@ -546,8 +551,8 @@ export default function FieldWorkOrder(props:Props){
      })}{!shown.length&&<tr><td colSpan={4+cols.length}>표시할 품목이 없습니다.</td></tr>}</tbody>
     </table>;})()}</div>:
    <div className="fw-scroll fw-paper-scroll" ref={scroll} key={stage}>
-    <table aria-label="공정별 작업 품목" className="fw-detail-table"><colgroup>{[7,19,6,21,6,9,9,6,6,11].map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
-     <thead><tr>{(dm?['No.','품목명','두께','규격','단위','수량','적요','완료','','처리']:['No.','품목명','두께','규격','단위','수량','적요','완료','잔여','실적']).map((label,i)=><th key={i} scope="col">{label}</th>)}</tr></thead>
+    <table aria-label="공정별 작업 품목" className="fw-detail-table"><colgroup>{(dm?[6,20,5,18,5,8,15,10,13]:[7,19,6,21,6,9,9,6,6,11]).map((w,i)=><col key={i} style={{width:w+'%'}}/>)}</colgroup>
+     <thead><tr>{(dm?['No.','품목명','두께','규격','단위','수량','재고','적요','처리']:['No.','품목명','두께','규격','단위','수량','적요','완료','잔여','실적']).map((label,i)=><th key={i} scope="col">{label}</th>)}</tr></thead>
      <tbody>{shown.map(line=>{
       const ready=validPlan(line), remainingQty=leftAt(line,stage), availQty=left(line), doneQty=round(done(line.id,stage)), finished=isDone(line);
       const prev=prevOf(line,stage), wait=waitingPrev(line,stage);
@@ -558,13 +563,14 @@ export default function FieldWorkOrder(props:Props){
       return <tr key={line.id} className={checked?'fw-selected':finished?'fw-finished':doneQty>0?'fw-partial':''}>
        <td><button type="button" className="fw-number-check" role="checkbox" aria-checked={checked} aria-label={line.line_no+'번 품목 선택'} disabled={busy||!canWrite||(!dm&&!ready)||finished||isSkip(line)} onClick={()=>toggle(line)}>{line.line_no}</button></td><td><strong>{line.item_name}</strong>{noneReasons?.[line.id]&&<span className="fw-none-tag" title="품목 구분">{noneReasons[line.id]}</span>}<small>{line.treatment||'—'}</small>{(()=>{const wn=workNotes?.find(n=>n.line_id===line.id);const sn=wn?.stage_notes?.[stage];return wn&&(wn.note||sn)?<span className="fw-work-note">{wn.note&&<em>특이 {wn.note}</em>}{sn&&<em>{names[stage]} {sn}</em>}</span>:null;})()}</td>
        <td>{line.thickness||'—'}</td><td>{line.spec}</td><td>{line.production_unit||'—'}</td>
-       <td>{ready?format(makeQty(line)):'—'}{(stockOf(line)>0||line.order_unit!==line.production_unit||Number(line.factor)!==1)&&<small>수주 {format(Number(line.order_qty))} {line.order_unit}</small>}{stockOf(line)>0&&<small className="fw-stock-use">재고 {format(stockOf(line))} 사용</small>}</td>
-       <td>{line.item_note||'—'}</td>{dm?<><td className="fw-paper-done" colSpan={2}>{isSkip(line)?null:rd?<span title={new Date(rd.at).toLocaleString('ko-KR')}>완료<small>{rd.name}</small></span>:<small>미완료</small>}</td>
-       <td>{isSkip(line)?null:canWrite?<button type="button" className={finished?'secondary':''} disabled={busy} aria-label={line.line_no+(finished?'번 완료 취소':'번 완료 체크')} onClick={()=>void markReady([line.id],!finished,finished?'완료 취소':'완료 체크')}>{finished?'취소':'완료'}</button>:<small>{finished?'완료':'조회'}</small>}</td></>:<><td className="fw-paper-done">{format(doneQty)}</td><td>{ready?format(remainingQty):'—'}{prev&&ready&&!finished&&<small className={wait?'fw-prev-wait':'fw-prev'}>앞 {names[prev]||prev} {format(round(done(line.id,prev)))}{wait?' · 대기':''}</small>}</td>
+       <td>{ready?format(makeQty(line)):'—'}{(stockOf(line)>0||line.order_unit!==line.production_unit||Number(line.factor)!==1)&&<small>수주 {format(Number(line.order_qty))} {line.order_unit}</small>}{!dm&&stockOf(line)>0&&<small className="fw-stock-use">재고 {format(stockOf(line))} 사용</small>}</td>
+       {dm&&<td className="fw-stock"><StockCell row={stockRows[line.line_no]} qty={Number(line.order_qty)}/></td>}<td className="fw-note-cell">{line.item_note||'—'}</td>{dm?<>
+       {/* 처리 칸 하나로(2026-12-21 사용자 요청): 완료/미완료 칸을 빼고, 완료면 취소 버튼 밑에 체크한 사람·날짜 */}
+       <td className="fw-act">{isSkip(line)?null:<>{canWrite?<button type="button" className={finished?'secondary':''} disabled={busy} aria-label={line.line_no+(finished?'번 완료 취소':'번 완료 체크')} onClick={()=>void markReady([line.id],!finished,finished?'완료 취소':'완료 체크')}>{finished?'취소':'완료'}</button>:<small className={finished?'fw-act-done':'fw-act-wait'}>{finished?'완료':'미완료'}</small>}{rd&&<small className="fw-act-by" title={'완료 체크 '+new Date(rd.at).toLocaleString('ko-KR')}>{rd.name} {new Date(rd.at).toLocaleDateString('ko-KR',{month:'2-digit',day:'2-digit'}).replace(/\.\s?/g,'-').replace(/-$/,'')}</small>}</>}</td></>:<><td className="fw-paper-done">{format(doneQty)}</td><td>{ready?format(remainingQty):'—'}{prev&&ready&&!finished&&<small className={wait?'fw-prev-wait':'fw-prev'}>앞 {names[prev]||prev} {format(round(done(line.id,prev)))}{wait?' · 대기':''}</small>}</td>
        <td>{canWrite&&ready&&!finished&&!wait?<button type="button" disabled={busy||!availQty} aria-label={line.line_no+'번 실적 등록'} onClick={()=>open(makeAction('entry',availQty))}>등록</button>:<small>{!ready?'환산 확인':finished?'완료':wait?'앞공정 대기':'조회'}</small>}
        {(doneQty>0||hasHistory)&&<button type="button" className="secondary fw-paper-history" disabled={busy} aria-label={line.line_no+'번 실적 수정'} onClick={()=>open(makeAction(canWrite&&doneQty>0?'correction':'history',doneQty))}>수정</button>}</td></>}
       </tr>;
-     })}{!shown.length&&<tr><td colSpan={10}>표시할 품목이 없습니다.</td></tr>}</tbody>
+     })}{!shown.length&&<tr><td colSpan={dm?9:10}>표시할 품목이 없습니다.</td></tr>}</tbody>
     </table>
    </div>}
    {!dm&&(()=>{const none=lines.filter(line=>line.order_id===order.id&&!lineStageMap.has(line.id)).sort((a,b)=>a.line_no-b.line_no);
