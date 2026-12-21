@@ -126,6 +126,15 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
   setMsg(error?'처리 실패: '+error.message:action==='order'?`${r.item_name} → 주문함`:action==='unorder'?`${r.item_name} → 요청됨으로 되돌림`:`${r.item_name} 구매요청을 취소했습니다.`);
   void load();
  }
+ // 입고 되돌리기(2026-12-22 사용자 요청): 입고 전체 취소 → 주문함, 재고에 더한 양은 "구매 입고 취소"로 빼고 찜한 양도 풂
+ async function unreceive(r:PurchaseRow){
+  if(!window.confirm(`${r.item_name} 입고 ${fmt(r.received_qty)} ${r.unit}를 되돌릴까요?\n\n상태가 "주문함"으로 돌아가고, 재고에 더했던 양은 재고관리에서 "구매 입고 취소"로 빠집니다(이 발주서 몫으로 찜한 것도 풀림).`))return;
+  setBusy(true);const {data,error}=await db.rpc('unreceive_mes_purchase_request',{p_id:r.id});setBusy(false);
+  if(error){setMsg('되돌리기 실패: '+error.message+(/function|does not exist/i.test(error.message)?' (입고 되돌리기 DB가 아직 적용되지 않았을 수 있습니다)':''));return;}
+  const d=(data||{}) as {unstocked?:number;unreserved?:number};
+  setMsg(`${r.item_name} 입고를 되돌려 주문함으로 바꿨습니다.${Number(d.unstocked)>0?` 재고에서 ${fmt(Number(d.unstocked))} ${r.unit} 뺌.`:''}${Number(d.unreserved)>0?` 찜 ${fmt(Number(d.unreserved))} 풂.`:''}`);
+  void load();
+ }
  // 입고할 재고 품목: 요청 때 찾아 둔 것, 없으면 지금 다시 찾기(그사이 품목관리에서 재고 사용을 켰을 수 있음)
  const stockFor=(r:PurchaseRow)=>(r.stock_item_id?stock[r.stock_item_id]:undefined)||(matchStock(Object.values(stock) as unknown as StockItem[],r.item_code,r.item_name,r.spec,r.unit) as unknown as StockLite|undefined);
  function openRecv(r:PurchaseRow){const has=!!stockFor(r);setRecv({r,qty:String(Math.max(0,r.qty-r.received_qty)),toStock:has,reserve:has&&!!r.line_id});}
@@ -174,6 +183,7 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
      {r.status==='ordered'&&canManage&&<button type="button" className="sk-btn sm pr-grn" disabled={busy} onClick={()=>openRecv(r)}>입고</button>}
      {r.status==='ordered'&&canManage&&r.received_qty===0&&<button type="button" className="sk-btn sm ghost" disabled={busy} title="요청됨으로 되돌리기" onClick={()=>void act(r,'unorder')}>되돌리기</button>}
      {r.status==='received'&&<small className="sk-sub">{r.receiver} {md(r.received_at)}</small>}
+     {(r.status==='received'||r.status==='ordered')&&r.received_qty>0&&canManage&&<button type="button" className="sk-btn sm ghost" disabled={busy} title="입고를 취소하고 주문함으로 되돌리기" onClick={()=>void unreceive(r)}>입고 되돌리기</button>}
     </span></td></tr>)}</tbody></table></div>
   {!loading&&<Pager total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>}
   {canManage&&sel.size>0&&<div className="pr-bar"><b>{sel.size}건 선택</b><span className="pr-bar-t">{rows.filter(r=>sel.has(r.id)).slice(0,3).map(r=>`${r.item_name} ${fmt(r.qty)} ${r.unit}`).join(', ')}{sel.size>3?` 외 ${sel.size-3}`:''}</span><span className="sk-fill"/><button type="button" className="sk-btn sm ghost-w" onClick={()=>setSel(new Set())}>선택 해제</button><button type="button" className="sk-btn pr-org" onClick={()=>setPoOpen(true)}>📄 구매발주서 만들기 →</button></div>}
