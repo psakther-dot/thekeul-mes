@@ -197,3 +197,20 @@
 @media(max-width:850px){
  .field-work:not(#_) .fw-list .fw-list-v2{min-width:820px}
 }
+
+/* 2026-12-22 사용자 요청("두 개가 같아 보이냐"): 제목·안내·도구줄·조회 결과 줄 간격과 순서를 발주서 조회와 같게 */
+.field-work:not(#_):has(>.fw-list) .fw-list-heading{min-height:60px;padding:0!important}
+.field-work:not(#_):has(>.fw-list) .fw-list-hint{margin:13px 0 0!important}
+.field-work:not(#_):has(>.fw-list) .fw-toolbar{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin:12px 0 0}
+.field-work:not(#_):has(>.fw-list) .fw-toolbar-main{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px}
+.field-work:not(#_):has(>.fw-list) .fw-toolbar-main .fw-sortbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:0!important;margin:0!important;background:transparent;border:0}
+.field-work:not(#_):has(>.fw-list) .fw-toolbar-main .fw-state-tabs{height:40px}
+.field-work:not(#_):has(>.fw-list) .fw-toolbar-bulk{display:flex;align-items:center;gap:8px;padding:0!important}
+.field-work:not(#_):has(>.fw-list) .fw-toolbar-bulk .fw-list-actions{margin-left:0!important;gap:8px}
+.field-work:not(#_):has(>.fw-list) .fw-toolbar-bulk .fw-list-actions button:not(.fw-pick-all){height:36px!important;min-height:36px!important;padding:0 14px!important;border-radius:9px!important;font-size:12px!important}
+.field-work:not(#_):has(>.fw-list) .fw-toolbar-bulk .fw-list-actions button:not(.fw-pick-all):disabled{background:#fff!important;border:1px solid #dfe5ee!important;color:#94a3b8!important;opacity:1}
+.field-work:not(#_):has(>.fw-list) .fw-list-result{margin:14px 0 8px;font-size:12.5px;color:var(--wl-sub)}
+.field-work:not(#_):has(>.fw-list) .fw-list-result strong{color:var(--wl-ink);font-weight:800}
+.field-work:not(#_):has(>.fw-list) .fw-scroll.fw-list{margin-top:0!important}
+.field-work:not(#_) .fw-list .fw-list-v2 thead th{height:42px;padding-top:0!important;padding-bottom:0!important;vertical-align:middle}
+.field-work:not(#_):has(>.fw-list) .fw-lookup-filters{margin-top:15px!important}

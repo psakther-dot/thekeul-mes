@@ -21,3 +21,6 @@ html{scrollbar-gutter:stable}
 
 /* 검색·입력칸 글자 */
 .mes-content:not(#_):not(#__)>section:is(.dl,.fb,.sk,.sales-order,.production-approval,.tk-calendar-page,:not([class])) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:13.5px!important}
+
+/* 넓은 모니터에서 발주서 조회는 1500px에서 멈추고 다른 메뉴는 끝까지 넓어지던 것: 모두 발주서 조회와 같은 최대 폭(운영 대시보드 .ib 제외) */
+.mes-content:not(#_):not(#__)>section:not(.ib){max-width:1500px!important}

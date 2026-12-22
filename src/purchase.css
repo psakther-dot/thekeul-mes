@@ -69,3 +69,27 @@
 .sk:not(#_) .po-send input[type=radio]{width:16px;height:16px;min-width:0;min-height:0;flex:none;margin:2px 0 0;padding:0;box-shadow:none}
 .sk:not(#_) .po-send small{display:block;color:var(--sk-sub);font-size:11px;word-break:break-all}
 @media (max-width:900px){.sk:not(#_) .po-split{grid-template-columns:1fr;overflow:auto}.sk:not(#_) .po-left{border-right:0;overflow:visible}.sk:not(#_) .po-paper{padding:18px}}
+
+/* 2026-12-22 구매발주번호 칸·구매발주서 상세 팝업(시안 docs/mockup/purchase-po-link.html) */
+.sk:not(#_) .pr-po{display:inline-flex;align-items:center;border:1px solid #c9d9ff;background:#f3f7ff;color:#2f6bff;border-radius:8px;padding:3px 9px;font-weight:800;font-size:12.5px;cursor:pointer;white-space:nowrap;min-height:0;height:auto;line-height:1.4;box-shadow:none}
+.sk:not(#_) .pr-po:hover{background:#2f6bff;color:#fff;border-color:#2f6bff}
+.sk:not(#_) .pr-pod .sk-pop-h{align-items:flex-start}
+.sk:not(#_) .pr-pod .sk-pop-h h3{display:flex;align-items:center;gap:10px;font-size:19px}
+.sk:not(#_) .pr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.sk:not(#_) .pr-chips span{background:#f1f4f9;border-radius:999px;padding:3px 10px;font-size:12px;color:#475569;font-weight:600}
+.sk:not(#_) .pr-pod-split{grid-template-columns:minmax(420px,1fr) 640px}
+.sk:not(#_) .pr-card{border:1px solid var(--sk-line);border-radius:12px;padding:12px 14px}
+.sk:not(#_) .pr-card h4{font-size:13px;font-weight:800;color:#334155;margin:0 0 8px}
+.sk:not(#_) .pr-kv{display:grid;grid-template-columns:90px 1fr;row-gap:7px;margin:0;font-size:13px}
+.sk:not(#_) .pr-kv dt{color:var(--sk-sub)}.sk:not(#_) .pr-kv dd{margin:0;min-height:1em}
+.sk:not(#_) .pr-hist{list-style:none;margin:0;padding:0;font-size:12.5px;color:#475569}
+.sk:not(#_) .pr-hist li{padding:6px 0;border-bottom:1px dashed #eef1f5}.sk:not(#_) .pr-hist li:last-child{border:0}
+.sk:not(#_) .pr-recv{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px}
+.sk:not(#_) .pr-recv-bar{display:inline-block;width:54px;height:6px;border-radius:4px;background:#e8ecf3;overflow:hidden;vertical-align:middle;margin-right:6px}
+.sk:not(#_) .pr-recv-bar i{display:block;height:100%;background:#16a34a}
+.sk:not(#_) .pr-pod-right{flex-direction:column;align-items:center;gap:12px}
+.sk:not(#_) .pr-pod-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+@media (max-width:1100px){.sk:not(#_) .pr-pod-split{grid-template-columns:1fr;overflow:auto}.sk:not(#_) .pr-pod .po-left{border-right:0;overflow:visible}}
+.sk:not(#_) .sk-pop.po-pop.pr-pod{width:min(1340px,96vw)}
+.sk:not(#_) .pr-pod .pr-pod-split{grid-template-columns:minmax(560px,1fr) 620px}
+.sk:not(#_) .pr-pod .pr-card .sk-table td,.sk:not(#_) .pr-pod .pr-card .sk-table th{padding-left:7px;padding-right:7px}

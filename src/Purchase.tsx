@@ -4,7 +4,7 @@ import {Pager,savedPageSize,matchStock,type StockItem} from './StockBoard';
 import type {OrderStockRow} from './orderStock';
 import './stockBoard.css';
 import './purchase.css';
-import {PurchaseOrderDialog,PurchaseOrderList,loadCompany,type Vendor,type Company} from './PurchaseOrder';
+import {PurchaseOrderDialog,PurchaseOrderList,PurchaseOrderDetail,loadCompany,type Vendor,type Company} from './PurchaseOrder';
 
 // 구매요청·구매 메뉴(2026-12-22 사용자 선택 시안 A, docs/mockup/purchase-request.html)
 // 발주서 조회 팝업에서 번호 칸으로 고른 품목을 [구매요청] → 확인 창(수량·필요일·메모) → 구매 메뉴에서 요청됨 → 주문함 → 입고됨.
@@ -98,6 +98,8 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
  // 구매발주서(2026-12-22 시안 A, docs/mockup/purchase-order.html): 요청됨 요청 체크 → 작성 창 → 보내기. "발주서" 탭에 보낸 기록
  const[view,setView]=useState<'req'|'po'>('req');const[sel,setSel]=useState<Set<string>>(new Set());const[poOpen,setPoOpen]=useState(false);
  const[vendors,setVendors]=useState<Vendor[]>([]);const[company,setCompany]=useState<Company>({});const[poKey,setPoKey]=useState(0);
+ // 구매발주서 상세 팝업(2026-12-22 사용자 요청): 구매요청 탭 구매발주번호·구매발주서 탭 번호를 누르면
+ const[poDetail,setPoDetail]=useState<string|null>(null);
  async function loadVendors(){const {data}=await db.rpc('list_mes_purchase_vendors');const l=(data as Vendor[])||[];setVendors(l);return l;}
  useEffect(()=>{if(!canManage)return;void loadVendors();void loadCompany(db).then(setCompany);},[db,canManage]);// eslint-disable-line react-hooks/exhaustive-deps
  async function load(){
@@ -146,7 +148,7 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
   setMsg(`${recv.r.item_name} ${fmt(n)} ${recv.r.unit} 입고${d.stock_in?' · 재고관리에 구매 입고로 기록':''}${Number(d.reserved)>0?` · ${recv.r.order_no}에 ${fmt(Number(d.reserved))} 예약`:''}${d.status==='ordered'?' (덜 들어와 나머지는 주문함으로 남음)':''}`);
   setRecv(null);void load();
  }
- const need=(r:PurchaseRow)=>{if(!r.need_date)return <span className="sk-sub">—</span>;if(!isOpen(r))return <span className="sk-sub">{md(r.need_date)}</span>;const d=dayDiff(r.need_date);
+ const need=(r:PurchaseRow)=>{if(!r.need_date)return null;if(!isOpen(r))return <span className="sk-sub">{md(r.need_date)}</span>;const d=dayDiff(r.need_date);
   return d<0?<span className="pr-late">{md(r.need_date)} · {-d}일 지남</span>:d<=2?<span className="pr-soon">{md(r.need_date)} · {d?`${d}일 남음`:'오늘'}</span>:<span>{md(r.need_date)}</span>;};
  const KPI:[Filter,string,string,number][]=[['requested','요청됨','주문 기다림',cnt('requested')],['ordered','주문함','입고 기다림',cnt('ordered')],['late','필요일 지남','요청됨·주문함',rows.filter(isLate).length],['received','이번 달 입고','입고 처리한 건',monthIn]];
  const kcls:Record<string,string>={requested:'k-req',ordered:'k-ord',late:'k-late',received:'k-in'};
@@ -156,7 +158,7 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
    <div className="sk-head-r"><button type="button" className="sk-btn ghost" onClick={()=>void load()}>새로고침</button></div></div>
   {msg&&<p className="sk-msg" role="status">{msg}</p>}
   {canManage&&<div className="sk-seg pr-view" role="tablist" aria-label="보기">{([['req','구매요청'],['po','구매발주서']] as const).map(([k,t])=><button key={k} type="button" role="tab" aria-selected={view===k} className={view===k?'on':''} onClick={()=>setView(k)}>{t}</button>)}</div>}
-  {view==='po'&&canManage?<PurchaseOrderList db={db} canManage={canManage} company={company} setCompany={setCompany} refreshKey={poKey} onMsg={setMsg}/>:<>
+  {view==='po'&&canManage?<PurchaseOrderList db={db} canManage={canManage} company={company} setCompany={setCompany} refreshKey={poKey} onMsg={setMsg} onOpenPo={setPoDetail}/>:<>
   <div className="sk-kpis pr-kpis">{KPI.map(([k,t,s,n])=><button key={k} type="button" className={kcls[k]+(filter===k?' on':'')} onClick={()=>setFilter(filter===k?'all':k)}><span><b>{t}</b><small>{s}</small></span><strong>{n}</strong></button>)}</div>
   <div className="sk-tools">
    <label className="sk-field"><input value={q} placeholder="품목·발주번호·거래처 검색" aria-label="구매요청 검색" onChange={e=>setQ(e.target.value)}/></label>
@@ -165,18 +167,19 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
    <label className="pr-mine"><input type="checkbox" checked={mine} onChange={e=>setMine(e.target.checked)}/> 내 요청만</label>
   </div>
   {!loading&&list.length>0&&<Pager top total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>}
-  <div className="sk-table"><table><thead><tr>{canManage&&<th className="pr-ck"><input type="checkbox" aria-label="이 쪽 요청됨 모두 고르기" checked={pageRows.some(r=>r.status==='requested')&&pageRows.filter(r=>r.status==='requested').every(r=>sel.has(r.id))} onChange={e=>{const ids=pageRows.filter(r=>r.status==='requested').map(r=>r.id);setSel(p=>{const n=new Set(p);ids.forEach(id=>e.target.checked?n.add(id):n.delete(id));return n;});}}/></th>}<th>요청일</th><th>발주번호</th><th>거래처 · 프로젝트</th><th>품목명</th><th>규격</th><th className="num">수량</th><th>필요일</th><th>요청자</th><th>상태</th><th>처리</th></tr></thead>
-   <tbody>{loading?<tr><td colSpan={canManage?11:10} className="sk-empty">불러오는 중…</td></tr>:!pageRows.length?<tr><td colSpan={canManage?11:10} className="sk-empty">{rows.length?'조건에 맞는 구매요청이 없습니다.':'아직 구매요청이 없습니다. 발주서 조회에서 발주서를 열고 품목 번호를 고른 뒤 [구매요청]을 누르세요.'}</td></tr>:pageRows.map(r=><tr key={r.id} className={sel.has(r.id)?'pr-sel':undefined}>
+  <div className="sk-table"><table><thead><tr>{canManage&&<th className="pr-ck"><input type="checkbox" aria-label="이 쪽 요청됨 모두 고르기" checked={pageRows.some(r=>r.status==='requested')&&pageRows.filter(r=>r.status==='requested').every(r=>sel.has(r.id))} onChange={e=>{const ids=pageRows.filter(r=>r.status==='requested').map(r=>r.id);setSel(p=>{const n=new Set(p);ids.forEach(id=>e.target.checked?n.add(id):n.delete(id));return n;});}}/></th>}<th>요청일</th><th>발주번호</th><th>구매발주번호</th><th>거래처 · 프로젝트</th><th>품목명</th><th>규격</th><th className="num">수량</th><th>필요일</th><th>요청자</th><th>상태</th><th>처리</th></tr></thead>
+   <tbody>{loading?<tr><td colSpan={canManage?12:11} className="sk-empty">불러오는 중…</td></tr>:!pageRows.length?<tr><td colSpan={canManage?12:11} className="sk-empty">{rows.length?'조건에 맞는 구매요청이 없습니다.':'아직 구매요청이 없습니다. 발주서 조회에서 발주서를 열고 품목 번호를 고른 뒤 [구매요청]을 누르세요.'}</td></tr>:pageRows.map(r=><tr key={r.id} className={sel.has(r.id)?'pr-sel':undefined}>
     {canManage&&<td className="pr-ck">{r.status==='requested'&&<input type="checkbox" aria-label={r.item_name+' 고르기'} checked={sel.has(r.id)} onChange={e=>setSel(p=>{const n=new Set(p);e.target.checked?n.add(r.id):n.delete(r.id);return n;})}/>}</td>}
     <td className="sk-sub">{md(r.requested_at)}</td>
     <td>{r.order_id&&onOpenOrder?<button type="button" className="pr-ono" title="발주서 열기" onClick={()=>onOpenOrder(r.order_id!)}>{r.order_no}</button>:<b>{r.order_no}</b>}{r.line_no?<small className="sk-sub"> {r.line_no}번</small>:null}</td>
+    <td>{r.po_id&&r.po_no?<><button type="button" className="pr-po" title="구매발주서 상세 열기" onClick={()=>setPoDetail(r.po_id)}>{r.po_no}</button>{r.vendor_name&&<small className="sk-sub" style={{display:'block'}}>{r.vendor_name}</small>}</>:null}</td>
     <td className="pr-wrap">{r.customer}{r.project&&<small className="sk-sub" style={{display:'block'}}>{r.project}</small>}</td>
     <td className="pr-wrap"><b>{r.item_name}</b>{r.memo&&<small className="sk-sub pr-memo" title={r.memo} style={{display:'block'}}>{r.memo}</small>}</td>
     <td className="sk-sub">{r.spec}</td>
     <td className="num"><b>{fmt(r.qty)}</b> <small>{r.unit}</small>{r.status==='ordered'&&r.received_qty>0&&<small className="sk-sub" style={{display:'block'}}>입고 {fmt(r.received_qty)}</small>}</td>
     <td>{need(r)}</td>
-    <td className="sk-sub">{r.requester||'—'}</td>
-    <td><span className={'pr-st '+r.status} title={[r.ordered_at&&`주문 ${r.orderer} ${md(r.ordered_at)}`,r.received_at&&`입고 ${r.receiver} ${md(r.received_at)}`,r.cancelled_at&&`취소 ${md(r.cancelled_at)}`].filter(Boolean).join(' · ')||undefined}>{PR_STATUS[r.status]}</span>{r.po_no?<small className="sk-sub" style={{display:'block'}}>{r.po_no}{r.vendor_name?` · ${r.vendor_name}`:''}</small>:r.status==='requested'&&r.last_vendor_id&&vendors.find(v=>v.id===r.last_vendor_id)?<small className="sk-sub" style={{display:'block'}} title="이 품목을 마지막으로 산 구매처">최근 {vendors.find(v=>v.id===r.last_vendor_id)!.name}</small>:null}</td>
+    <td className="sk-sub">{r.requester||''}</td>
+    <td><span className={'pr-st '+r.status} title={[r.ordered_at&&`주문 ${r.orderer} ${md(r.ordered_at)}`,r.received_at&&`입고 ${r.receiver} ${md(r.received_at)}`,r.cancelled_at&&`취소 ${md(r.cancelled_at)}`].filter(Boolean).join(' · ')||undefined}>{PR_STATUS[r.status]}</span>{!r.po_no&&r.status==='requested'&&r.last_vendor_id&&vendors.find(v=>v.id===r.last_vendor_id)?<small className="sk-sub" style={{display:'block'}} title="이 품목을 마지막으로 산 구매처">최근 {vendors.find(v=>v.id===r.last_vendor_id)!.name}</small>:null}</td>
     <td><span className="sk-acts" style={{justifyContent:'flex-start'}}>
      {r.status==='requested'&&canManage&&<button type="button" className="sk-btn sm pr-vio" disabled={busy} onClick={()=>void act(r,'order')}>주문함 표시</button>}
      {r.status==='requested'&&(canManage||r.requested_by===userId)&&<button type="button" className="sk-btn sm" disabled={busy} onClick={()=>void act(r,'cancel')}>취소</button>}
@@ -188,6 +191,7 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
   {!loading&&<Pager total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>}
   {canManage&&sel.size>0&&<div className="pr-bar"><b>{sel.size}건 선택</b><span className="pr-bar-t">{rows.filter(r=>sel.has(r.id)).slice(0,3).map(r=>`${r.item_name} ${fmt(r.qty)} ${r.unit}`).join(', ')}{sel.size>3?` 외 ${sel.size-3}`:''}</span><span className="sk-fill"/><button type="button" className="sk-btn sm ghost-w" onClick={()=>setSel(new Set())}>선택 해제</button><button type="button" className="sk-btn pr-org" onClick={()=>setPoOpen(true)}>📄 구매발주서 만들기 →</button></div>}
   </>}
+  {poDetail&&<PurchaseOrderDetail db={db} poId={poDetail} company={company} canManage={canManage} reqs={rows} onClose={()=>setPoDetail(null)} onOpenOrder={onOpenOrder} onMsg={setMsg} onChanged={()=>setPoKey(k=>k+1)}/>}
   {poOpen&&<PurchaseOrderDialog db={db} picked={rows.filter(r=>sel.has(r.id)&&r.status==='requested')} vendors={vendors} company={company} onVendorsChanged={loadVendors} onClose={()=>setPoOpen(false)} onDone={m=>{setPoOpen(false);setSel(new Set());setMsg(m);setPoKey(k=>k+1);void load();void loadVendors();}}/>}
   {recv&&<div className="sk-ov" role="presentation" onClick={()=>!busy&&setRecv(null)}><div className="sk-pop is-form" role="dialog" aria-modal="true" aria-label="입고 처리" onClick={e=>e.stopPropagation()}>
    <div className="sk-pop-h"><h3>입고 처리</h3><span className="sk-sub">{recv.r.order_no} · {recv.r.customer}</span><button type="button" className="sk-x" aria-label="닫기" onClick={()=>setRecv(null)} disabled={busy}>✕</button></div>

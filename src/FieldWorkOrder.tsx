@@ -472,7 +472,11 @@ export default function FieldWorkOrder(props:Props){
     <input aria-label="품목 검색" placeholder="품목 검색" value={qItem} onChange={e=>setQItem(e.target.value)}/>
     <span>전체 {counts.all.toLocaleString()}건</span>
    </div>
-   <div className="fw-sortbar">
+   {/* 2026-12-22 사용자 요청: 도구줄도 발주서 조회와 같은 순서 — 1줄: 상태 탭 · 정렬 · 거래처별 · 거래처 / 2줄: 전체 선택·처리 버튼 / 3줄: 조회 결과 N건 */}
+   <div className="fw-toolbar">
+    <div className="fw-toolbar-main" role="group" aria-label="공정 상태">
+    <span className="fw-state-tabs">{(Object.keys(states) as (keyof typeof states)[]).map(key=><button key={key} type="button" className={listState===key?'':'secondary'} aria-pressed={listState===key} onClick={()=>setListState(key)}>{stateLabel[key]} <span className="fw-filter-count">{counts[key]}</span></button>)}</span>
+    <div className="fw-sortbar">
     <div className="fw-sort" role="group" aria-label="정렬 방법"><span className="fw-sort-label">정렬</span>
      <span className="fw-sort-tabs">{(Object.keys(sorts) as Sort[]).map(key=><button key={key} type="button" className={sort===key?'':'secondary'} aria-pressed={sort===key} onClick={()=>setSort(key)}>{sorts[key]}</button>)}</span><label className="fw-group-check" title="거래처별로 묶어서 보기(납기순과 함께 쓸 수 있음)"><input type="checkbox" checked={byCustomer} onChange={e=>setByCustomer(e.target.checked)}/> 거래처별</label>
     </div>
@@ -483,9 +487,9 @@ export default function FieldWorkOrder(props:Props){
      </select>
     </label>
     {activeCustomer&&<button type="button" className="secondary fw-customer-clear" onClick={()=>setCustomer('')}>✕ 거래처 해제</button>}
-   </div>
-   <div className="fw-filters" role="group" aria-label="공정 상태">
-    <span className="fw-state-tabs">{(Object.keys(states) as (keyof typeof states)[]).map(key=><button key={key} type="button" className={listState===key?'':'secondary'} aria-pressed={listState===key} onClick={()=>setListState(key)}>{stateLabel[key]} <span className="fw-filter-count">{counts[key]}</span></button>)}</span>
+    </div>
+    </div>
+    {(canDelete||((canWrite||(dm&&!!onReturn))&&!all))&&<div className="fw-filters fw-toolbar-bulk">
     {canDelete&&<div className="fw-pick-actions fw-list-actions">
      <button type="button" className="secondary fw-pick-all" disabled={busy||!listRows.length} aria-pressed={allDelPicked} onClick={toggleAllDel}><span className="fw-pick-box" aria-hidden="true">{allDelPicked?'✓':''}</span>{allDelPicked?'전체 해제':'전체 선택'}</button>
      <button type="button" className="fw-pick-submit mes-admin-delete" disabled={busy||!delRows.length} title="관리자: 고른 작업지시서를 통째로 삭제합니다" onClick={()=>void deletePicked()}>선택 삭제<span className="fw-pick-count">{delRows.length}</span></button>
@@ -495,7 +499,9 @@ export default function FieldWorkOrder(props:Props){
      {dm&&onReturn&&<button type="button" className="secondary fw-pick-return" disabled={busy||!returnRows.length} title="고른 작업지시서를 작업지시 전으로 되돌립니다(완료 체크한 품목이 없는 것만)" onClick={()=>void returnPicked()}>작업지시 취소<span className="fw-pick-count">{returnRows.length}</span></button>}
      {canWrite&&<button type="button" className="fw-pick-submit" disabled={busy||!completeRows.length} onClick={openOrdersComplete}>{dm?'완료 체크':'공정 완료'}<span className="fw-pick-count">{completeRows.length}</span></button>}
     </div>}
+    </div>}
    </div>
+   <div className="fw-list-result">조회 결과 <strong>{listRows.length.toLocaleString()}</strong>건 <span>· {byCustomer?'거래처별 · ':''}{sorts[sort]}</span></div>
    <div className="fw-scroll fw-list" ref={listRef}>
     {/* 2026-12-22 사용자 요청: 발주서 조회 목록과 같은 칸 순서·모양(시안 docs/mockup/workorder-list.html). 선택·진행도·거래처명·프로젝트명·품목명(요약)·납기일자 */}
     <table className="mes-lookup-table fw-list-v2" aria-label="작업지시서 목록"><colgroup>{['62px','118px','118px','180px','26%','','118px'].map((w,i)=><col key={i} style={w?{width:w}:undefined}/>)}</colgroup>

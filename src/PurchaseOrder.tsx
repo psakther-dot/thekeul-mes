@@ -170,32 +170,78 @@ function CompanyForm({db,initial,onSaved,onCancel}:{db:SupabaseClient;initial:Co
 }
 
 // 발주서 탭: 보낸 구매발주서 기록, 다시 보내기, 회사 정보
-export function PurchaseOrderList({db,canManage,company,setCompany,refreshKey,onMsg}:{db:SupabaseClient;canManage:boolean;company:Company;setCompany:(c:Company)=>void;refreshKey:unknown;onMsg:(m:string)=>void}){
+// 구매발주서 목록 불러오기(목록 탭·상세 팝업 같이 씀)
+export async function fetchPurchaseOrders(db:SupabaseClient):Promise<{list:PurchaseOrder[];error?:string}>{
+ const {data,error}=await db.rpc('list_mes_purchase_orders');
+ return {list:((data as PurchaseOrder[])||[]).map(o=>({...o,items:(o.items||[]).map(i=>({...i,qty:Number(i.qty),received_qty:Number(i.received_qty),unit_price:i.unit_price==null?null:Number(i.unit_price)}))})),error:error?.message};
+}
+const poDoc=(o:PurchaseOrder):DocData=>({po_no:o.po_no,date:ymd(new Date(o.created_at)),vendor_name:o.vendor_name,vendor_contact:o.vendor_contact,vendor_fax:o.vendor_fax,vendor_email:o.vendor_email,deliver_date:o.deliver_date||'',deliver_place:o.deliver_place,note:o.note,lines:o.items.map(i=>({item_name:i.item_name,spec:i.spec,unit:i.unit,qty:i.qty,unit_price:i.unit_price}))});
+// 다시 보내기: 인쇄 창(팩스·PDF) / 메일 프로그램 + 보낸 기록(관리자·생산관리만). 결과 안내 글을 돌려준다
+async function resendPo(db:SupabaseClient,o:PurchaseOrder,m:Method,company:Company,canManage:boolean):Promise<string>{
+ if(m==='email'&&!o.vendor_email)return '이 발주서의 구매처에 이메일이 없습니다.';
+ const w=openPrintWindow();writePrint(w,`구매발주서 ${o.po_no} ${o.vendor_name}`,poBodyHtml(poDoc(o),company));
+ if(m==='email')window.location.href=mailtoLink(o.vendor_email,`[구매발주서] ${o.po_no} ${company.name||''}`.trim(),mailBody(poDoc(o),company));
+ if(!canManage)return '';const {error}=await db.rpc('resend_mes_purchase_order',{p_id:o.id,p_method:m});
+ return error?'기록 실패: '+error.message:`${o.po_no} ${METHOD[m]}로 다시 보냄을 기록했습니다.`;
+}
+const poState=(o:PurchaseOrder)=>{const n=o.items.length,inn=o.items.filter(i=>i.status==='received').length,part=o.items.some(i=>i.received_qty>0);
+ return !n?<span className="pr-st cancelled">요청 없음</span>:inn===n?<span className="pr-st received">입고 끝</span>:part||inn?<span className="pr-st ordered">일부 입고 {inn}/{n}</span>:<span className="pr-st ordered">입고 기다림</span>;};
+const when=(t:string)=>new Date(t).toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+
+export function PurchaseOrderList({db,canManage,company,setCompany,refreshKey,onMsg,onOpenPo}:{db:SupabaseClient;canManage:boolean;company:Company;setCompany:(c:Company)=>void;refreshKey:unknown;onMsg:(m:string)=>void;onOpenPo?:(id:string)=>void}){
  const[list,setList]=useState<PurchaseOrder[]>([]);const[loading,setLoading]=useState(true);const[q,setQ]=useState('');const[busy,setBusy]=useState(false);const[editCo,setEditCo]=useState(false);
- async function load(){setLoading(true);const {data,error}=await db.rpc('list_mes_purchase_orders');if(error)onMsg('발주서 목록을 불러오지 못했습니다: '+error.message);
-  setList(((data as PurchaseOrder[])||[]).map(o=>({...o,items:(o.items||[]).map(i=>({...i,qty:Number(i.qty),received_qty:Number(i.received_qty),unit_price:i.unit_price==null?null:Number(i.unit_price)}))})));setLoading(false);}
+ async function load(){setLoading(true);const r=await fetchPurchaseOrders(db);if(r.error)onMsg('발주서 목록을 불러오지 못했습니다: '+r.error);setList(r.list);setLoading(false);}
  useEffect(()=>{void load();},[db,refreshKey]);// eslint-disable-line react-hooks/exhaustive-deps
  const rows=list.filter(o=>{const t=q.trim().toLowerCase();return !t||[o.po_no,o.vendor_name,...o.items.map(i=>i.item_name+' '+i.order_no)].join(' ').toLowerCase().includes(t);});
- const docOf=(o:PurchaseOrder):DocData=>({po_no:o.po_no,date:ymd(new Date(o.created_at)),vendor_name:o.vendor_name,vendor_contact:o.vendor_contact,vendor_fax:o.vendor_fax,vendor_email:o.vendor_email,deliver_date:o.deliver_date||'',deliver_place:o.deliver_place,note:o.note,lines:o.items.map(i=>({item_name:i.item_name,spec:i.spec,unit:i.unit,qty:i.qty,unit_price:i.unit_price}))});
- async function resend(o:PurchaseOrder,m:Method){
-  if(m==='email'&&!o.vendor_email){onMsg('이 발주서의 구매처에 이메일이 없습니다.');return;}
-  const w=openPrintWindow();writePrint(w,`구매발주서 ${o.po_no} ${o.vendor_name}`,poBodyHtml(docOf(o),company));
-  if(m==='email')window.location.href=mailtoLink(o.vendor_email,`[구매발주서] ${o.po_no} ${company.name||''}`.trim(),mailBody(docOf(o),company));
-  if(!canManage)return;setBusy(true);const {error}=await db.rpc('resend_mes_purchase_order',{p_id:o.id,p_method:m});setBusy(false);
-  onMsg(error?'기록 실패: '+error.message:`${o.po_no} ${METHOD[m]}로 다시 보냄을 기록했습니다.`);void load();}
- const state=(o:PurchaseOrder)=>{const n=o.items.length,inn=o.items.filter(i=>i.status==='received').length,part=o.items.some(i=>i.received_qty>0);
-  return !n?<span className="pr-st cancelled">요청 없음</span>:inn===n?<span className="pr-st received">입고 끝</span>:part||inn?<span className="pr-st ordered">일부 입고 {inn}/{n}</span>:<span className="pr-st ordered">입고 기다림</span>;};
+ async function resend(o:PurchaseOrder,m:Method){setBusy(true);const msg=await resendPo(db,o,m,company,canManage);setBusy(false);if(msg)onMsg(msg);void load();}
+ const state=poState;
  return <>
   <div className="sk-tools"><label className="sk-field"><input value={q} placeholder="발주서 번호·구매처·품목 검색" aria-label="발주서 검색" onChange={e=>setQ(e.target.value)}/></label>
    <span className="sk-total">{`발주서 ${rows.length}건`}</span>{canManage&&<button type="button" className="sk-btn sm" onClick={()=>setEditCo(true)}>회사 정보{company.name?'':' (비어 있음)'}</button>}</div>
   <div className="sk-table"><table><thead><tr><th>발주서 번호</th><th>보낸 날</th><th>구매처</th><th>품목</th><th className="num">금액</th><th>납품 요청</th><th>보낸 방법</th><th>상태</th><th>다시 보내기</th></tr></thead>
    <tbody>{loading?<tr><td colSpan={9} className="sk-empty">불러오는 중…</td></tr>:!rows.length?<tr><td colSpan={9} className="sk-empty">{list.length?'조건에 맞는 발주서가 없습니다.':'아직 보낸 구매발주서가 없습니다. "구매요청" 탭에서 요청됨 요청을 체크하고 [구매발주서 만들기]를 누르세요.'}</td></tr>:rows.map(o=>{const amt=o.items.reduce((t,i)=>t+(i.unit_price||0)*i.qty,0);return <tr key={o.id}>
-    <td><b>{o.po_no}</b></td><td className="sk-sub">{new Date(o.sent_at).toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}{o.sender?` · ${o.sender}`:''}</td>
+    <td>{onOpenPo?<button type="button" className="pr-po" title="구매발주서 상세 열기" onClick={()=>onOpenPo(o.id)}>{o.po_no}</button>:<b>{o.po_no}</b>}</td><td className="sk-sub">{when(o.sent_at)}{o.sender?` · ${o.sender}`:''}</td>
     <td className="pr-wrap">{o.vendor_name}<small className="sk-sub" style={{display:'block'}}>{o.vendor_fax&&`📠 ${o.vendor_fax}`} {o.vendor_email&&`✉ ${o.vendor_email}`}</small></td>
-    <td className="pr-wrap" title={o.items.map(i=>`${i.item_name} ${i.spec} ${fmt(i.qty)} ${i.unit} (${i.order_no})`).join('\n')}>{o.items[0]?.item_name||'—'}{o.items.length>1?` 외 ${o.items.length-1}`:''}</td>
-    <td className="num">{amt>0?won(amt):<small>—</small>}</td><td>{o.deliver_date?o.deliver_date.slice(5):'—'}</td>
+    <td className="pr-wrap" title={o.items.map(i=>`${i.item_name} ${i.spec} ${fmt(i.qty)} ${i.unit} (${i.order_no})`).join('\n')}>{o.items[0]?.item_name||''}{o.items.length>1?` 외 ${o.items.length-1}`:''}</td>
+    <td className="num">{amt>0?won(amt):''}</td><td>{o.deliver_date?o.deliver_date.slice(5):''}</td>
     <td>{METHOD[o.send_method]}{o.send_count>1&&<small className="sk-sub"> ({o.send_count}번)</small>}</td><td>{state(o)}</td>
     <td><span className="sk-acts" style={{justifyContent:'flex-start'}}><button type="button" className="sk-btn sm" disabled={busy} onClick={()=>void resend(o,'fax')}>📠</button><button type="button" className="sk-btn sm" disabled={busy} onClick={()=>void resend(o,'email')}>✉</button><button type="button" className="sk-btn sm" disabled={busy} title="인쇄·PDF" onClick={()=>void resend(o,'print')}>🖨 PDF</button></span></td></tr>;})}</tbody></table></div>
   {editCo&&<CompanyForm db={db} initial={company} onCancel={()=>setEditCo(false)} onSaved={c=>{setCompany(c);setEditCo(false);onMsg('회사 정보를 저장했습니다.');}}/>}
  </>;
+}
+
+// 구매발주서 상세 팝업(2026-12-22 사용자 요청, 시안 docs/mockup/purchase-po-link.html): 구매요청 탭의 구매발주번호·구매발주서 탭의 번호를 누르면 열림.
+// 위: 번호·상태·구매처·보낸 날·방법 / 왼쪽: 품목(발주서 몇 번, 입고)·구매처·납품·보낸 기록 / 오른쪽: 보낸 문서 그대로 + 다시 보내기. 빈 값은 빈칸.
+export function PurchaseOrderDetail({db,poId,company,canManage,reqs,onClose,onOpenOrder,onMsg,onChanged}:{db:SupabaseClient;poId:string;company:Company;canManage:boolean;reqs:PurchaseRow[];onClose:()=>void;onOpenOrder?:(orderId:string)=>void;onMsg:(m:string)=>void;onChanged?:()=>void}){
+ const[o,setO]=useState<PurchaseOrder|null>(null);const[err,setErr]=useState('');const[busy,setBusy]=useState(false);const[k,setK]=useState(0);
+ useEffect(()=>{let live=true;void fetchPurchaseOrders(db).then(r=>{if(!live)return;const x=r.list.find(p=>p.id===poId)||null;setO(x);setErr(r.error||(x?'':'구매발주서를 찾지 못했습니다.'));});return()=>{live=false;};},[db,poId,k]);
+ useEffect(()=>{const h=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);},[onClose]);
+ async function resend(m:Method){if(!o)return;setBusy(true);const msg=await resendPo(db,o,m,company,canManage);setBusy(false);if(msg)onMsg(msg);setK(n=>n+1);onChanged?.();}
+ const req=(id:string)=>reqs.find(r=>r.id===id);
+ const priced=!!o&&o.items.some(i=>i.unit_price!=null&&i.unit_price>0);
+ return <div className="sk-ov" role="presentation" onClick={onClose}><div className="sk-pop po-pop pr-pod" role="dialog" aria-modal="true" aria-label={(o?.po_no||'구매발주서')+' 상세'} onClick={e=>e.stopPropagation()}>
+  <div className="sk-pop-h"><div><h3>{o?.po_no||'구매발주서'} {o&&poState(o)}</h3>
+   {o&&<div className="pr-chips"><span>구매처 {o.vendor_name}</span><span>보낸 날 {when(o.sent_at)}{o.sender?` · ${o.sender}`:''}</span><span>{METHOD[o.send_method]}{o.send_count>1?` (${o.send_count}번)`:''}</span>{o.deliver_date&&<span>납품 요청 {o.deliver_date.slice(5)}</span>}</div>}</div>
+   <button type="button" className="sk-x" aria-label="닫기" onClick={onClose}>✕</button></div>
+  {!o?<p className="sk-empty" style={{padding:24}}>{err||'불러오는 중…'}</p>:<div className="po-split pr-pod-split">
+   <div className="po-left">
+    <div className="pr-card"><h4>품목 ({o.items.length})</h4>
+     <div className="sk-table"><table><thead><tr><th>No</th><th>발주번호</th><th>품목명</th><th>규격</th><th className="num">수량</th>{priced&&<><th className="num">단가</th><th className="num">금액</th></>}<th>입고</th><th>상태</th></tr></thead>
+      <tbody>{o.items.map((i,n)=>{const r=req(i.id);const pct=i.qty>0?Math.min(100,Math.round(i.received_qty/i.qty*100)):0;return <tr key={i.id}>
+       <td>{n+1}</td>
+       <td>{r?.order_id&&onOpenOrder?<button type="button" className="pr-ono" title="발주서 열기" onClick={()=>{onClose();onOpenOrder(r.order_id!);}}>{i.order_no}</button>:<b>{i.order_no}</b>}{r?.line_no?<small className="sk-sub"> {r.line_no}번</small>:null}</td>
+       <td><b>{i.item_name}</b></td><td className="sk-sub">{i.spec}</td><td className="num">{fmt(i.qty)} <small>{i.unit}</small></td>
+       {priced&&<><td className="num">{i.unit_price!=null?won(i.unit_price):''}</td><td className="num">{i.unit_price!=null?won(i.unit_price*i.qty):''}</td></>}
+       <td className="pr-recv"><span className="pr-recv-bar"><i style={{width:pct+'%'}}/></span>{fmt(i.received_qty)}/{fmt(i.qty)}</td>
+       <td><span className={'pr-st '+i.status}>{({requested:'요청됨',ordered:'주문함',received:'입고됨',cancelled:'취소'} as Record<string,string>)[i.status]||i.status}</span></td></tr>;})}
+       {!o.items.length&&<tr><td colSpan={priced?9:7} className="sk-empty">연결된 구매요청이 없습니다(요청이 되돌려졌거나 지워짐).</td></tr>}</tbody></table></div></div>
+    <div className="pr-card"><h4>구매처 · 납품</h4>
+     <dl className="pr-kv"><dt>구매처</dt><dd>{o.vendor_name}{o.vendor_contact?` · 담당 ${o.vendor_contact}`:''}</dd><dt>팩스</dt><dd>{o.vendor_fax}</dd><dt>이메일</dt><dd>{o.vendor_email}</dd><dt>납품 요청일</dt><dd>{o.deliver_date||''}</dd><dt>납품 장소</dt><dd>{o.deliver_place}</dd><dt>전달 사항</dt><dd style={{whiteSpace:'pre-wrap'}}>{o.note}</dd></dl></div>
+    <div className="pr-card"><h4>보낸 기록</h4>
+     <ul className="pr-hist"><li>{when(o.created_at)} · 처음 만들어 보냄</li>{o.send_count>1&&<li>{when(o.sent_at)} · 마지막으로 다시 보냄 · {METHOD[o.send_method]}{o.sender?` · ${o.sender}`:''} (모두 {o.send_count}번)</li>}{o.send_count<=1&&<li>{METHOD[o.send_method]}{o.sender?` · ${o.sender}`:''}</li>}</ul></div>
+   </div>
+   <div className="po-right pr-pod-right"><style>{PO_CSS}</style><div className="po-paper" dangerouslySetInnerHTML={{__html:poBodyHtml(poDoc(o),company)}}/>
+    <div className="pr-pod-acts"><button type="button" className="sk-btn" disabled={busy} onClick={()=>void resend('fax')}>📠 팩스 다시 보내기</button><button type="button" className="sk-btn" disabled={busy} onClick={()=>void resend('email')}>✉ 이메일</button><button type="button" className="sk-btn pr-org" disabled={busy} onClick={()=>void resend('print')}>🖨 인쇄·PDF</button></div></div>
+  </div>}
+ </div></div>;
 }

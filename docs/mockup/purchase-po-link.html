@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>구매: 구매발주번호 칸 + 구매발주서 상세 팝업 — 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#dfe4ec;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433;font-size:13px}
+button{font:inherit;cursor:pointer}
+.bar{position:sticky;top:0;z-index:20;background:#1d2433;color:#fff;padding:10px 18px;display:flex;gap:8px;align-items:center;font-weight:700}
+.bar button{border:1px solid #475569;background:#273041;color:#cbd5e1;border-radius:16px;padding:6px 14px;font-weight:700}
+.bar button.on{background:#fff;color:#1d2433;border-color:#fff}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:10px 18px;line-height:1.7;color:#5b4a14}
+.wrap{padding:20px;max-width:1500px;margin:0 auto}
+.panel{background:#fff;border-radius:14px;box-shadow:0 8px 30px rgba(15,23,42,.12);padding:24px}
+h2{font-size:18px;font-weight:800;margin-bottom:12px}
+.seg{display:inline-flex;gap:2px;padding:4px;border-radius:10px;background:#f1f4f9;margin-bottom:14px}
+.seg button{border:0;background:transparent;border-radius:7px;padding:6px 14px;font-size:12px;font-weight:700;color:#64748b}
+.seg button.on{background:#fff;color:#1d2433;box-shadow:0 1px 3px rgba(20,30,60,.12)}
+table{width:100%;border-collapse:collapse}
+th{font-size:12.5px;color:#5b6b82;text-align:left;font-weight:700;padding:0 10px;height:42px;border-bottom:1px solid #e9edf3;background:#f7f9fc;white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid #f1f4f8;vertical-align:middle;font-size:13px}
+.sub{color:#64748b;font-size:12px}.num{text-align:right}
+.ono{font-weight:700;color:#1d2433;text-decoration:underline dotted #94a3b8;cursor:pointer}
+.po-link{display:inline-flex;align-items:center;gap:4px;border:1px solid #c9d9ff;background:#f3f7ff;color:#2f6bff;border-radius:8px;padding:3px 9px;font-weight:800;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.po-link:hover{background:#2f6bff;color:#fff;border-color:#2f6bff}
+.new{outline:2px dashed #f59e0b;outline-offset:2px;border-radius:4px}
+.st{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11.5px;font-weight:700}
+.st.requested{background:#ffedd5;color:#c2410c}.st.ordered{background:#ede9fe;color:#6d28d9}.st.received{background:#dcfce7;color:#15803d}.st.cancelled{background:#f1f5f9;color:#94a3b8}
+.btn{border:1px solid #dfe5ee;background:#fff;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;color:#334155}
+.btn.grn{background:#16a34a;color:#fff;border-color:#16a34a}.btn.blue{background:#2f6bff;color:#fff;border-color:#2f6bff}
+/* 팝업 */
+.ov{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;place-items:center;z-index:30;padding:24px}
+.ov.show{display:grid}
+.pop{background:#fff;border-radius:16px;width:min(1180px,100%);max-height:calc(100vh - 48px);overflow:auto;box-shadow:0 20px 60px rgba(15,23,42,.35)}
+.pop-h{display:flex;align-items:flex-start;gap:14px;padding:20px 24px 14px;border-bottom:1px solid #eef1f5;position:sticky;top:0;background:#fff}
+.pop-h h3{font-size:20px;font-weight:800}
+.pop-h .x{margin-left:auto;border:0;background:#f1f4f9;width:34px;height:34px;border-radius:50%;font-size:16px;color:#64748b}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{background:#f1f4f9;border-radius:999px;padding:3px 10px;font-size:12px;color:#475569;font-weight:600}
+.pop-b{display:grid;grid-template-columns:1fr 470px;gap:20px;padding:18px 24px 24px}
+.card{border:1px solid #e9edf3;border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.card h4{font-size:13px;font-weight:800;margin-bottom:10px;color:#334155}
+.kv{display:grid;grid-template-columns:90px 1fr;row-gap:7px;font-size:13px}.kv dt{color:#64748b}
+.bar2{height:6px;background:#e8ecf3;border-radius:4px;overflow:hidden;width:70px;display:inline-block;vertical-align:middle;margin-right:6px}.bar2 i{display:block;height:100%;background:#16a34a}
+.hist li{list-style:none;padding:6px 0;border-bottom:1px dashed #eef1f5;font-size:12.5px;color:#475569}.hist li:last-child{border:0}
+.paper{border:1px solid #d5dbe5;border-radius:6px;background:#fff;padding:22px 20px;box-shadow:0 4px 14px rgba(15,23,42,.08);transform-origin:top left}
+.acts{display:flex;gap:8px;margin-top:12px}.acts .btn{padding:8px 14px;font-size:12.5px}
+/* 구매발주서 문서(실제 인쇄와 같은 모양) */
+.po{font-family:"Malgun Gothic","Noto Sans KR",sans-serif;color:#111;font-size:11px}
+.po h1{text-align:center;font-size:20px;letter-spacing:12px;margin:0 0 12px}
+.po .meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.po table{border-collapse:collapse;width:100%}
+.po .box th,.po .box td,.po .items th,.po .items td{border:1px solid #888;padding:3px 5px;font-size:10.5px;height:auto;background:none;color:#111}
+.po .box th,.po .items th{background:#f2f2f2;width:60px}
+.po .items th{width:auto;text-align:center}
+.po .c{text-align:center}.po .r{text-align:right}
+.po .lead{margin:6px 0;font-size:10.5px}
+.po .from{margin-top:12px;text-align:right;font-size:10.5px;line-height:1.6}
+.note{margin-top:16px;background:#fff;border-radius:12px;padding:12px 16px;line-height:1.8;color:#475569}.note b{color:#1d2433}
+</style>
+</head>
+<body>
+<div class="bar">구매 화면 <button class="on" data-v="req">① 구매요청 탭</button><button data-v="po">② 구매발주서 탭</button><button data-v="pop">③ 구매발주서 상세 팝업</button></div>
+<div class="desc">노란 점선이 새로 생기는 곳. <b>①</b> 발주번호 옆에 <b>구매발주번호</b> 칸 → 누르면 <b>③ 상세 팝업</b>. <b>②</b> 구매발주서 탭에서 발주서 번호를 눌러도 같은 <b>③ 상세 팝업</b>. (화면 안 파란 번호를 눌러 보세요)</div>
+<div class="wrap">
+ <div class="panel" id="v-req">
+  <h2>구매</h2>
+  <div class="seg"><button class="on">구매요청</button><button>구매발주서</button></div>
+  <table>
+   <thead><tr><th></th><th>요청일</th><th>발주번호</th><th class="new">구매발주번호</th><th>거래처 · 프로젝트</th><th>품목명</th><th>규격</th><th class="num">수량</th><th>필요일</th><th>요청자</th><th>상태</th><th>처리</th></tr></thead>
+   <tbody>
+    <tr><td></td><td class="sub">12-22</td><td><span class="ono">261210-105</span> <span class="sub">1번</span></td><td class="new"><span class="po-link" onclick="pop()">PO-261222-003</span><div class="sub">(주)주영산업</div></td><td>(주) 대림전기<div class="sub">(주)대림전기</div></td><td><b>A-HANGER-NUT</b></td><td class="sub">W40*H40</td><td class="num"><b>100</b> <small>EA</small></td><td>12-24</td><td class="sub">로컬관리자</td><td><span class="st received">입고됨</span></td><td><button class="btn">입고 되돌리기</button></td></tr>
+    <tr><td></td><td class="sub">12-22</td><td><span class="ono">261209-096</span> <span class="sub">3번</span></td><td class="new"><span class="po-link" onclick="pop()">PO-261222-003</span><div class="sub">(주)주영산업</div></td><td>(주)아시아전관<div class="sub">(주)에스피엔이-대덕구 신청사</div></td><td><b>R/W JOINER</b></td><td class="sub">W70*H40</td><td class="num"><b>500</b> <small>EA</small></td><td>12-22</td><td class="sub">로컬관리자</td><td><span class="st ordered">주문함</span></td><td><button class="btn grn">입고</button></td></tr>
+    <tr><td><input type="checkbox"></td><td class="sub">12-21</td><td><span class="ono">261211-117</span> <span class="sub">3번</span></td><td class="new sub">—</td><td>(주) 대림전기<div class="sub">(주)대림전기</div></td><td><b>전산볼트</b></td><td class="sub">3/8 3M</td><td class="num"><b>60</b> <small>EA</small></td><td>12-25</td><td class="sub">로컬관리자</td><td><span class="st requested">요청됨</span></td><td><button class="btn">취소</button></td></tr>
+   </tbody>
+  </table>
+  <p class="note" style="padding:10px 0 0">· 구매발주서를 아직 안 만든 요청(요청됨)은 "—". "주문함 표시"로 발주서 없이 주문함이 된 것도 "—".<br>· 지금 상태 칸 밑에 작게 나오던 "PO-… · 구매처"는 이 칸으로 옮깁니다(같은 내용 두 번 안 나오게).</p>
+ </div>
+
+ <div class="panel" id="v-po" style="display:none">
+  <h2>구매</h2>
+  <div class="seg"><button>구매요청</button><button class="on">구매발주서</button></div>
+  <table>
+   <thead><tr><th>발주서 번호</th><th>보낸 날</th><th>구매처</th><th>품목</th><th class="num">금액</th><th>납품 요청</th><th>보낸 방법</th><th>상태</th><th>다시 보내기</th></tr></thead>
+   <tbody>
+    <tr><td class="new"><span class="po-link" onclick="pop()">PO-261222-003</span></td><td class="sub">12. 22. 오후 06:14 · 로컬관리자</td><td>(주)주영산업<div class="sub">📠 3243243</div></td><td>R/W JOINER 외 1</td><td class="num">—</td><td>12-22</td><td>🖨 인쇄·PDF</td><td><span class="st ordered">일부 입고 1/2</span></td><td><button class="btn">📠</button> <button class="btn">✉</button> <button class="btn">🖨 PDF</button></td></tr>
+    <tr><td class="new"><span class="po-link" onclick="pop()">PO-261222-002</span></td><td class="sub">12. 22. 오전 12:31 · 로컬관리자</td><td>테스트용</td><td>—</td><td class="num">—</td><td>12-22</td><td>📠 팩스</td><td><span class="st cancelled">요청 없음</span></td><td><button class="btn">📠</button> <button class="btn">✉</button> <button class="btn">🖨 PDF</button></td></tr>
+   </tbody>
+  </table>
+ </div>
+</div>
+
+<div class="ov" id="ov" onclick="if(event.target===this)unpop()">
+ <div class="pop">
+  <div class="pop-h"><div><h3>PO-261222-003 <span class="st ordered" style="vertical-align:middle">일부 입고 1/2</span></h3>
+   <div class="chips"><span class="chip">구매처 (주)주영산업</span><span class="chip">보낸 날 12-22 18:14 · 로컬관리자</span><span class="chip">🖨 인쇄·PDF</span><span class="chip">납품 요청 12-22</span></div></div>
+   <button class="x" onclick="unpop()">✕</button></div>
+  <div class="pop-b">
+   <div>
+    <div class="card"><h4>품목 (2)</h4>
+     <table><thead><tr><th>No</th><th>발주번호</th><th>품목명</th><th>규격</th><th class="num">수량</th><th class="num">단가</th><th class="num">금액</th><th>입고</th><th>상태</th></tr></thead>
+      <tbody>
+       <tr><td>1</td><td><span class="ono">261210-105</span> <span class="sub">1번</span></td><td><b>A-HANGER-NUT</b></td><td class="sub">W40*H40</td><td class="num">100 EA</td><td class="num sub">—</td><td class="num sub">—</td><td><span class="bar2"><i style="width:100%"></i></span>100/100</td><td><span class="st received">입고됨</span></td></tr>
+       <tr><td>2</td><td><span class="ono">261209-096</span> <span class="sub">3번</span></td><td><b>R/W JOINER</b></td><td class="sub">W70*H40</td><td class="num">500 EA</td><td class="num sub">—</td><td class="num sub">—</td><td><span class="bar2"><i style="width:0"></i></span>0/500</td><td><span class="st ordered">주문함</span></td></tr>
+      </tbody></table>
+    </div>
+    <div class="card"><h4>구매처 · 납품</h4>
+     <dl class="kv"><dt>구매처</dt><dd>(주)주영산업 · 담당 김주영</dd><dt>팩스 / 이메일</dt><dd>📠 3243243 · ✉ —</dd><dt>납품 요청일</dt><dd>2026-12-22</dd><dt>납품 장소</dt><dd>본사 공장</dd><dt>전달 사항</dt><dd class="sub">—</dd></dl>
+    </div>
+    <div class="card"><h4>보낸 기록</h4>
+     <ul class="hist"><li>12-22 18:14 · 🖨 인쇄·PDF · 로컬관리자 (처음 보냄)</li><li class="sub">다시 보내면 여기 쌓입니다(보낸 횟수 표시)</li></ul>
+    </div>
+   </div>
+   <div>
+    <div class="paper"><div class="po"><h1>구 매 발 주 서</h1>
+     <div class="meta"><table class="box"><tr><th>수 신</th><td><b>(주)주영산업</b> 귀하</td></tr><tr><th>담 당</th><td>김주영</td></tr><tr><th>팩 스</th><td>3243243</td></tr><tr><th>이메일</th><td></td></tr></table>
+      <table class="box"><tr><th>발주번호</th><td>PO-261222-003</td></tr><tr><th>발주일자</th><td>2026-12-22</td></tr><tr><th>납품요청</th><td>2026-12-22</td></tr><tr><th>납품장소</th><td>본사 공장</td></tr></table></div>
+     <p class="lead">아래와 같이 발주하오니 납기 내 납품 부탁드립니다.</p>
+     <table class="items"><thead><tr><th>No</th><th>품목명</th><th>규격</th><th>수량</th><th>단위</th><th>비고</th></tr></thead><tbody>
+      <tr><td class="c">1</td><td>A-HANGER-NUT</td><td>W40*H40</td><td class="r">100</td><td class="c">EA</td><td></td></tr>
+      <tr><td class="c">2</td><td>R/W JOINER</td><td>W70*H40</td><td class="r">500</td><td class="c">EA</td><td></td></tr>
+      <tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td colspan="3" class="c"><b>합 계</b></td><td class="r"><b>600</b></td><td class="c">EA</td><td></td></tr></tbody></table>
+     <div class="from"><b>(주)더클이엔지</b><br>담당 · ☎ · 팩스</div></div></div>
+    <div class="acts"><button class="btn">📠 팩스 다시 보내기</button><button class="btn">✉ 이메일</button><button class="btn blue">🖨 인쇄·PDF</button></div>
+   </div>
+  </div>
+ </div>
+</div>
+<div class="wrap" style="padding-top:0"><div class="note">
+ <b>상세 팝업(③)</b>: 위에 발주서 번호·상태·구매처·보낸 날·보낸 방법. 왼쪽에 품목(어느 발주서 몇 번 품목인지, 입고 얼마나 됐는지), 구매처·납품 정보, 보낸 기록. 오른쪽에 <b>실제로 보낸 구매발주서 문서 그대로</b> 미리보기 + 다시 보내기 버튼(목록의 📠 ✉ 🖨 와 같은 동작).<br>
+ 품목 줄의 발주서 번호(261210-105)를 누르면 지금처럼 그 발주서 팝업이 열립니다. Esc·바깥 누르면 닫힘.<br>
+ 보낸 기록은 지금 DB에 "처음 보낸 때 + 마지막 방법 + 보낸 횟수"만 있어서, 처음에는 그 정도만 보여 줍니다(다시 보낼 때마다 한 줄씩 남기려면 DB 칸 추가 필요 — 원하시면 따로).
+</div></div>
+<script>
+const show=v=>{document.getElementById('v-req').style.display=v==='req'?'':'none';document.getElementById('v-po').style.display=v==='po'?'':'none';if(v==='pop')pop();else unpop();document.querySelectorAll('.bar button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));};
+function pop(){document.getElementById('ov').classList.add('show');}
+function unpop(){document.getElementById('ov').classList.remove('show');}
+document.querySelectorAll('.bar button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')unpop();});
+</script>
+</body>
+</html>
