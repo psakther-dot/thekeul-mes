@@ -175,3 +175,25 @@
  .field-work:not(#_) .fw-paper-filters{position:sticky;top:0;z-index:3;box-sizing:border-box;height:56px;margin:0;background:#fff}
  .field-work:not(#_) .fw-paper-scroll th{top:56px}
 }
+
+/* 2026-12-22 사용자 요청: 작업지시서 조회 목록을 발주서 조회 목록과 같은 칸·모양으로(시안 docs/mockup/workorder-list.html) */
+.field-work:not(#_) .fw-list .fw-list-v2{table-layout:fixed;width:100%}
+.field-work:not(#_) .fw-list .fw-list-v2 td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-customer strong{font-weight:700}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-project,.field-work:not(#_) .fw-list .fw-list-v2 .fw-summary{font-size:13px;color:#334155}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-progress{white-space:normal}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-state{padding:3px 10px!important}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-state.waiting{background:#e8f0ff!important;color:#1d4ed8!important}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-prog{display:flex;align-items:center;gap:6px;margin-top:5px;padding-left:3px}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-prog-track{flex:0 0 56px;height:6px;border-radius:4px;background:#e8ecf3;overflow:hidden}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-prog-track>span{display:block;height:100%;border-radius:4px;background:var(--wl-blue)}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-prog-track>span.complete{background:#22a06b}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-prog b{font-size:11.5px;font-weight:600;color:var(--wl-sub);font-variant-numeric:tabular-nums}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-due{display:table-cell;font-variant-numeric:tabular-nums;white-space:normal}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-due-tag{display:block;width:max-content;margin-top:3px;padding:1px 8px;border-radius:11px;font-size:11.5px;font-weight:700}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-due-tag.is-late{background:#fde3e3;color:#c22b2b}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-due-tag.is-soon{background:#fff0cf;color:#8f5400}
+.field-work:not(#_) .fw-list .fw-list-v2 .fw-due-tag.is-ok{background:#dff5e6;color:#1b7a3d}
+@media(max-width:850px){
+ .field-work:not(#_) .fw-list .fw-list-v2{min-width:820px}
+}

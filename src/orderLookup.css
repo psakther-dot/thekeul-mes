@@ -345,3 +345,6 @@
 @media(max-width:900px){.order-lookup:not(#_) .mes-ecount-details.is-tidy.show-money:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{min-width:1010px}}
 .order-lookup:not(#_) .mes-lookup-money-total{background:#f3f7ff;font-weight:800;border-top:2px solid #c9d9ff}
 .order-lookup:not(#_) .mes-lookup-money-total .mes-money-sum{color:#1e40af;white-space:nowrap}
+/* 재고 칸: 같은 품목 여러 줄 나눠 쓰기(2026-12-22 시안 A) — 일부 부족(주황)·재고부족(빨강) */
+.order-lookup:not(#_) .mes-stock-cell b.mes-stock-tag.is-lack{background:#fff1d6;color:#b45309}
+.order-lookup:not(#_) .mes-stock-cell b.mes-stock-tag.is-short{background:#fee2e2;color:#b91c1c}

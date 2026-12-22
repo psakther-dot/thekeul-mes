@@ -2,7 +2,7 @@
 // 주문서 원본은 관리자·영업만 직접 읽을 수 있다(DB 권한). 생산관리는 get_mes_work_order로 읽어서 담당자·운임·특이사항이 빠진다.
 import React,{useEffect,useState} from 'react';
 import {Clock} from 'lucide-react';
-import {useOrderStock,StockCell} from './orderStock';
+import {useOrderStock,StockCell,shareStock} from './orderStock';
 import OrderInfoCards from './OrderInfoCards';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
@@ -41,6 +41,7 @@ export default function UnissuedDetail({db,id,orderNo,customer,project,due,state
  const sameUnit=items.length>0&&items.every(l=>l.unit===items[0].unit);
  // 재고 칸(2026-12-21 시안 B): 작업지시 전 발주서는 쓸 수 있는 재고. 작업지시 후 취소된 발주서는 표시 안 함
  const stockRows=useOrderStock(db,issued?null:id);
+ const stockShare=shareStock(stockRows,Object.fromEntries(items.map((l,i)=>[i+1,num(l.qty)]))); // 같은 품목 여러 줄이면 위 줄부터 나눠 쓰기(2026-12-22 시안 A)
  return <div className="mes-lookup-detail" role="dialog" aria-label={orderNo+' 발주서 상세'}>
   <button type="button" className="mes-lookup-modal-close" aria-label="발주서 상세 닫기" title="닫기 (Esc)" onClick={onClose}>✕</button>
   <div className="mes-lookup-detail-head"><div className="mes-lookup-detail-title"><span className="mes-lookup-detail-no">{orderNo}</span><strong>{customer||'거래처 미등록'}<span className="mes-lookup-detail-project"> · {project||'프로젝트 미등록'}</span></strong>
@@ -51,7 +52,7 @@ export default function UnissuedDetail({db,id,orderNo,customer,project,due,state
   <div className="mes-lookup-items-head"><h4>품목<em>{items.length}</em></h4><span>{sameUnit?`· 합계 수량 ${items.reduce((t,l)=>t+num(l.qty),0).toLocaleString()} ${items[0].unit||''}`:''}</span></div>
   <div className="mes-lookup-detail-table mes-ecount-details mes-unissued-details">
    <div className="mes-lookup-line mes-lookup-line-heading"><span>번호</span><span>품목명</span><span>규격</span><span>두께</span><span>중량</span><span>단위</span><span>수량</span><span>재고</span><span>납기일자</span><span>적요</span></div>
-   {items.map((l,i)=><div className="mes-lookup-line" key={i}><span>{i+1}</span><span className="mes-lookup-line-name"><strong>{l.name||''}</strong></span><span>{l.spec||''}</span><span>{l.thickness||''}</span><span>{l.weight||''}</span><span>{l.unit||''}</span><span className="mes-number">{num(l.qty).toLocaleString()}</span><StockCell row={issued?undefined:stockRows[i+1]} qty={num(l.qty)}/><span title={l.due||h.due||''}>{shortDate(l.due||h.due)||''}</span><span>{l.note||''}</span></div>)}
+   {items.map((l,i)=><div className="mes-lookup-line" key={i}><span>{i+1}</span><span className="mes-lookup-line-name"><strong>{l.name||''}</strong></span><span>{l.spec||''}</span><span>{l.thickness||''}</span><span>{l.weight||''}</span><span>{l.unit||''}</span><span className="mes-number">{num(l.qty).toLocaleString()}</span><StockCell row={issued?undefined:stockRows[i+1]} qty={num(l.qty)} share={stockShare[i+1]}/><span title={l.due||h.due||''}>{shortDate(l.due||h.due)||''}</span><span>{l.note||''}</span></div>)}
    {!items.length&&<p className="hint">등록된 품목이 없습니다.</p>}
   </div></>}
  </div>;

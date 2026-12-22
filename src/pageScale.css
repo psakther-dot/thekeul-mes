@@ -1,0 +1,23 @@
+/* 화면 비율 맞추기(2026-12-22 사용자 요청): 발주서 조회 메뉴를 기준으로 다른 메뉴(운영 대시보드 빼고)의 글자 크기·여백을 맞춘다.
+   기준(발주서 조회): 바깥 칸 여백 24px · 제목 18px · 안내 글 13px · 표 머리 12.5px · 표 글자 13px · 검색·입력칸 글자 13.5px.
+   화면마다 따로 정한 값보다 우선하도록 :not(#_):not(#__)를 붙이고 글자 크기는 !important. 되돌리려면 main.tsx의 import 한 줄만 지운다. */
+
+/* 내용이 짧아 오른쪽 스크롤바가 없는 메뉴에서 화면 폭이 15px 넓어지며 흔들리던 것: 스크롤바 자리를 늘 비워 둔다 */
+html{scrollbar-gutter:stable}
+
+/* 대상: 출고관리(.dl) · 후처리 관리(.fb) · 구매·재고관리·품목관리(.sk) · 주문서 입력(.sales-order) · 생산 승인 관리(.production-approval) · 캘린더(.tk-calendar-page) · 이카운트 연동관리(class 없는 section) */
+.mes-content:not(#_):not(#__)>section.fb{padding:24px}
+
+/* 제목 */
+.mes-content:not(#_):not(#__)>section:is(.dl,.fb,.sk,.sales-order,.production-approval,.tk-calendar-page,:not([class])) h2{font-size:18px!important}
+.mes-content:not(#_):not(#__) .oi-head strong{font-size:18px!important}
+
+/* 안내 글 */
+.mes-content:not(#_):not(#__)>section:is(.dl,.fb,.sk,.sales-order,.production-approval,:not([class])) p.hint{font-size:13px!important}
+
+/* 표: 머리 12.5px · 글자 13px */
+.mes-content:not(#_):not(#__)>section:is(.dl,.fb,.sk,.sales-order) table th{font-size:12.5px!important}
+.mes-content:not(#_):not(#__)>section:is(.dl,.fb,.sk,.sales-order) table td{font-size:13px!important}
+
+/* 검색·입력칸 글자 */
+.mes-content:not(#_):not(#__)>section:is(.dl,.fb,.sk,.sales-order,.production-approval,.tk-calendar-page,:not([class])) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:13.5px!important}

@@ -506,3 +506,6 @@ body.fw-fullscreen .fw-modal-box.field-work{width:100%;height:100%;border-radius
 /* 재고 칸 "재고있음" 알약(2026-12-21 시안 C) */
 .field-work .fw-paper .fw-detail-table .mes-stock-cell b.mes-stock-tag{display:inline-block;border-radius:999px;padding:2px 9px;background:#dcfce7;color:#15803d;font-size:11.5px;font-weight:800;line-height:1.4}
 .field-work .fw-paper .fw-detail-table .mes-stock-cell small{font-size:11px;color:#64748b}
+/* 재고 칸: 같은 품목 여러 줄 나눠 쓰기(2026-12-22 시안 A) — 일부 부족(주황)·재고부족(빨강) */
+.field-work .fw-paper .fw-detail-table .mes-stock-cell b.mes-stock-tag.is-lack{background:#fff1d6;color:#b45309}
+.field-work .fw-paper .fw-detail-table .mes-stock-cell b.mes-stock-tag.is-short{background:#fee2e2;color:#b91c1c}
