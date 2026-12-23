@@ -122,7 +122,7 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,isShippe
  ];
  // 그림 색은 예전 숫자 카드와 같게(파랑, 출고가능 초록)
  const flow:{icon:React.ReactNode;n:string;c:number|null;sub?:string;bar?:number;go:string;view?:string;cls?:string;warn?:{t:string;go:string}}[]=[
-  {icon:<ClipboardList/>,n:'진행 발주서',c:m.live.length,sub:'출고완료 전 전체',go:'lookup',view:'all',warn:m.soon.length+m.late.length?{t:`납기임박·지연 ${m.soon.length+m.late.length}건`,go:'work'}:undefined},
+  {icon:<ClipboardList/>,n:'진행 발주서',c:m.live.length,sub:'출고완료 전 전체',go:'lookup',view:'all'},
   {icon:<ListChecks/>,n:'작업지시 전',c:queue,sub:'임시저장 포함',go:'lookup',view:'waiting'},
   {icon:<Factory/>,n:'진행중',c:m.working.length,sub:`품목 ${pct(m.wDone,m.wLines.length)}% 완료`,bar:pct(m.wDone,m.wLines.length),go:'lookup',view:'in_progress'},
   {icon:<CheckCircle2/>,n:'출고가능',c:m.doneOrders.length,sub:'품목 모두 완료',go:'lookup',view:'ready',cls:'green'},
@@ -132,12 +132,12 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,isShippe
 
  return <div className="ib">
   <div className="ib-head"><span>{today.replace(/-/g,'.')} 기준 · 작업지시서 완료 체크를 바탕으로 계산한 참고 지표</span><button type="button" className="secondary" onClick={onRefresh}><RefreshCw size={14}/> 새로고침</button></div>
-  {/* 위쪽 숫자 카드 6개는 업무 진행 흐름과 겹쳐 뺌(2026-12-17 사용자 요청). 납기임박은 흐름의 진행 발주서 칸 아래에 빨간 글씨로 남김. kpis 목록은 참고용으로 둠 */}
+  {/* 위쪽 숫자 카드 6개는 업무 진행 흐름과 겹쳐 뺌(2026-12-17 사용자 요청). 진행 발주서 칸 아래 빨간 "납기임박·지연 N건"도 뺌(2026-12-23 사용자 요청). kpis 목록은 참고용으로 둠 */}
 
   <div className="ib-row r2">
    <div className="ib-card"><div className="ib-h"><h3>업무 진행 흐름</h3></div>
     <div className="ib-flow">{flow.map((f,i)=><React.Fragment key={f.n}>{i>0&&<span className="ib-arrow">›</span>}
-     <button type="button" className={'ib-step ib-flow-step '+(f.cls||'')+(f.n==='진행중'?' on':'')} onClick={()=>onGo(f.go,f.view)}>{f.icon}<b>{f.n}</b><span className="c">{f.c??'—'} <small>건</small></span>
+     <button type="button" className={'ib-step ib-flow-step '+(f.cls||'')} onClick={()=>onGo(f.go,f.view)}>{f.icon}<b>{f.n}</b><span className="c">{f.c??'—'} <small>건</small></span>
       {f.bar!==undefined?<span className="p"><span className="ib-bar"><i style={{width:f.bar+'%'}}/></span>{f.bar}%</span>:<span className="p">{f.sub}</span>}
       {f.warn&&<span className="ib-step-warn" role="link" title="작업지시서에서 보기" onClick={e=>{e.stopPropagation();onGo(f.warn!.go);}}>{f.warn.t}</span>}</button></React.Fragment>)}</div>
    </div>

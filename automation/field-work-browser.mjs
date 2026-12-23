@@ -51,7 +51,7 @@ const scenario=`
  find('[aria-label="70번 완료 취소"]').click();await wait(()=>find('[aria-label="70번 완료 체크"]'));
  check(find('.fw-paper-summary').textContent.includes('완료 2'),'완료 수');
  button('← 뒤로').click();await wait(()=>button('TEST-120'));
- check(button('TEST-120').closest('tr').textContent.includes('2/120'),'목록 완료율');
+ check((button('TEST-120').closest('tr').querySelector('.fw-progress')?.title||'').includes('완료 2/120'),'목록 완료율'); // 12-22 목록 새 모양: 완료 수는 칸에 올리면 보이는 안내(title)에
  document.body.dataset.fieldTest='pass';
 })().catch(e=>{document.body.dataset.fieldTest='fail';document.body.dataset.fieldError=e.message;});
 `;

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>구매 — 체크·수정·삭제 시안</title>
+<style>
+body{margin:0;background:#f3f5f9;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif;color:#1e293b;font-size:13px;letter-spacing:-.01em}
+.wrap{max-width:1400px;margin:0 auto;padding:24px}
+h1{font-size:20px;margin:0 0 4px}.lead{color:#64748b;margin:0 0 18px}
+.opt{background:#fff;border:1px solid #e3e8f0;border-radius:16px;padding:18px 20px;margin-bottom:26px;box-shadow:0 4px 18px rgba(15,23,42,.05);position:relative}
+.opt>h2{margin:0 0 4px;font-size:16px}.opt>h2 b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#2f6bff;color:#fff;margin-right:8px;font-size:13px}
+.opt>p.d{margin:0 0 14px;color:#64748b}
+table{width:100%;border-collapse:collapse;border:1px solid #e3e8f0;border-radius:10px;overflow:hidden}
+th{background:#f8fafc;color:#5b6b82;font-size:12px;text-align:left;padding:10px 8px;border-bottom:1px solid #e3e8f0;font-weight:700}
+td{padding:10px 8px;border-bottom:1px solid #eef1f5;vertical-align:middle}
+tr.sel td{background:#f0f5ff}
+.ck{width:34px;text-align:center}.ck input{width:16px;height:16px;accent-color:#2f6bff}
+.no{color:#1d4ed8;font-weight:800}.sub{display:block;color:#64748b;font-size:11.5px}
+.po{display:inline-block;border:1px solid #bcd0ff;background:#eef3ff;color:#2f6bff;border-radius:7px;padding:2px 7px;font-weight:800;font-size:12px}
+.num{text-align:right}.late{color:#dc2626;font-weight:700}
+.st{display:inline-block;border-radius:999px;padding:3px 9px;font-weight:800;font-size:11.5px}
+.st.req{background:#fff4e5;color:#b45309}.st.ord{background:#f1ecff;color:#6d28d9}.st.rec{background:#dcfce7;color:#15803d}
+.b{border:1.5px solid #d5dce6;background:#fff;color:#334155;border-radius:999px;padding:5px 12px;font-weight:800;font-size:12px;cursor:pointer;font-family:inherit}
+.b.p{background:#2f6bff;border-color:#2f6bff;color:#fff}.b.g{color:#15803d;border-color:#86efac}.b.v{color:#6d28d9;border-color:#c4b5fd}
+.b.red{color:#e11d48;border-color:#fecdd3}.b.redf{background:#e11d48;border-color:#e11d48;color:#fff}
+.selbar{display:flex;align-items:center;gap:8px;padding:9px 14px;margin-bottom:8px;border-radius:12px;background:#eaf1ff;border:1px solid #c7d7fe}
+.selbar b{color:#1e40af}.selbar .sp{flex:1}
+.ic{border:0;background:none;cursor:pointer;font-size:14px;padding:4px 6px;border-radius:7px;color:#64748b}.ic:hover{background:#f1f5f9}
+.in{border:1.5px solid #93b4ff;border-radius:7px;padding:5px 7px;font:inherit;width:100%;box-sizing:border-box;background:#fff}
+.in.s{width:70px;text-align:right}
+.foot{display:flex;align-items:center;gap:8px;margin-top:10px;padding:10px 14px;border:1px solid #e3e8f0;border-radius:14px;box-shadow:0 -6px 20px rgba(15,23,42,.08);background:#fff}
+.foot .m{flex:1;color:#1e40af;font-weight:700}
+.modal{position:absolute;right:30px;top:120px;width:560px;background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(15,23,42,.28);border:1px solid #e3e8f0;padding:18px 20px}
+.modal h3{margin:0 0 12px;font-size:16px}
+.modal table td,.modal table th{padding:7px 6px}
+.note{margin-top:10px;font-size:12px;color:#64748b;line-height:1.6}
+.dim{position:absolute;inset:0;background:rgba(15,23,42,.18);border-radius:16px}
+.rules{background:#fff;border:1px solid #e3e8f0;border-radius:16px;padding:16px 20px;margin-bottom:26px;line-height:1.8}
+.rules h2{margin:0 0 6px;font-size:15px}
+.mini{color:#94a3b8;font-size:11px}
+</style></head><body><div class="wrap">
+<h1>구매 메뉴 — 체크칸·수정·삭제 시안</h1>
+<p class="lead">모든 줄에 체크칸(발주서 조회처럼). 체크하면 할 수 있는 일이 나타납니다. 이름·거래처는 예시입니다.</p>
+
+<div class="rules"><h2>세 시안 공통 규칙</h2>
+• <b>요청됨</b>: 품목명·규격·수량·단위·필요일·메모 모두 수정, 바로 삭제 가능<br>
+• <b>주문함</b>: 구매처에 이미 보낸 것이라 <b>필요일·메모만</b> 수정. 삭제하면 구매발주서에서도 빠짐(확인 창). 일부 입고됐으면 삭제 막고 "입고 되돌리기 먼저" 안내<br>
+• <b>입고됨</b>: 메모만 수정. 삭제는 "입고 되돌리기 먼저" 안내(재고 수량이 꼬이지 않게)<br>
+• <b>취소</b>: 삭제 가능(목록에서 완전히 지움)<br>
+• 권한: 관리자·생산관리는 모두, 요청한 사람은 자기 <b>요청됨</b>만 수정·삭제
+</div>
+
+<!-- A -->
+<div class="opt"><h2><b>A</b>표 위 선택 바 + 수정은 팝업</h2>
+<p class="d">체크하면 표 위에 파란 바가 생깁니다. [수정]을 누르면 고른 줄을 한 창에서 한꺼번에 고칩니다.</p>
+<div class="selbar"><b>✓ 2개 선택</b><span class="mini">요청됨 1 · 주문함 1</span><span class="sp"></span><button class="b p">구매발주서 만들기 (1)</button><button class="b">✏️ 수정</button><button class="b red">🗑 삭제</button><button class="b">선택 해제</button></div>
+<table><thead><tr><th class="ck"><input type="checkbox"></th><th>요청일</th><th>발주번호</th><th>구매발주번호</th><th>거래처 · 프로젝트</th><th>품목명</th><th>규격</th><th class="num">수량</th><th>필요일</th><th>상태</th><th>처리</th></tr></thead><tbody>
+<tr class="sel"><td class="ck"><input type="checkbox" checked></td><td>12-22</td><td class="no">261210-105 <small>1번</small></td><td></td><td>가나전기<span class="sub">가나전기</span></td><td><b>A-HANGER-NUT</b></td><td>W40*H40</td><td class="num"><b>100</b> EA</td><td>12-24</td><td><span class="st req">요청됨</span></td><td><button class="b v">주문함 표시</button> <button class="b">취소</button></td></tr>
+<tr class="sel"><td class="ck"><input type="checkbox" checked></td><td>12-22</td><td class="no">261209-096 <small>3번</small></td><td><span class="po">PO-261222-003</span><span class="sub">다라산업</span></td><td>마바전관<span class="sub">사아 신청사</span></td><td><b>R/W JOINER</b></td><td>W70*H40</td><td class="num"><b>500</b> EA</td><td class="late">12-22 · 1일 지남</td><td><span class="st ord">주문함</span></td><td><button class="b g">입고</button> <button class="b">되돌리기</button></td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>12-21</td><td class="no">261211-117 <small>3번</small></td><td></td><td>가나전기<span class="sub">가나전기</span></td><td><b>전산볼트</b></td><td>3/8 3M</td><td class="num"><b>60</b> EA</td><td>12-25 · 2일 남음</td><td><span class="st rec">입고됨</span></td><td><button class="b">입고 되돌리기</button></td></tr>
+</tbody></table>
+<div class="dim"></div>
+<div class="modal"><h3>✏️ 구매요청 2개 수정</h3>
+<table><thead><tr><th>품목명</th><th>규격</th><th class="num">수량</th><th>필요일</th><th>메모</th></tr></thead><tbody>
+<tr><td><input class="in" value="A-HANGER-NUT"></td><td><input class="in" value="W40*H40"></td><td><input class="in s" value="100"></td><td><input class="in" type="date" value="2026-12-24"></td><td><input class="in" value=""></td></tr>
+<tr><td>R/W JOINER <span class="st ord">주문함</span></td><td>W70*H40</td><td class="num">500</td><td><input class="in" type="date" value="2026-12-22"></td><td><input class="in" value="급함"></td></tr>
+</tbody></table>
+<p class="note">주문함 줄은 구매처에 이미 보내서 필요일·메모만 고칩니다.</p>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="b">닫기</button><button class="b p">저장</button></div></div>
+</div>
+
+<!-- B -->
+<div class="opt"><h2><b>B</b>줄에서 바로 고치기 + 아래 붙는 바</h2>
+<p class="d">체크하면 화면 아래에 바가 붙습니다. [수정]을 누르면 고른 줄의 칸이 그 자리에서 입력칸으로 바뀌고, [저장]을 누르면 끝.</p>
+<table><thead><tr><th class="ck"><input type="checkbox"></th><th>요청일</th><th>발주번호</th><th>구매발주번호</th><th>거래처 · 프로젝트</th><th>품목명</th><th>규격</th><th class="num">수량</th><th>필요일</th><th>상태</th><th>처리</th></tr></thead><tbody>
+<tr class="sel"><td class="ck"><input type="checkbox" checked></td><td>12-22</td><td class="no">261210-105 <small>1번</small></td><td></td><td>가나전기<span class="sub">가나전기</span></td><td><input class="in" value="A-HANGER-NUT"></td><td><input class="in" value="W40*H40"></td><td class="num"><input class="in s" value="100"></td><td><input class="in" type="date" value="2026-12-24"></td><td><span class="st req">요청됨</span></td><td></td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>12-22</td><td class="no">261209-096 <small>3번</small></td><td><span class="po">PO-261222-003</span><span class="sub">다라산업</span></td><td>마바전관<span class="sub">사아 신청사</span></td><td><b>R/W JOINER</b></td><td>W70*H40</td><td class="num"><b>500</b> EA</td><td class="late">12-22 · 1일 지남</td><td><span class="st ord">주문함</span></td><td><button class="b g">입고</button> <button class="b">되돌리기</button></td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>12-21</td><td class="no">261211-117 <small>3번</small></td><td></td><td>가나전기<span class="sub">가나전기</span></td><td><b>전산볼트</b></td><td>3/8 3M</td><td class="num"><b>60</b> EA</td><td>12-25 · 2일 남음</td><td><span class="st rec">입고됨</span></td><td><button class="b">입고 되돌리기</button></td></tr>
+</tbody></table>
+<div class="foot"><span class="m">✏️ 1개 고치는 중</span><button class="b">고치기 취소</button><button class="b p">저장</button></div>
+<div class="foot"><span class="m">✓ 2개 선택</span><button class="b p">구매발주서 만들기</button><button class="b">✏️ 수정</button><button class="b red">🗑 삭제</button><button class="b">선택 해제</button></div>
+<p class="note">위: 수정 중일 때 바 / 아래: 체크만 했을 때 바</p>
+</div>
+
+<!-- C -->
+<div class="opt"><h2><b>C</b>A + 줄마다 작은 연필·휴지통</h2>
+<p class="d">A처럼 체크해서 여러 개를 한꺼번에 하고, 한 줄만 고칠 땐 줄 끝 ✏️·🗑을 바로 누릅니다(수정은 같은 팝업).</p>
+<div class="selbar"><b>✓ 1개 선택</b><span class="sp"></span><button class="b p">구매발주서 만들기 (1)</button><button class="b">✏️ 수정</button><button class="b red">🗑 삭제</button><button class="b">선택 해제</button></div>
+<table><thead><tr><th class="ck"><input type="checkbox"></th><th>요청일</th><th>발주번호</th><th>구매발주번호</th><th>거래처 · 프로젝트</th><th>품목명</th><th>규격</th><th class="num">수량</th><th>필요일</th><th>상태</th><th>처리</th><th></th></tr></thead><tbody>
+<tr class="sel"><td class="ck"><input type="checkbox" checked></td><td>12-22</td><td class="no">261210-105 <small>1번</small></td><td></td><td>가나전기<span class="sub">가나전기</span></td><td><b>A-HANGER-NUT</b></td><td>W40*H40</td><td class="num"><b>100</b> EA</td><td>12-24</td><td><span class="st req">요청됨</span></td><td><button class="b v">주문함 표시</button> <button class="b">취소</button></td><td><button class="ic" title="수정">✏️</button><button class="ic" title="삭제">🗑</button></td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>12-22</td><td class="no">261209-096 <small>3번</small></td><td><span class="po">PO-261222-003</span><span class="sub">다라산업</span></td><td>마바전관<span class="sub">사아 신청사</span></td><td><b>R/W JOINER</b></td><td>W70*H40</td><td class="num"><b>500</b> EA</td><td class="late">12-22 · 1일 지남</td><td><span class="st ord">주문함</span></td><td><button class="b g">입고</button> <button class="b">되돌리기</button></td><td><button class="ic">✏️</button><button class="ic">🗑</button></td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>12-21</td><td class="no">261211-117 <small>3번</small></td><td></td><td>가나전기<span class="sub">가나전기</span></td><td><b>전산볼트</b></td><td>3/8 3M</td><td class="num"><b>60</b> EA</td><td>12-25 · 2일 남음</td><td><span class="st rec">입고됨</span></td><td><button class="b">입고 되돌리기</button></td><td><button class="ic">✏️</button><button class="ic">🗑</button></td></tr>
+</tbody></table>
+</div>
+
+<div class="opt"><h2><b>공통</b>삭제 확인 창</h2>
+<div style="max-width:460px;border:1px solid #e3e8f0;border-radius:14px;padding:16px 18px;box-shadow:0 12px 40px rgba(15,23,42,.15)">
+<h3 style="margin:0 0 8px;font-size:15px">🗑 구매요청 2개를 삭제할까요?</h3>
+<p style="margin:0 0 6px">• A-HANGER-NUT 100 EA (요청됨)<br>• R/W JOINER 500 EA (주문함 · <b>PO-261222-003에서 빠짐</b>)</p>
+<p class="note" style="margin:0">삭제하면 되돌릴 수 없습니다. 입고됨 1개는 [입고 되돌리기] 후에 지울 수 있어 이번엔 빼고 지웁니다.</p>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button class="b">닫기</button><button class="b redf">2개 삭제</button></div></div>
+</div>
+</div></body></html>

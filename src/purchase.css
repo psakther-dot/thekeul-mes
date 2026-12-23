@@ -93,3 +93,31 @@
 .sk:not(#_) .sk-pop.po-pop.pr-pod{width:min(1340px,96vw)}
 .sk:not(#_) .pr-pod .pr-pod-split{grid-template-columns:minmax(560px,1fr) 620px}
 .sk:not(#_) .pr-pod .pr-card .sk-table td,.sk:not(#_) .pr-pod .pr-card .sk-table th{padding-left:7px;padding-right:7px}
+/* 2026-12-23 시안 A(docs/mockup/purchase-edit.html): 모든 줄 체크 → 표 위 파란 선택 바, 수정 창, 삭제 확인 창 */
+.sk:not(#_) .pr-selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 14px;margin:0 0 8px;border-radius:12px;background:#eaf1ff;border:1px solid #c7d7fe}
+.sk:not(#_) .pr-selbar>b{color:#1e40af;font-size:13px}
+.sk:not(#_) .pr-selbar-t{color:#64748b;font-size:12px}
+.sk:not(#_) .pr-red{color:#e11d48;border-color:#fecdd3}
+.sk:not(#_) .pr-red-f{background:#e11d48;border-color:#e11d48;color:#fff}
+.sk:not(#_) .sk-pop.is-form.pr-edit{width:min(1080px,96vw)}
+.sk:not(#_) .sk-pop.is-form.pr-del{width:min(540px,96vw)}
+.sk:not(#_) .pr-edit-t{width:100%;border-collapse:collapse;font-size:13px}
+.sk:not(#_) .pr-edit-t th{background:#f8fafc;color:#5b6b82;font-size:12px;text-align:left;padding:8px 6px;border-bottom:1px solid #e3e8f0}
+.sk:not(#_) .pr-edit-t td{padding:7px 6px;border-bottom:1px solid #eef1f5;vertical-align:middle}
+.sk:not(#_) .pr-edit-t .num{text-align:right}
+.sk:not(#_) .pr-edit-t .pr-in{width:100%;box-sizing:border-box;min-width:0}
+.sk:not(#_) .pr-edit-t .pr-in.is-num{width:84px;text-align:right}
+.sk:not(#_) .pr-edit-t .pr-in.is-unit{width:58px}
+.sk:not(#_) .pr-edit-t tr.is-bad td{background:#fff5f6}
+.sk:not(#_) .pr-edit-note{margin:10px 0 0}
+.sk:not(#_) .pr-edit-warn{color:#e11d48;font-weight:700;font-size:12px}
+.sk:not(#_) .pr-del-l{margin:0 0 10px;padding-left:18px;line-height:1.8}
+.sk:not(#_) .pr-edit-t td:last-child{min-width:180px}
+/* 2026-12-23 시안 A(docs/mockup/purchase-overreceive.html): 주문보다 많이 들어왔을 때 주문분 / 남는 것 */
+.sk:not(#_) .pr-split{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 10px}
+.sk:not(#_) .pr-split>div{border:1px solid #e3e8f0;background:#f8fafc;border-radius:10px;padding:8px 11px;display:flex;flex-direction:column}
+.sk:not(#_) .pr-split span{font-size:12px;color:#64748b}.sk:not(#_) .pr-split b{font-size:18px}.sk:not(#_) .pr-split small{font-size:11.5px;color:#64748b}
+.sk:not(#_) .pr-split .is-ex{background:#fff8e6;border-color:#f5d38a}.sk:not(#_) .pr-split .is-ex b{color:#b45309}
+.sk:not(#_) .pr-chk.is-ex{border-color:#f5d38a;background:#fffaf0}
+.sk:not(#_) .pr-newtag{font-style:normal;display:inline-block;margin-left:6px;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;background:#fff3c4;color:#92400e;vertical-align:1px}
+.sk:not(#_) .pr-extra{display:inline-block;margin-left:6px;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;background:#fff3c4;color:#92400e}

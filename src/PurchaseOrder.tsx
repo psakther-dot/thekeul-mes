@@ -232,7 +232,7 @@ export function PurchaseOrderDetail({db,poId,company,canManage,reqs,onClose,onOp
        <td>{r?.order_id&&onOpenOrder?<button type="button" className="pr-ono" title="발주서 열기" onClick={()=>{onClose();onOpenOrder(r.order_id!);}}>{i.order_no}</button>:<b>{i.order_no}</b>}{r?.line_no?<small className="sk-sub"> {r.line_no}번</small>:null}</td>
        <td><b>{i.item_name}</b></td><td className="sk-sub">{i.spec}</td><td className="num">{fmt(i.qty)} <small>{i.unit}</small></td>
        {priced&&<><td className="num">{i.unit_price!=null?won(i.unit_price):''}</td><td className="num">{i.unit_price!=null?won(i.unit_price*i.qty):''}</td></>}
-       <td className="pr-recv"><span className="pr-recv-bar"><i style={{width:pct+'%'}}/></span>{fmt(i.received_qty)}/{fmt(i.qty)}</td>
+       <td className="pr-recv"><span className="pr-recv-bar"><i style={{width:pct+'%'}}/></span>{fmt(i.received_qty)}/{fmt(i.qty)}{(r?.extra_qty||0)>0&&<span className="pr-extra">+{fmt(r!.extra_qty!)} 재고</span>}</td>
        <td><span className={'pr-st '+i.status}>{({requested:'요청됨',ordered:'주문함',received:'입고됨',cancelled:'취소'} as Record<string,string>)[i.status]||i.status}</span></td></tr>;})}
        {!o.items.length&&<tr><td colSpan={priced?9:7} className="sk-empty">연결된 구매요청이 없습니다(요청이 되돌려졌거나 지워짐).</td></tr>}</tbody></table></div></div>
     <div className="pr-card"><h4>구매처 · 납품</h4>
