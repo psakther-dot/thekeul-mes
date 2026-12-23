@@ -1,3 +1,5 @@
+import {addDays,goDay,lateDays} from './dispatchTypes';
+import './dispatchMore.css';
 import React,{useEffect,useMemo,useState} from 'react';
 import {isShipCode} from './shipCode';
 import {autoFinish} from './finish';
@@ -15,7 +17,7 @@ import './insightsBoard.css';
 
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;shipment_status?:string;created_at?:string};
 type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;order_qty:number;treatment?:string|null};
-type Dispatch={id:string;status:string;created_at:string;dispatched_at?:string|null;dispatch_request_items:{line_id:string;qty:number}[]};
+type Dispatch={id:string;status:string;created_at:string;dispatched_at?:string|null;method:'vehicle'|'parcel';unload_at:string|null;unload_type?:string|null;car_no?:string;dispatch_request_items:{line_id:string;qty:number}[]};
 type Props={db:SupabaseClient;orders:Order[];lines:Line[];dispatches:Dispatch[];ready:Record<string,{at:string;name:string}>;isShipped?:(o:Order,l:Line)=>boolean;
   onGo:(tab:string,view?:string)=>void;onOpenOrder?:(a:Pick<OrderAlert,'order_id'|'sales_order_id'>)=>void;onRefresh:()=>void;
   /** 구매 납품 지연(2026-12-23 시안 purchase-more 5번): 납품 요청일이 지났는데 다 안 들어온 구매발주서 수·가장 오래 지난 날 수. 0이면 카드 안 보임 */
@@ -150,6 +152,13 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,isShippe
    </div>
   </div>
 
+  {/* 오늘·내일 나갈 것(2026-12-23 시안 dispatch-more 4번): 누르면 출고요청 목록이 그 날로 걸러져 열림. 지난 것이 없으면 빨간 카드는 안 나옴 */}
+  {(()=>{const live=dispatches.filter(d=>!['rejected','cancelled'].includes(d.status)),late=live.filter(d=>lateDays(d,today)>0),td=live.filter(d=>!lateDays(d,today)&&goDay(d,today)===today),tm=live.filter(d=>!lateDays(d,today)&&goDay(d,today)===addDays(today,1));const done=td.filter(d=>d.status==='dispatched').length,noCar=tm.filter(d=>d.method==='vehicle'&&!d.car_no&&d.status!=='dispatched').length;
+   return <div className="ib-gos">
+    <button type="button" className="ib-card ib-go" onClick={()=>onGo('dispatch','today')}><i>🚚</i><span><b>오늘 나갈 것</b><small>{td.length?`${done}건 완료 · ${td.length-done}건 남음`:'오늘 나갈 출고요청이 없습니다'}</small></span><strong>{td.length}건</strong></button>
+    <button type="button" className="ib-card ib-go" onClick={()=>onGo('dispatch','tomorrow')}><i>📅</i><span><b>내일 나갈 것</b><small>{noCar?`${noCar}건 차량 없음`:tm.length?'차량 모두 정해짐':'내일 나갈 출고요청이 없습니다'}</small></span><strong>{tm.length}건</strong></button>
+    {late.length>0&&<button type="button" className="ib-card ib-go is-late" onClick={()=>onGo('dispatch','late')}><i>⏰</i><span><b>하차일 지남</b><small>아직 출고완료 안 됨</small></span><strong>{late.length}건</strong></button>}
+   </div>;})()}
   {!!purchaseLate?.late&&<button type="button" className="ib-card ib-pdelay" onClick={()=>onGo('purchase_po','late')} title="구매발주서 목록 납품 지연에서 보기"><span className="ib-pdelay-i">🛒</span><span><b>구매 납품 지연</b><small>납품 요청일이 지났는데 다 안 들어온 구매발주서 · 가장 오래된 것 {purchaseLate.oldest}일 지남</small></span><strong>{purchaseLate.late}건</strong><span className="ib-pdelay-go">구매발주서 ›</span></button>}
 
   <div className="ib-card ib-fin"><div className="ib-h"><h3>후처리 현황 <small>(도금·도장)</small></h3><button type="button" className="ib-fin-link" onClick={()=>onGo('finish')}>후처리 관리 ›</button></div>

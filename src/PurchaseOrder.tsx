@@ -8,7 +8,7 @@ import type {PurchaseRow} from './Purchase';
 // 이메일은 PC 메일 프로그램을 받는 사람·제목·내용이 채워진 채로 연다(PDF는 직접 붙임). MES는 보낸 방법·시각만 기록.
 // DB: supabase/migrations/20261222120000_purchase_order.sql
 export type Vendor={id:string;cust_cd:string|null;name:string;contact:string;phone:string;fax:string;email:string;memo:string;last_at:string|null;active?:boolean;po_count?:number};
-export type Company={name?:string;address?:string;phone?:string;fax?:string;email?:string;person?:string};
+export type Company={name?:string;biz_no?:string;address?:string;phone?:string;fax?:string;email?:string;person?:string};
 export type PoItem={id:string;order_no:string;item_name:string;spec:string;unit:string;qty:number;unit_price:number|null;received_qty:number;status:string};
 export type PurchaseOrder={id:string;po_no:string;vendor_id:string|null;vendor_name:string;vendor_contact:string;vendor_fax:string;vendor_email:string;deliver_date:string|null;deliver_place:string;note:string;send_method:'fax'|'email'|'print';send_count:number;sent_at:string;sender:string;created_at:string;items:PoItem[]};
 type Method='fax'|'email'|'print';
@@ -176,8 +176,8 @@ function CompanyForm({db,initial,onSaved,onCancel}:{db:SupabaseClient;initial:Co
  const f=(k:keyof Company,label:string,ph?:string)=><div className="po-f"><label>{label}</label><input value={c[k]||''} placeholder={ph} onChange={e=>setC(p=>({...p,[k]:e.target.value}))}/></div>;
  async function save(){setBusy(true);setErr('');const {error}=await db.rpc('save_mes_purchase_company',{p:c});setBusy(false);if(error){setErr(error.message);return;}onSaved(c);}
  return <div className="sk-ov" role="presentation" onClick={()=>!busy&&onCancel()}><div className="sk-pop is-form" role="dialog" aria-modal="true" aria-label="회사 정보" onClick={e=>e.stopPropagation()}>
-  <div className="sk-pop-h"><h3>회사 정보</h3><span className="sk-sub">구매발주서 아래에 찍히는 우리 회사 정보</span><button type="button" className="sk-x" onClick={onCancel} aria-label="닫기">✕</button></div>
-  <div className="sk-pop-b">{f('name','상호')}{f('address','주소')}<div className="po-row">{f('phone','전화')}{f('fax','팩스')}</div><div className="po-row">{f('person','구매 담당')}{f('email','이메일')}</div>{err&&<p className="sk-warn">{err}</p>}</div>
+  <div className="sk-pop-h"><h3>회사 정보</h3><span className="sk-sub">구매발주서·거래명세서에 찍히는 우리 회사 정보</span><button type="button" className="sk-x" onClick={onCancel} aria-label="닫기">✕</button></div>
+  <div className="sk-pop-b"><div className="po-row">{f('name','상호')}{f('biz_no','사업자번호')}</div>{f('address','주소')}<div className="po-row">{f('phone','전화')}{f('fax','팩스')}</div><div className="po-row">{f('person','구매 담당')}{f('email','이메일')}</div>{err&&<p className="sk-warn">{err}</p>}</div>
   <div className="sk-pop-f"><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onCancel} disabled={busy}>취소</button><button type="button" className="sk-btn pri" onClick={()=>void save()} disabled={busy}>{busy?'저장 중…':'저장'}</button></div>
  </div></div>;
 }

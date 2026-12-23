@@ -30,6 +30,8 @@ import FinishBoard from './FinishBoard';
 import './orderLookup.css';
 import './navOrder.css';
 import './dispatchList.css';
+import DispatchBoard from './Dispatch';
+import type {DispatchRequest} from './dispatchTypes';
 import './pageScale.css'; // 메뉴별 글자 크기·여백을 발주서 조회 기준으로(2026-12-22)
 import type {FieldActors,WorkActor} from './FieldWorkOrder';
 import SalesOrderPage from './SalesOrderPage';
@@ -42,6 +44,7 @@ import {useProcesses,loadProcesses,processNames,leafProcesses} from './processes
 installTouchGuard();
 // 구매 하위 메뉴(2026-12-23 사용자 선택 시안 A, docs/mockup/purchase-more.html)
 const PURCHASE_SUBS=['purchase_po','purchase_vendor','purchase_stats'];
+const DISPATCH_SUBS=['dispatch_stats'];
 import { LayoutDashboard, ClipboardList, ClipboardCheck, Truck, CalendarDays, Factory, FilePlus2, ClipboardPaste, ListChecks, NotebookText, Printer, Table2, ChevronDown, BarChart3, ArrowLeftRight, Gauge, MoreHorizontal, Pencil, Clock, ArrowUpDown, PaintBucket, Boxes, Tags, ShoppingCart, FileText, Building2, TrendingUp } from 'lucide-react';
 const runtimeConfig=(window as Window & {THEKEUL_MES_CONFIG?:{supabaseUrl?:string;supabasePublishableKey?:string}}).THEKEUL_MES_CONFIG;
 const url=import.meta.env.VITE_SUPABASE_URL||runtimeConfig?.supabaseUrl||'';
@@ -71,7 +74,6 @@ type LookupSort='no'|'due'|'due_desc';
 const lookupSorts:Record<LookupSort,string>={no:'발주번호순',due:'납기 빠른순',due_desc:'납기 늦은순'};
 type LookupState='waiting'|'in_progress'|'ready'|'shipped'|'draft'|'cancelled';
 const lookupStateName:Record<LookupState,string>={waiting:'작업지시 전',in_progress:'진행중',ready:'출고가능',shipped:'완료',draft:'임시저장',cancelled:'취소'};
-type DispatchRequest={id:string;created_at:string;created_by:string;method:'vehicle'|'parcel';parcel_type:string|null;address:string;unload_at:string|null;unload_type?:string|null;sender_info:string|null;recipient_info:string|null;status:string;cancelled_at?:string|null;cancelled_by?:string|null;confirmed_at?:string|null;confirmed_by?:string|null;dispatched_at?:string|null;dispatched_by?:string|null;rejected_at?:string|null;rejected_by?:string|null;rejection_reason?:string|null;dispatch_request_items:{line_id:string;qty:number}[]};
 type Correction={id:string;line_id:string;stage:string;qty:number;reason:string;created_at:string;created_by:string};
 
 function App(){
@@ -137,6 +139,7 @@ function App(){
  const[sidebarCollapsed,setSidebarCollapsed]=useState(false);
  // 왼쪽 메뉴 "더보기" 펼침 상태(이 브라우저에 기억)
  const[navMoreOpen,setNavMoreOpen]=useState(()=>{try{return localStorage.getItem('mes-nav-more')==='1'}catch{return false}});
+ const[navDspOpen,setNavDspOpen]=useState(()=>{try{return localStorage.getItem('mes-nav-dispatch')!=='0'}catch{return true}});
  const[navPurOpen,setNavPurOpen]=useState(()=>{try{return localStorage.getItem('mes-nav-purchase')!=='0'}catch{return true}});
  // 좁은 화면(850px 이하, 세로 태블릿): 메뉴는 기본 아이콘만, 펼치면 화면 위에 덮어 표시
  const[sidebarOverlay,setSidebarOverlay]=useState(false);
@@ -169,22 +172,8 @@ function App(){
  const[lookupStageDetails,setLookupStageDetails]=useState<Record<string,boolean>>({});
 
  const[dispatches,setDispatches]=useState<DispatchRequest[]>([]);
- const[dispatchListSelected,setDispatchListSelected]=useState<Record<string,boolean>>({});
- const[dispatchStatusFilter,setDispatchStatusFilter]=useState('all');
- const[dispatchDateFrom,setDispatchDateFrom]=useState('');
- const[dispatchDateTo,setDispatchDateTo]=useState('');
- const[dispatchPeriodOpen,setDispatchPeriodOpen]=useState(false);
- // 출고관리 시안 B(2026-12-17): 출고방식 필터, 발주번호·거래처·프로젝트·품목 검색, 상세 팝업
- const[dispatchMethodFilter,setDispatchMethodFilter]=useState<'all'|'vehicle'|'parcel'>('all');const[dispatchQ,setDispatchQ]=useState({no:'',customer:'',project:'',item:''});const[dispatchOpenId,setDispatchOpenId]=useState<string|null>(null);
- const numberedDispatches=[...dispatches].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()||a.id.localeCompare(b.id));
- const dispatchNumberMap=new Map(numberedDispatches.map((d,i)=>[d.id,i+1]));
- const visibleDispatches=[...dispatches].filter(d=>{
-  const day=new Date(d.created_at);
-  if(Number.isNaN(day.getTime()))return false;
-  const ymd=`${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-${String(day.getDate()).padStart(2,'0')}`;
-  return (dispatchStatusFilter==='all'||d.status===dispatchStatusFilter)&&(!dispatchDateFrom||ymd>=dispatchDateFrom)&&(!dispatchDateTo||ymd<=dispatchDateTo);
- }).sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()||b.id.localeCompare(a.id));
-
+ // 출고관리 화면은 src/Dispatch.tsx(2026-12-23 시안 dispatch-more A). dispatchStart = 대시보드에서 누른 칸으로 걸러 열기
+ const[dispatchStart,setDispatchStart]=useState('');
  const[dispatchSelected,setDispatchSelected]=useState<Record<string,boolean>>({});
  const[dispatchQty,setDispatchQty]=useState<Record<string,string>>({});
  // 발주서 상세 팝업을 닫거나 다른 발주서를 열면 팝업에서 체크한 품목·출고요청 수량을 비운다(2026-12-15 사용자 요청: 뭘 체크했는지 기억 못 함)
@@ -204,91 +193,9 @@ function App(){
  const[dispatchModal,setDispatchModal]=useState(false),[dispatchMethod,setDispatchMethod]=useState<'vehicle'|'parcel'>('vehicle');
  const[dispatchParcel,setDispatchParcel]=useState('현불택배'),[dispatchAddress,setDispatchAddress]=useState(''),[dispatchUnload,setDispatchUnload]=useState(''),[dispatchUnloadType,setDispatchUnloadType]=useState<''|'당착'|'야상'>(''),[dispatchAddressFrom,setDispatchAddressFrom]=useState(''),[dispatchSender,setDispatchSender]=useState(''),[dispatchRecipient,setDispatchRecipient]=useState('');
  const[dispatchSaving,setDispatchSaving]=useState(false);
- const[dispatchActionBusy,setDispatchActionBusy]=useState<string|null>(null);
  const[dispatchHandler,setDispatchHandler]=useState(false);
- const[dispatchRejectId,setDispatchRejectId]=useState<string|null>(null);
- const[dispatchRejectReason,setDispatchRejectReason]=useState('');
  useEffect(()=>{if(!db||!session?.user?.id){setDispatchHandler(false);return;}db.from('dispatch_handlers').select('user_id').eq('user_id',session.user.id).maybeSingle().then(({data,error})=>{setDispatchHandler(!error&&!!data)});},[session?.user?.id]);
  const canProcessDispatch=profile?.role==='admin'||dispatchHandler;
- async function processDispatch(d:DispatchRequest,action:'confirm'|'dispatched'|'reject'|'undo_reject'){
-  if(!db||dispatchActionBusy||!canProcessDispatch)return;
-  if(action==='confirm'&&d.status!=='requested')return;
-  if(action==='dispatched'&&d.status!=='confirmed')return;
-  if(action==='reject'&&!['requested','confirmed'].includes(d.status))return;
-  if(action==='undo_reject'&&d.status!=='rejected')return;
-  const reason=action==='reject'?dispatchRejectReason.trim():'';
-  if(action==='reject'&&reason.length<2){setMessage('반려 사유를 2자 이상 입력하세요.');return;}
-  const label=action==='confirm'?'접수 확인':action==='dispatched'?'출고완료':action==='undo_reject'?'반려 취소':'반려';
-  if(!window.confirm(`${label} 처리할까요?${action==='dispatched'?'\n※ 실제 출고가 완료된 경우에만 처리하세요.':''}`))return;
-  setDispatchActionBusy(d.id);
-  try{
-   const {error}=await db.rpc('process_dispatch_request',{p_request_id:d.id,p_action:action,p_reason:action==='reject'?reason:null});
-   if(error)throw error;
-   setDispatchRejectId(null);setDispatchRejectReason('');
-   setMessage(`출고요청 ${label} 처리되었습니다.`);
-   await refresh();
-  }catch(e){setMessage('출고 처리 실패: '+(e as Error).message)}finally{setDispatchActionBusy(null)}
- }
- // 출고요청 내역에서 체크한 요청을 한 번에 출고완료(진행중 상태인 것만, 하나씩 같은 RPC로 처리)
- async function processDispatchBulk(list:DispatchRequest[]){
-  if(!db||dispatchActionBusy||!canProcessDispatch)return;
-  const targets=list.filter(d=>d.status==='confirmed');
-  if(!targets.length){setMessage('출고완료는 "진행중" 상태인 출고요청만 처리할 수 있습니다.');return;}
-  const skipped=list.length-targets.length;
-  if(!window.confirm(`선택한 출고요청 ${targets.length}건을 출고완료 처리할까요?${skipped?`\n(진행중 상태가 아닌 ${skipped}건은 제외)`:''}\n※ 실제 출고가 완료된 경우에만 처리하세요.`))return;
-  setDispatchActionBusy('bulk');
-  let ok=0;const failed:string[]=[];
-  try{
-   for(const d of targets){
-    const {error}=await db.rpc('process_dispatch_request',{p_request_id:d.id,p_action:'dispatched',p_reason:null});
-    if(error)failed.push(error.message);else ok++;
-   }
-   setDispatchListSelected({});
-   setMessage(`출고완료 ${ok}건 처리되었습니다.${skipped?` (제외 ${skipped}건)`:''}${failed.length?` 실패 ${failed.length}건: ${failed[0]}`:''}`);
-   await refresh();
-  }finally{setDispatchActionBusy(null)}
- }
-
- async function manageDispatchRequest(d:DispatchRequest,action:'cancel'|'delete'){
-  if(!db||dispatchActionBusy||!['requested','cancelled','rejected'].includes(d.status))return;
-  if(action==='cancel'&&d.status!=='requested')return;
-  if(action==='delete'&&profile?.role!=='admin')return;
-  const prompt=action==='cancel'?'이 출고요청을 취소할까요?\n취소 표시와 이력은 유지되며 요청수량은 다시 사용할 수 있습니다.':'이 출고요청을 영구 삭제할까요?\n목록에서 사라지며 복구할 수 없습니다. 삭제 이력은 별도 보관됩니다.';
-  if(!window.confirm(prompt))return;
-  setDispatchActionBusy(d.id);
-  try{
-   const {error}=await db.rpc('manage_dispatch_request',{p_request_id:d.id,p_action:action});
-   if(error)throw error;
-   setMessage(action==='cancel'?'출고요청을 취소했습니다. 내역에 취소 표시가 남습니다.':'출고요청을 삭제했습니다.');
-   await refresh();
-  }catch(e){setMessage('출고요청 처리 실패: '+(e as Error).message)}
-  finally{setDispatchActionBusy(null)}
- }
-
- // 관리자: 출고요청 내역에서 고른 출고요청을 상태와 상관없이(진행중·출고완료 포함) 삭제(DB: admin_delete_dispatch_requests). 재고·발주서 출고완료 표시는 바뀌지 않는다.
- async function deleteDispatches(picked:DispatchRequest[]){
-  if(!db||profile?.role!=='admin'||dispatchActionBusy||!picked.length)return;
-  const label:Record<string,string>={requested:'출고요청',confirmed:'진행중',dispatched:'출고완료',rejected:'반려',cancelled:'취소'};
-  if(!window.confirm(`선택한 출고요청 ${picked.length}건을 삭제합니다.
-
-${picked.map(d=>'- '+new Date(d.created_at).toLocaleString('ko-KR')+' · '+(label[d.status]||d.status)+' · 품목 '+(d.dispatch_request_items||[]).length+'개').join('\n')}
-
-- 진행중·출고완료 상태도 지워지고 되돌릴 수 없습니다(삭제 기록은 따로 남음).
-- 발주서의 출고완료 표시와 재고는 바뀌지 않습니다.
-
-계속할까요?`))return;
-  setDispatchActionBusy('bulk');
-  try{
-   const {data,error}=await db.rpc('admin_delete_dispatch_requests',{p_ids:picked.map(d=>d.id)});
-   if(error)throw error;
-   const res=data as {done:string[];failed:{order_no:string;reason:string}[]};
-   setDispatchListSelected({});
-   setMessage((res.done.length?`출고요청 ${res.done.length}건을 삭제했습니다.`:'')+(res.failed.length?` 삭제하지 못한 출고요청: ${res.failed.map(f=>f.order_no+'('+f.reason+')').join(', ')}`:''));
-   await refresh();
-  }catch(e){setMessage('출고요청 삭제 실패: '+(e as Error).message)}
-  finally{setDispatchActionBusy(null)}
- }
-
  const[dispatchRequestMode,setDispatchRequestMode]=useState<'new'|'add'>('new');
  const[dispatchTargetId,setDispatchTargetId]=useState('');
  const requestedQty=(id:string)=>dispatches.filter(d=>!['cancelled','rejected'].includes(d.status)).flatMap(d=>d.dispatch_request_items||[]).filter(i=>i.line_id===id).reduce((n,i)=>n+Number(i.qty),0);
@@ -315,7 +222,7 @@ ${picked.map(d=>'- '+new Date(d.created_at).toLocaleString('ko-KR')+' · '+(labe
    const {error}=dispatchRequestMode==='add' ? await db.rpc('add_to_dispatch_request',{p_request_id:dispatchTargetId,p_items:items}) : await db.rpc('create_dispatch_request',{p_method:dispatchMethod,p_parcel_type:dispatchMethod==='parcel'?dispatchParcel:null,p_address:dispatchAddress.trim(),p_unload_at:dispatchMethod==='vehicle'?new Date(dispatchUnload).toISOString():null,p_sender_info:dispatchMethod==='parcel'?dispatchSender.trim():null,p_recipient_info:dispatchMethod==='parcel'?dispatchRecipient.trim():null,p_items:items,p_unload_type:dispatchMethod==='vehicle'?dispatchUnloadType||null:null});
    if(error)throw new Error(error.message);
    setDispatchModal(false);setDispatchRequestMode('new');setDispatchTargetId('');setDispatchSelected({});setShipmentSelected({});setDispatchQty({});setDispatchAddress('');setDispatchUnload('');setDispatchUnloadType('');setDispatchAddressFrom('');setDispatchSender('');setDispatchRecipient('');
-   setMessage(dispatchRequestMode==='add'?'기존 출고요청에 품목을 추가했습니다.':'신규 출고요청이 등록되었습니다.');await refresh();setTab('dispatch');
+   setMessage(dispatchRequestMode==='add'?'기존 출고요청에 품목을 추가했습니다.':'신규 출고요청이 등록되었습니다.');await refresh();setDispatchStart('');setTab('dispatch');
   }catch(e){setMessage('출고요청 실패: '+(e as Error).message)}finally{setDispatchSaving(false)}
  }
  const[shipmentView,setShipmentView]=useState<'all'|'in_progress'|'shipped'>('in_progress');
@@ -576,10 +483,7 @@ ${[...sales.map(r=>'- '+r.order_no+' '+(r.customer||'')+' ('+lookupStateName[uni
  useEffect(()=>{if(!db||!realProfile)return;let off=false;db.from('mes_ui_settings').select('value').eq('key','nav_order').maybeSingle().then(({data})=>{if(!off)setNavOrder(Array.isArray(data?.value)?data!.value as string[]:null);});return()=>{off=true};},[realProfile?.user_id]);
  // 메뉴를 옮기면 체크해 둔 발주서·출고요청·품목 선택을 모두 비운다(2026-12-15 사용자 요청: 다른 메뉴 갔다 와도 체크가 남아 헷갈림)
  const[finishStart,setFinishStart]=useState<{tab:'send'|'away'|'back';kind?:'plate'|'paint'}>({tab:'send'});
- useEffect(()=>{setShipmentSelected({});setDispatchListSelected({});setDispatchSelected({});setDispatchQty({});if(tab!=='finish')setFinishStart({tab:'send'});},[tab]);
- useEffect(()=>{setDispatchOpenId(null);setDispatchRejectId(null);},[tab]);
- useBackLayer(!!dispatchOpenId,()=>setDispatchOpenId(null));
- useEffect(()=>{if(!dispatchOpenId)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setDispatchOpenId(null);};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[dispatchOpenId]);
+ useEffect(()=>{setShipmentSelected({});setDispatchSelected({});setDispatchQty({});if(tab!=='finish')setFinishStart({tab:'send'});},[tab]);
  useEffect(()=>{if(!db)return;db.auth.getSession().then(({data})=>{setSession(data.session);const saved=import.meta.env.DEV&&!data.session&&devQuickLogins.length?devSavedLogin():undefined;if(saved)void devSignIn(saved).then(setMessage);});const{data:{subscription}}=db.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
  useEffect(()=>{if(db&&session)void loadProcesses(db);},[session?.user.id]);
  // 4단계: 내 작업장·작업자(현장 화면의 담당공정 탭·처리자 선택)
@@ -605,7 +509,6 @@ ${[...sales.map(r=>'- '+r.order_no+' '+(r.customer||'')+' ('+lookupStateName[uni
  // PC(넓은 화면)에서는 발주서 상세가 큰 팝업으로 열림 → Esc로 닫기
  useEffect(()=>{if(!lookupOpen)return;const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'&&(!!dashOrder||window.matchMedia('(min-width:1100px)').matches))closeLookup();};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[lookupOpen,dashOrder]);
  useBackLayer(dispatchModal,()=>{if(!dispatchSaving)setDispatchModal(false)});
- useBackLayer(!!dispatchRejectId,()=>{setDispatchRejectId(null);setDispatchRejectReason('')});
  useEffect(()=>{if(!profile||!db)return;refresh();const channel=db.channel('production-refresh').on('postgres_changes',{event:'*',schema:'public',table:'production_entries'},()=>refresh()).subscribe();const timer=setInterval(refresh,15000);return()=>{++refreshRequestId.current;clearInterval(timer);db.removeChannel(channel)}},[profile?.user_id]);
  const sum=(lineId:string,stage:string)=>Math.max(0,entries.filter(e=>e.line_id===lineId&&e.stage===stage).reduce((a,e)=>a+Number(e.qty),0)-corrections.filter(e=>e.line_id===lineId&&e.stage===stage).reduce((a,e)=>a+Number(e.qty),0));
  const plan=(l:Line)=>Number(l.order_qty)/Number(l.factor);
@@ -679,12 +582,12 @@ ${[...sales.map(r=>'- '+r.order_no+' '+(r.customer||'')+' ('+lookupStateName[uni
  const outsourceCodes=allProcesses.filter(p=>p.kind==='outsource'&&p.active).map(p=>p.code);
  const canWriteStageUi=(code:string)=>['admin','production'].includes(profile.role)||profile.stage===code||fieldActors.workstations.some(w=>w.processes.includes(code));
  const outsourceAccess=outsourceCodes.length>0&&(profile.role!=='worker'||outsourceCodes.some(canWriteStageUi));
- const myLineDone=(l:Line)=>{const required=myStages.filter(x=>x.line_id===l.id);return required.length>0&&Number.isFinite(plan(l))&&plan(l)>0&&required.every(x=>sum(l.id,x.stage)>=plan(l)-1e-8)};const tabs=['insights','lookup',...(['admin','production','sales'].includes(profile.role)?['order_import']:[]),...(['admin','production','sales'].includes(profile.role)?['queue']:[]),'work','finish',...(['admin','production','sales'].includes(profile.role)?['purchase',...(['admin','production'].includes(profile.role)?['purchase_po','purchase_vendor','purchase_stats']:[]),'stock','stock_items']:[]),...(outsourceAccess?['outsource']:[]),'prod_status','daily','dispatch',...(['admin','sales'].includes(profile.role)?['sales_order']:[]),...(profile.role==='worker'?[]:['field_lookup']),'calendar',...(profile.role==='admin'?['admin','process_settings','ecount_admin']:[])];// 작업대기 메뉴는 2026-12-15 사용자 요청으로 숨김(발주서 조회에서 바로 작업지시·임시저장). 코드(WorkQueue.tsx)와 DB는 남김
+ const myLineDone=(l:Line)=>{const required=myStages.filter(x=>x.line_id===l.id);return required.length>0&&Number.isFinite(plan(l))&&plan(l)>0&&required.every(x=>sum(l.id,x.stage)>=plan(l)-1e-8)};const tabs=['insights','lookup',...(['admin','production','sales'].includes(profile.role)?['order_import']:[]),...(['admin','production','sales'].includes(profile.role)?['queue']:[]),'work','finish',...(['admin','production','sales'].includes(profile.role)?['purchase',...(['admin','production'].includes(profile.role)?['purchase_po','purchase_vendor','purchase_stats']:[]),'stock','stock_items']:[]),...(outsourceAccess?['outsource']:[]),'prod_status','daily','dispatch',...(profile.role==='worker'?[]:['dispatch_stats']),...(['admin','sales'].includes(profile.role)?['sales_order']:[]),...(profile.role==='worker'?[]:['field_lookup']),'calendar',...(profile.role==='admin'?['admin','process_settings','ecount_admin']:[])];// 작업대기 메뉴는 2026-12-15 사용자 요청으로 숨김(발주서 조회에서 바로 작업지시·임시저장). 코드(WorkQueue.tsx)와 DB는 남김
  {const k=tabs.indexOf('queue');if(k>=0)tabs.splice(k,1);}
- if(!STAGE_MODE)for(const hidden of ['outsource','prod_status','daily','process_settings']){const k=tabs.indexOf(hidden);if(k>=0)tabs.splice(k,1);}if(navOrder){const rank=(t:string)=>{const i=navOrder.indexOf(t);return i<0?1000:i;};tabs.sort((a,b)=>rank(a)-rank(b));}{const k=tabs.indexOf('purchase');if(k>=0&&!(navOrder||[]).includes('purchase')&&tabs.includes('stock')){tabs.splice(k,1);tabs.splice(tabs.indexOf('stock'),0,'purchase');}}{const k=tabs.indexOf('stock_items');if(k>=0){tabs.splice(k,1);tabs.splice(tabs.indexOf('stock')+1,0,'stock_items');}}/* 구매 하위 메뉴(2026-12-23 시안 purchase-more A): 구매(구매요청) 바로 아래 */{const subs=PURCHASE_SUBS.filter(t=>tabs.includes(t));for(const x of subs)tabs.splice(tabs.indexOf(x),1);const k=tabs.indexOf('purchase');if(k>=0)tabs.splice(k+1,0,...subs);}const activeTab=tabs.includes(tab)?tab:tabs[0];const dashPopup=(activeTab==='insights'||activeTab==='finish'||activeTab==='purchase'||PURCHASE_SUBS.includes(activeTab))&&!!dashOrder&&dashOrder===lookupOpen;
+ if(!STAGE_MODE)for(const hidden of ['outsource','prod_status','daily','process_settings']){const k=tabs.indexOf(hidden);if(k>=0)tabs.splice(k,1);}if(navOrder){const rank=(t:string)=>{const i=navOrder.indexOf(t);return i<0?1000:i;};tabs.sort((a,b)=>rank(a)-rank(b));}{const k=tabs.indexOf('purchase');if(k>=0&&!(navOrder||[]).includes('purchase')&&tabs.includes('stock')){tabs.splice(k,1);tabs.splice(tabs.indexOf('stock'),0,'purchase');}}{const k=tabs.indexOf('stock_items');if(k>=0){tabs.splice(k,1);tabs.splice(tabs.indexOf('stock')+1,0,'stock_items');}}/* 구매 하위 메뉴(2026-12-23 시안 purchase-more A): 구매(구매요청) 바로 아래 */{const subs=PURCHASE_SUBS.filter(t=>tabs.includes(t));for(const x of subs)tabs.splice(tabs.indexOf(x),1);const k=tabs.indexOf('purchase');if(k>=0)tabs.splice(k+1,0,...subs);}/* 출고관리 하위 메뉴: 출고요청 바로 아래 출고 현황 */{const x=tabs.indexOf('dispatch_stats');if(x>=0)tabs.splice(x,1);const k=tabs.indexOf('dispatch');if(k>=0)tabs.splice(k+1,0,'dispatch_stats');}const activeTab=tabs.includes(tab)?tab:tabs[0];const dashPopup=(activeTab==='insights'||activeTab==='finish'||activeTab==='purchase'||PURCHASE_SUBS.includes(activeTab))&&!!dashOrder&&dashOrder===lookupOpen;
  // 역할별로 자주 쓰는 메뉴만 바로 보이고, 나머지는 '더보기' 안에 둔다(메뉴를 없애지는 않음)
- const navLabel:Record<string,string>={dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',queue:'작업대기',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주서 등록',sales_order:'주문서 입력',admin:'생산 승인 관리',process_settings:'공정·작업장 설정',finish:'후처리 관리',purchase:'구매',purchase_po:'구매발주서',purchase_vendor:'구매처',purchase_stats:'구매 현황',stock:'재고관리',stock_items:'품목관리',outsource:'외주 반출·입고',prod_status:'생산현황',ecount_admin:'이카운트 연동관리'};
- const mainTabSet=new Set(({admin:['insights','lookup','order_import','queue','work','finish','purchase',...PURCHASE_SUBS,'stock','stock_items','outsource','prod_status','daily','dispatch'],production:['insights','lookup','queue','work','finish','purchase',...PURCHASE_SUBS,'stock','stock_items','outsource','prod_status','daily','dispatch'],sales:['insights','lookup','order_import','finish','purchase','stock','stock_items','prod_status','dispatch'],worker:['insights','work','finish','daily','outsource','lookup']} as Record<string,string[]>)[profile.role]||tabs);
+ const navLabel:Record<string,string>={dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',queue:'작업대기',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주서 등록',sales_order:'주문서 입력',admin:'생산 승인 관리',process_settings:'공정·작업장 설정',finish:'후처리 관리',purchase:'구매',purchase_po:'구매발주서',purchase_vendor:'구매처',purchase_stats:'구매 현황',dispatch_stats:'출고 현황',stock:'재고관리',stock_items:'품목관리',outsource:'외주 반출·입고',prod_status:'생산현황',ecount_admin:'이카운트 연동관리'};
+ const mainTabSet=new Set(({admin:['insights','lookup','order_import','queue','work','finish','purchase',...PURCHASE_SUBS,'stock','stock_items','outsource','prod_status','daily','dispatch','dispatch_stats'],production:['insights','lookup','queue','work','finish','purchase',...PURCHASE_SUBS,'stock','stock_items','outsource','prod_status','daily','dispatch','dispatch_stats'],sales:['insights','lookup','order_import','finish','purchase','stock','stock_items','prod_status','dispatch','dispatch_stats'],worker:['insights','work','finish','daily','outsource','lookup']} as Record<string,string[]>)[profile.role]||tabs);
  const mainTabs=tabs.filter(t=>mainTabSet.has(t)),moreTabs=tabs.filter(t=>!mainTabSet.has(t));
  const showMoreTabs=navMoreOpen;
  return <main className="mes-app-root"><style>{`
@@ -1126,19 +1029,19 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
 <div className="mes-brand"><button type="button" className="mes-brand-mark mes-brand-home" title="메인 화면(운영 대시보드)으로" aria-label="메인 화면(운영 대시보드)으로 이동" onClick={()=>{if(activeTab==='insights')closeAllLayers();setSidebarOverlay(false);setSearch('');setTab('insights');setMessage('')}}>TK</button><span>THEKEUL <b>MES</b></span>{(()=>{const folded=narrowNav()?!sidebarOverlay:sidebarCollapsed;return <button type="button" className="mes-sidebar-toggle" onClick={()=>narrowNav()?setSidebarOverlay(v=>!v):setSidebarCollapsed(v=>!v)} aria-label={folded?"왼쪽 메뉴 펼치기":"왼쪽 메뉴 접기"} title={folded?"메뉴 펼치기":"메뉴 접기"}>{folded?"❯":"❮"}</button>})()}</div>
 <div className="mes-side-caption">생산 · 수주 · 출하 통합관리</div>
 <div className="mes-nav-label">업무 메뉴</div>
-<nav className="mes-side-nav">{(()=>{const purGroup=tabs.includes('purchase_po');const navBtn0=(t:string)=><button type="button" key={t} className={(activeTab===t?'mes-nav-active':'')+(t==='stock_items'||PURCHASE_SUBS.includes(t)||(t==='purchase'&&purGroup)?' mes-nav-sub':'')} data-short={({dashboard:'전체현황',insights:'대시보드',lookup:'발주서',queue:'작업대기',field_lookup:'현장발주',dispatch:'출고',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주등록',sales_order:'주문서',admin:'생산승인',process_settings:'공정설정',finish:'후처리',purchase:'구매',purchase_po:'구매발주',purchase_vendor:'구매처',purchase_stats:'구매현황',stock:'재고',stock_items:'품목',outsource:'외주',prod_status:'생산현황',ecount_admin:'이카운트'} as any)[t]} title={sidebarCollapsed?(({dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',queue:'작업대기',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주서 등록',sales_order:'주문서 입력',admin:'생산 승인 관리',process_settings:'공정·작업장 설정',finish:'후처리 관리',purchase:'구매',purchase_po:'구매발주서',purchase_vendor:'구매처',purchase_stats:'구매 현황',stock:'재고관리',stock_items:'품목관리',outsource:'외주 반출·입고',prod_status:'생산현황',ecount_admin:'이카운트 연동관리'} as any)[t]):undefined} onClick={()=>{if(t===activeTab)closeAllLayers();setSidebarOverlay(false);setSearch('');setTab(t);setMessage('')}}><span className="mes-nav-icon">{({dashboard:<LayoutDashboard size={19} strokeWidth={1.9}/>,insights:<BarChart3 size={19} strokeWidth={1.9}/>,lookup:<ClipboardList size={19} strokeWidth={1.9}/>,queue:<ListChecks size={19} strokeWidth={1.9}/>,field_lookup:<ClipboardCheck size={19} strokeWidth={1.9}/>,dispatch:<Truck size={19} strokeWidth={1.9}/>,calendar:<CalendarDays size={19} strokeWidth={1.9}/>,work:<Factory size={19} strokeWidth={1.9}/>,daily:<NotebookText size={19} strokeWidth={1.9}/>,order_import:<ClipboardPaste size={19} strokeWidth={1.9}/>,sales_order:<FilePlus2 size={19} strokeWidth={1.9}/>,admin:<FilePlus2 size={19} strokeWidth={1.9}/>,process_settings:<Table2 size={19} strokeWidth={1.9}/>,finish:<PaintBucket size={19} strokeWidth={1.9}/>,purchase:<ShoppingCart size={19} strokeWidth={1.9}/>,purchase_po:<FileText size={17} strokeWidth={1.9}/>,purchase_vendor:<Building2 size={17} strokeWidth={1.9}/>,purchase_stats:<TrendingUp size={17} strokeWidth={1.9}/>,stock:<Boxes size={19} strokeWidth={1.9}/>,stock_items:<Tags size={17} strokeWidth={1.9}/>,outsource:<ArrowLeftRight size={19} strokeWidth={1.9}/>,prod_status:<Gauge size={19} strokeWidth={1.9}/>,ecount_admin:<ClipboardList size={19} strokeWidth={1.9}/>} as any)[t]}</span>{t==='purchase'&&purchaseCounts.req>0&&<em className="mes-nav-badge" title="요청됨(아직 주문 안 한) 구매요청">{purchaseCounts.req}</em>}{t==='purchase_po'&&purchaseCounts.late>0&&<em className="mes-nav-badge" title="납품 요청일이 지났는데 다 안 들어온 구매발주서">{purchaseCounts.late}</em>}<span>{t==='purchase'&&purGroup?'구매요청':({dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',queue:'작업대기',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주서 등록',sales_order:'주문서 입력',admin:'생산 승인 관리',process_settings:'공정·작업장 설정',finish:'후처리 관리',purchase:'구매',purchase_po:'구매발주서',purchase_vendor:'구매처',purchase_stats:'구매 현황',stock:'재고관리',stock_items:'품목관리',outsource:'외주 반출·입고',prod_status:'생산현황',ecount_admin:'이카운트 연동관리'} as any)[t]}</span></button>;const purShow=navPurOpen||sidebarCollapsed;const purBadge=purchaseCounts.req+purchaseCounts.late;const navBtn=(t:string)=>t==='purchase'&&purGroup?<React.Fragment key={t}><button type="button" className={'mes-nav-group'+(activeTab==='purchase'||PURCHASE_SUBS.includes(activeTab)?' is-in':'')+(navPurOpen?' is-open':'')} aria-expanded={navPurOpen} title={navPurOpen?'구매 하위 메뉴 접기':'구매 하위 메뉴 펼치기'} onClick={()=>{const next=!navPurOpen;setNavPurOpen(next);try{localStorage.setItem('mes-nav-purchase',next?'1':'0')}catch{}}}><span className="mes-nav-icon"><ShoppingCart size={19} strokeWidth={1.9}/></span>{!navPurOpen&&purBadge>0&&<em className="mes-nav-badge" title="구매요청 요청됨 + 납품 지연">{purBadge}</em>}<span>구매<ChevronDown className="mes-nav-chev" size={15} strokeWidth={2} aria-hidden="true"/></span></button>{purShow&&navBtn0(t)}</React.Fragment>:purGroup&&PURCHASE_SUBS.includes(t)&&!purShow?null:navBtn0(t);return <>{mainTabs.map(navBtn)}{moreTabs.length>0&&<button type="button" className={'mes-nav-more'+(showMoreTabs?' is-open':'')} aria-expanded={showMoreTabs} data-short="더보기" title={sidebarCollapsed?'더보기':undefined} onClick={()=>{const next=!showMoreTabs;setNavMoreOpen(next);try{localStorage.setItem('mes-nav-more',next?'1':'0')}catch{}}}><span className="mes-nav-icon"><MoreHorizontal size={19} strokeWidth={1.9}/></span><span>{showMoreTabs?'더보기 접기':'더보기'}</span></button>}{(showMoreTabs?moreTabs:moreTabs.filter(t=>t===activeTab)).map(navBtn)}</>})()}</nav>{isAdminRole&&!devPreview&&<button type="button" className="mes-nav-order-btn" data-short="메뉴순서" title="왼쪽 메뉴 순서 바꾸기(관리자)" onClick={()=>{setNavOrderDraft(tabs.filter(t=>t!=='stock_items'&&!PURCHASE_SUBS.includes(t)));setNavOrderOpen(true);}}><span className="mes-nav-icon"><ArrowUpDown size={17} strokeWidth={1.9}/></span><span>메뉴 순서</span></button>}
+<nav className="mes-side-nav">{(()=>{const purGroup=tabs.includes('purchase_po');const navBtn0=(t:string)=><button type="button" key={t} className={(activeTab===t?'mes-nav-active':'')+(t==='stock_items'||PURCHASE_SUBS.includes(t)||(t==='purchase'&&purGroup)||t==='dispatch'||DISPATCH_SUBS.includes(t)?' mes-nav-sub':'')} data-short={({dashboard:'전체현황',insights:'대시보드',lookup:'발주서',queue:'작업대기',field_lookup:'현장발주',dispatch:'출고',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주등록',sales_order:'주문서',admin:'생산승인',process_settings:'공정설정',finish:'후처리',purchase:'구매',purchase_po:'구매발주',purchase_vendor:'구매처',purchase_stats:'구매현황',dispatch_stats:'출고현황',stock:'재고',stock_items:'품목',outsource:'외주',prod_status:'생산현황',ecount_admin:'이카운트'} as any)[t]} title={sidebarCollapsed?(({dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',queue:'작업대기',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주서 등록',sales_order:'주문서 입력',admin:'생산 승인 관리',process_settings:'공정·작업장 설정',finish:'후처리 관리',purchase:'구매',purchase_po:'구매발주서',purchase_vendor:'구매처',purchase_stats:'구매 현황',dispatch_stats:'출고 현황',stock:'재고관리',stock_items:'품목관리',outsource:'외주 반출·입고',prod_status:'생산현황',ecount_admin:'이카운트 연동관리'} as any)[t]):undefined} onClick={()=>{if(t===activeTab)closeAllLayers();setSidebarOverlay(false);setSearch('');if(t==='dispatch')setDispatchStart('');setTab(t);setMessage('')}}><span className="mes-nav-icon">{({dashboard:<LayoutDashboard size={19} strokeWidth={1.9}/>,insights:<BarChart3 size={19} strokeWidth={1.9}/>,lookup:<ClipboardList size={19} strokeWidth={1.9}/>,queue:<ListChecks size={19} strokeWidth={1.9}/>,field_lookup:<ClipboardCheck size={19} strokeWidth={1.9}/>,dispatch:<Truck size={19} strokeWidth={1.9}/>,calendar:<CalendarDays size={19} strokeWidth={1.9}/>,work:<Factory size={19} strokeWidth={1.9}/>,daily:<NotebookText size={19} strokeWidth={1.9}/>,order_import:<ClipboardPaste size={19} strokeWidth={1.9}/>,sales_order:<FilePlus2 size={19} strokeWidth={1.9}/>,admin:<FilePlus2 size={19} strokeWidth={1.9}/>,process_settings:<Table2 size={19} strokeWidth={1.9}/>,finish:<PaintBucket size={19} strokeWidth={1.9}/>,purchase:<ShoppingCart size={19} strokeWidth={1.9}/>,purchase_po:<FileText size={17} strokeWidth={1.9}/>,purchase_vendor:<Building2 size={17} strokeWidth={1.9}/>,purchase_stats:<TrendingUp size={17} strokeWidth={1.9}/>,dispatch_stats:<TrendingUp size={17} strokeWidth={1.9}/>,stock:<Boxes size={19} strokeWidth={1.9}/>,stock_items:<Tags size={17} strokeWidth={1.9}/>,outsource:<ArrowLeftRight size={19} strokeWidth={1.9}/>,prod_status:<Gauge size={19} strokeWidth={1.9}/>,ecount_admin:<ClipboardList size={19} strokeWidth={1.9}/>} as any)[t]}</span>{t==='dispatch'&&dspReq>0&&<em className="mes-nav-badge" title="출고팀 확인 전 출고요청">{dspReq}</em>}{t==='purchase'&&purchaseCounts.req>0&&<em className="mes-nav-badge" title="요청됨(아직 주문 안 한) 구매요청">{purchaseCounts.req}</em>}{t==='purchase_po'&&purchaseCounts.late>0&&<em className="mes-nav-badge" title="납품 요청일이 지났는데 다 안 들어온 구매발주서">{purchaseCounts.late}</em>}<span>{t==='purchase'&&purGroup?'구매요청':t==='dispatch'?'출고요청':({dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',queue:'작업대기',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주서 등록',sales_order:'주문서 입력',admin:'생산 승인 관리',process_settings:'공정·작업장 설정',finish:'후처리 관리',purchase:'구매',purchase_po:'구매발주서',purchase_vendor:'구매처',purchase_stats:'구매 현황',dispatch_stats:'출고 현황',stock:'재고관리',stock_items:'품목관리',outsource:'외주 반출·입고',prod_status:'생산현황',ecount_admin:'이카운트 연동관리'} as any)[t]}</span></button>;const purShow=navPurOpen||sidebarCollapsed;const dspShow=navDspOpen||sidebarCollapsed;const dspReq=dispatches.filter(d=>d.status==='requested').length;const purBadge=purchaseCounts.req+purchaseCounts.late;const navBtn=(t:string)=>t==='purchase'&&purGroup?<React.Fragment key={t}><button type="button" className={'mes-nav-group'+(activeTab==='purchase'||PURCHASE_SUBS.includes(activeTab)?' is-in':'')+(navPurOpen?' is-open':'')} aria-expanded={navPurOpen} data-short="구매 ▾" title={navPurOpen?'구매 하위 메뉴 접기':'구매 하위 메뉴 펼치기'} onClick={()=>{const next=!navPurOpen;setNavPurOpen(next);try{localStorage.setItem('mes-nav-purchase',next?'1':'0')}catch{}}}><span className="mes-nav-icon"><ShoppingCart size={19} strokeWidth={1.9}/></span>{!navPurOpen&&purBadge>0&&<em className="mes-nav-badge" title="구매요청 요청됨 + 납품 지연">{purBadge}</em>}<span>구매<ChevronDown className="mes-nav-chev" size={15} strokeWidth={2} aria-hidden="true"/></span></button>{purShow&&navBtn0(t)}</React.Fragment>:purGroup&&PURCHASE_SUBS.includes(t)&&!purShow?null:t==='dispatch'?<React.Fragment key={t}><button type="button" className={'mes-nav-group'+(activeTab==='dispatch'||DISPATCH_SUBS.includes(activeTab)?' is-in':'')+(navDspOpen?' is-open':'')} aria-expanded={navDspOpen} data-short="출고관리 ▾" title={navDspOpen?'출고관리 하위 메뉴 접기':'출고관리 하위 메뉴 펼치기'} onClick={()=>{const next=!navDspOpen;setNavDspOpen(next);try{localStorage.setItem('mes-nav-dispatch',next?'1':'0')}catch{}}}><span className="mes-nav-icon"><Truck size={19} strokeWidth={1.9}/></span>{!navDspOpen&&dspReq>0&&<em className="mes-nav-badge" title="출고팀 확인 전 출고요청">{dspReq}</em>}<span>출고관리<ChevronDown className="mes-nav-chev" size={15} strokeWidth={2} aria-hidden="true"/></span></button>{dspShow&&navBtn0(t)}</React.Fragment>:DISPATCH_SUBS.includes(t)&&!dspShow?null:navBtn0(t);return <>{mainTabs.map(navBtn)}{moreTabs.length>0&&<button type="button" className={'mes-nav-more'+(showMoreTabs?' is-open':'')} aria-expanded={showMoreTabs} data-short="더보기" title={sidebarCollapsed?'더보기':undefined} onClick={()=>{const next=!showMoreTabs;setNavMoreOpen(next);try{localStorage.setItem('mes-nav-more',next?'1':'0')}catch{}}}><span className="mes-nav-icon"><MoreHorizontal size={19} strokeWidth={1.9}/></span><span>{showMoreTabs?'더보기 접기':'더보기'}</span></button>}{(showMoreTabs?moreTabs:moreTabs.filter(t=>t===activeTab)).map(navBtn)}</>})()}</nav>{isAdminRole&&!devPreview&&<button type="button" className="mes-nav-order-btn" data-short="메뉴순서" title="왼쪽 메뉴 순서 바꾸기(관리자)" onClick={()=>{setNavOrderDraft(tabs.filter(t=>t!=='stock_items'&&!PURCHASE_SUBS.includes(t)&&!DISPATCH_SUBS.includes(t)));setNavOrderOpen(true);}}><span className="mes-nav-icon"><ArrowUpDown size={17} strokeWidth={1.9}/></span><span>메뉴 순서</span></button>}
 <div className="mes-sidebar-bottom"><div className="mes-user-badge"><span className="mes-avatar">{(profile.display_name||profile.role||'U').slice(0,1)}</span><span><b>{profile.display_name||profile.role}</b><small>{worker?stageNames[profile.stage||'']:profile.role==='production'?'생산관리':'생산관리 시스템'}</small></span></div><button className="mes-signout" onClick={()=>db.auth.signOut()}>로그아웃</button></div>
 </aside>{navOrderOpen&&<div className="mes-nav-order-overlay" onClick={()=>!navOrderBusy&&setNavOrderOpen(false)}><div className="mes-nav-order-modal" role="dialog" aria-label="메뉴 순서 바꾸기" onClick={e=>e.stopPropagation()}>
  <h3>메뉴 순서 바꾸기</h3><p>화살표로 위아래를 바꾸고 저장하세요. 모든 PC·계정에 같은 순서로 보입니다. (보이는 메뉴는 권한에 따라 다름)</p>
  <ol>{navOrderDraft.map((t,i)=><li key={t}><span className="mes-nav-order-no">{i+1}</span><span className="mes-nav-order-name">{navLabel[t]||t}{!mainTabSet.has(t)&&<small>더보기</small>}</span><button type="button" className="secondary" aria-label="위로" disabled={i===0} onClick={()=>setNavOrderDraft(d=>{const n=[...d];[n[i-1],n[i]]=[n[i],n[i-1]];return n;})}>▲</button><button type="button" className="secondary" aria-label="아래로" disabled={i===navOrderDraft.length-1} onClick={()=>setNavOrderDraft(d=>{const n=[...d];[n[i+1],n[i]]=[n[i],n[i+1]];return n;})}>▼</button></li>)}</ol>
  <div className="mes-nav-order-actions"><button type="button" className="secondary" disabled={navOrderBusy||!navOrder} title="관리자가 정한 순서를 지우고 처음 순서로" onClick={async()=>{if(!db)return;setNavOrderBusy(true);const{error}=await db.rpc('set_mes_nav_order',{p_order:null});setNavOrderBusy(false);if(error){alert('되돌리지 못했습니다: '+error.message);return;}setNavOrder(null);setNavOrderOpen(false);}}>기본 순서로</button><span/><button type="button" className="secondary" disabled={navOrderBusy} onClick={()=>setNavOrderOpen(false)}>취소</button><button type="button" disabled={navOrderBusy} onClick={async()=>{if(!db)return;const order=[...navOrderDraft,...(navOrder||[]).filter(t=>!navOrderDraft.includes(t))];setNavOrderBusy(true);const{error}=await db.rpc('set_mes_nav_order',{p_order:order});setNavOrderBusy(false);if(error){alert('저장하지 못했습니다: '+error.message);return;}setNavOrder(order);setNavOrderOpen(false);}}>{navOrderBusy?'저장 중…':'저장'}</button></div>
-</div></div>}<div className="mes-main"><div className="mes-topbar"><div><small>THEKEUL ENG / 업무관리</small><h1>{activeTab==='purchase'&&tabs.includes('purchase_po')?'구매요청':({dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',queue:'작업대기',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주서 등록',sales_order:'주문서 입력',admin:'생산 승인 관리',process_settings:'공정·작업장 설정',finish:'후처리 관리',purchase:'구매',purchase_po:'구매발주서',purchase_vendor:'구매처',purchase_stats:'구매 현황',stock:'재고관리',stock_items:'품목관리',outsource:'외주 반출·입고',prod_status:'생산현황',ecount_admin:'이카운트 연동관리'} as any)[activeTab]}</h1></div><div className="mes-topbar-right">{import.meta.env.DEV&&devQuickLogins.length>0&&<div className="mes-dev-role mes-dev-account" title="개발 단계 전용: 테스트 계정 바꾸기"><select aria-label="접속 계정" disabled={busy} value={devQuickLogins.find(a=>a.email===session?.user?.email)?.email||''} onChange={e=>{const a=devQuickLogins.find(x=>x.email===e.target.value);if(a)void devSwitch(a);}}>{!devQuickLogins.some(a=>a.email===session?.user?.email)&&<option value="">{session?.user?.email||'계정'}</option>}{devQuickLogins.map(a=><option key={a.email} value={a.email}>{a.label} 계정</option>)}</select></div>}{import.meta.env.DEV&&realProfile?.role==='admin'&&<div className={'mes-dev-role'+(devPreview?' is-preview':'')} title="개발 단계 전용: 권한별 화면 미리보기 (DB 권한은 실제 계정 그대로)">
+</div></div>}<div className="mes-main"><div className="mes-topbar"><div><small>THEKEUL ENG / 업무관리</small><h1>{activeTab==='purchase'&&tabs.includes('purchase_po')?'구매요청':activeTab==='dispatch'?'출고요청':({dashboard:'전체현황',insights:'운영 대시보드',lookup:'발주서 조회',queue:'작업대기',field_lookup:'발주서 조회(현장용)',dispatch:'출고관리',calendar:'캘린더',work:'작업지시서',daily:'생산일보',order_import:'발주서 등록',sales_order:'주문서 입력',admin:'생산 승인 관리',process_settings:'공정·작업장 설정',finish:'후처리 관리',purchase:'구매',purchase_po:'구매발주서',purchase_vendor:'구매처',purchase_stats:'구매 현황',dispatch_stats:'출고 현황',stock:'재고관리',stock_items:'품목관리',outsource:'외주 반출·입고',prod_status:'생산현황',ecount_admin:'이카운트 연동관리'} as any)[activeTab]}</h1></div><div className="mes-topbar-right">{import.meta.env.DEV&&devQuickLogins.length>0&&<div className="mes-dev-role mes-dev-account" title="개발 단계 전용: 테스트 계정 바꾸기"><select aria-label="접속 계정" disabled={busy} value={devQuickLogins.find(a=>a.email===session?.user?.email)?.email||''} onChange={e=>{const a=devQuickLogins.find(x=>x.email===e.target.value);if(a)void devSwitch(a);}}>{!devQuickLogins.some(a=>a.email===session?.user?.email)&&<option value="">{session?.user?.email||'계정'}</option>}{devQuickLogins.map(a=><option key={a.email} value={a.email}>{a.label} 계정</option>)}</select></div>}{import.meta.env.DEV&&realProfile?.role==='admin'&&<div className={'mes-dev-role'+(devPreview?' is-preview':'')} title="개발 단계 전용: 권한별 화면 미리보기 (DB 권한은 실제 계정 그대로)">
  <button type="button" className={'mes-dev-toggle'+(devPreview?'':' is-on')} aria-pressed={!devPreview} onClick={()=>{setDevRole(devPreview?'':'worker');setSearch('');setMessage('');}}>관리자 모드 {devPreview?'OFF':'ON'}</button>
  {devPreview&&<select aria-label="미리볼 권한" value={devRole} onChange={e=>setDevRole(e.target.value as 'sales'|'production'|'worker')}><option value="worker">작업자로 보기</option><option value="production">생산관리로 보기</option><option value="sales">영업으로 보기</option></select>}
  {devPreview&&devRole==='worker'&&<select aria-label="작업자 담당 공정" value={devStage} onChange={e=>setDevStage(e.target.value)}>{leafProcesses(allProcesses).map(p=>[p.code,p.name]).map(([k,v])=><option key={k} value={k}>{v} 담당</option>)}</select>}
  {!devPreview&&<button type="button" className="mes-dev-reset" disabled={busy} title="테스트 DB 전용: 모든 생산 실적과 출고 목록 삭제" onClick={()=>void devResetProduction()}>테스트: 생산 초기화</button>}
 </div>}<span className="mes-live-dot"/> 실시간 데이터 <span className="mes-today">{new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'short'})}</span></div></div><div className="mes-content mes-tab-enter" key={activeTab}>{message&&<p className="alert" role="status">{message}</p>}
- {activeTab==='insights'&&!STAGE_MODE&&db&&<InsightsBoard db={db} orders={orders} lines={lines} dispatches={dispatches} ready={lineReadyMap} isShipped={(o,l)=>orderState(o as Order)==='shipped'||lineShipped(o as Order,l as Line)} onRefresh={refresh} purchaseLate={tabs.includes('purchase_po')?purchaseCounts:undefined} onGo={(t,view)=>{if(!tabs.includes(t))return;setSearch('');if(t==='purchase_po')setPurchaseStart(view||'');if(t==='finish'){const[ft,fk]=(view||'').split(':');setFinishStart({tab:ft==='away'||ft==='back'?ft:'send',kind:fk==='plate'||fk==='paint'?fk:undefined});}/* 누른 칸의 상태로 걸러진 채 열기(검색·기간·거래처는 비움) */if(t==='lookup'&&view){clearLookupFilters();setLookupView(view as typeof lookupView);}if(t==='dispatch'&&view){setDispatchStatusFilter(view);setDispatchDateFrom('');setDispatchDateTo('');}setTab(t)}} onOpenOrder={!tabs.includes('lookup')?undefined:a=>{const key=a.order_id?(cancellations[a.order_id]?(canPlanWork?'u:'+a.order_id:''):a.order_id):canPlanWork&&a.sales_order_id?'u:'+a.sales_order_id:'';if(!key)return;lookupDirty.current=false;setLookupEdit(null);setLookupOpen(key);setDashOrder(key);}}/>}
+ {activeTab==='insights'&&!STAGE_MODE&&db&&<InsightsBoard db={db} orders={orders} lines={lines} dispatches={dispatches} ready={lineReadyMap} isShipped={(o,l)=>orderState(o as Order)==='shipped'||lineShipped(o as Order,l as Line)} onRefresh={refresh} purchaseLate={tabs.includes('purchase_po')?purchaseCounts:undefined} onGo={(t,view)=>{if(!tabs.includes(t))return;setSearch('');if(t==='purchase_po')setPurchaseStart(view||'');if(t==='finish'){const[ft,fk]=(view||'').split(':');setFinishStart({tab:ft==='away'||ft==='back'?ft:'send',kind:fk==='plate'||fk==='paint'?fk:undefined});}/* 누른 칸의 상태로 걸러진 채 열기(검색·기간·거래처는 비움) */if(t==='lookup'&&view){clearLookupFilters();setLookupView(view as typeof lookupView);}if(t==='dispatch')setDispatchStart(view||'');setTab(t)}} onOpenOrder={!tabs.includes('lookup')?undefined:a=>{const key=a.order_id?(cancellations[a.order_id]?(canPlanWork?'u:'+a.order_id:''):a.order_id):canPlanWork&&a.sales_order_id?'u:'+a.sales_order_id:'';if(!key)return;lookupDirty.current=false;setLookupEdit(null);setLookupOpen(key);setDashOrder(key);}}/>}
  {activeTab==='insights'&&STAGE_MODE&&<section className="mes-insights"><div className="row"><h2>운영 대시보드{worker&&<small className="mes-insights-scope"> · {stageNames[profile.stage||'']||'담당'} 공정 기준</small>}</h2><button type="button" className="secondary" onClick={refresh}>새로고침</button></div><p className="hint">등록된 납기일과 공정 실적을 바탕으로 계산한 참고 지표입니다. 출고 가능 여부는 최종 검수·재고 확인 전 확정값이 아닙니다.</p><div className="mes-insights-cards"><div><small>전체 발주서</small><strong>{myOrders.length}건</strong></div><div><small>납기 위험 발주서</small><strong>{myOrders.filter(o=>myRisk(o)).length}건</strong></div><div><small>생산 미완료 공정</small><strong>{myStages.filter(s=>{const l=lines.find(x=>x.id===s.line_id);return !!l&&sum(l.id,s.stage)<plan(l)}).length}건</strong></div><div><small>공정 완료 품목</small><strong>{myLines.filter(myLineDone).length}개</strong></div></div><h3>납기 위험 발주서</h3><div className="mes-insights-table"><table><thead><tr><th>발주번호</th><th>거래처 / 프로젝트</th><th>납기</th><th>공정 진행도</th><th>상태</th><th>확인</th></tr></thead><tbody>{myOrders.filter(o=>myRisk(o)).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||'')).map(o=><tr key={o.id}><td>{o.order_no}</td><td>{o.customer} / {o.project||'—'}</td><td>{o.due_date}</td><td>{myStats(o).percent}%</td><td><span className="mes-risk-tag">{myRisk(o)}</span></td><td><button type="button" className="secondary" onClick={()=>{setSearch('');setWorkOpen({id:o.id,stage:priorityGroups().find(g=>g.id===o.id)?.stages[0]?.[0]});setTab('work')}}>작업지시서</button></td></tr>)}</tbody></table>{!myOrders.some(o=>myRisk(o))&&<p className="hint">현재 납기 위험으로 분류된 발주서가 없습니다.</p>}</div><h3>생산 우선 확인 목록</h3><div className="mes-insights-table"><table><thead><tr><th>납기</th><th>발주번호</th><th>품목 (미완료)</th><th>확인</th></tr></thead><tbody>{priorityGroups().slice(0,30).map(g=><tr key={g.id}><td>{shortDate(g.order?.due_date)||'미정'}</td><td>{g.order?.order_no||'—'}</td><td>{g.items[0].item_name} {g.items[0].spec}{g.items.length>1&&<small className="mes-priority-more"> 외 {g.items.length-1}건</small>}</td><td><button type="button" className="secondary" onClick={()=>{setSearch('');setWorkOpen({id:g.id,stage:g.stages[0]?.[0]});setTab('work')}}>작업지시서</button></td></tr>)}</tbody></table>{!myLines.some(l=>myStages.some(s=>s.line_id===l.id&&sum(l.id,s.stage)<plan(l)))&&<p className="hint">현재 미완료 공정이 없습니다.</p>}</div><p className="hint">납기 위험 기준: 납기까지 2일 이하이며 등록된 공정 중 미완료 공정이 있는 발주서. 작업 우선순위는 납기일순 참고 목록이며 실제 현장 지시를 대체하지 않습니다.</p></section>}
  {activeTab==='dashboard'&&<section><div className="row"><h2>{openedOrder?'수주 상세':'수주 목록'}</h2><button className="secondary" onClick={refresh}>새로고침</button></div>
  {shipmentControls(orders.filter(o=>(o.order_no+' '+o.customer+' '+o.project).toLowerCase().includes(search.toLowerCase())))}
@@ -1200,113 +1103,7 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
  </>})()}
  </section>}
  {activeTab==='calendar'&&<CalendarPage orders={orders} lines={lines} onRefresh={refresh} onOpenOrder={(o)=>{setLookupOrderNo(o.order_no);setLookupOpen(o.id);setTab('lookup')}}/>}
- {activeTab==='dispatch'&&(()=>{
-  // 출고관리 화면(2026-12-17 사용자 선택 시안 B, docs/mockup/dispatch-list.html): 발주서 조회와 같은 검색줄·상태 탭·표, 위쪽 건수 칸, 출고방식 필터, 요청일별 묶음, 줄을 누르면 상세 팝업
-  // 처리 기능(접수 확인·출고완료·반려·반려 취소·요청 취소·삭제·선택 출고완료·선택 삭제)은 예전과 같은 함수를 그대로 쓴다
-  const lineById=new Map(allLines.map(l=>[l.id,l])),orderById=new Map(allOrders.map(o=>[o.id,o]));
-  const ordersOf=(d:DispatchRequest)=>{const m=new Map<string,(typeof allOrders)[number]>();for(const i of d.dispatch_request_items||[]){const l=lineById.get(i.line_id);const o=l&&orderById.get(l.order_id);if(o&&!m.has(o.id))m.set(o.id,o);}return [...m.values()];};
-  const itemNames=(d:DispatchRequest)=>(d.dispatch_request_items||[]).map(i=>lineById.get(i.line_id)?.item_name||'품목 정보 없음');
-  const has=(v:string,q:string)=>!q.trim()||v.toLowerCase().includes(q.trim().toLowerCase());
-  const base=visibleDispatches.filter(d=>{const os=ordersOf(d);return has(os.map(o=>o.order_no).join(' '),dispatchQ.no)&&has(os.map(o=>o.customer||'').join(' '),dispatchQ.customer)&&has(os.map(o=>o.project||'').join(' '),dispatchQ.project)&&has(itemNames(d).join(' '),dispatchQ.item);});
-  const rows=base.filter(d=>dispatchMethodFilter==='all'||d.method===dispatchMethodFilter);
-  const picked=rows.filter(d=>dispatchListSelected[d.id]);
-  const p2=(n:number)=>String(n).padStart(2,'0'),wd='일월화수목금토';
-  const dayKey=(iso:string)=>{const t=new Date(iso);return Number.isFinite(t.getTime())?`${t.getFullYear()}-${p2(t.getMonth()+1)}-${p2(t.getDate())} (${wd[t.getDay()]})`:'날짜 없음';};
-  const when=(iso?:string|null)=>{if(!iso)return '';const t=new Date(iso);return Number.isFinite(t.getTime())?`${p2(t.getMonth()+1)}-${p2(t.getDate())} (${wd[t.getDay()]}) ${p2(t.getHours())}:${p2(t.getMinutes())}`:'';};
-  const S:Record<string,[string,string]>={requested:['출고요청','req'],confirmed:['진행중','ing'],dispatched:['출고완료','done'],rejected:['반려','rej'],cancelled:['취소','can']};
-  const stTag=(s:string)=><span className={'dl-st '+(S[s]?.[1]||'can')}>{S[s]?.[0]||s}</span>;
-  // 출고방식은 알약 하나에(배차출고 / 현불택배·착불택배 / 현불화물·착불화물) — 옆에 글자를 또 쓰지 않음(사용자 요청)
-  const method=(d:DispatchRequest)=>{const t=d.method==='vehicle'?'배차출고':(d.parcel_type||'택배·화물');return <span className={'dl-method '+(d.method==='vehicle'?'is-vehicle':/화물/.test(t)?'is-freight':'is-parcel')}>{t}</span>;};
-  const weekAgo=Date.now()-7*86400000;
-  const doneWeek=dispatches.filter(d=>d.status==='dispatched'&&d.dispatched_at&&new Date(d.dispatched_at).getTime()>=weekAgo).length;
-  const kpis:[string,string,string,number,string][]=[['requested','새 출고요청','req',dispatches.filter(d=>d.status==='requested').length,'출고팀 확인 전'],['confirmed','진행중','ing',dispatches.filter(d=>d.status==='confirmed').length,'출고팀 확인함'],['dispatched','출고완료','done',dispatches.filter(d=>d.status==='dispatched').length,`최근 7일 ${doneWeek}건`],['rejected','반려','rej',dispatches.filter(d=>d.status==='rejected').length,'다시 확인 필요']];
-  const resetAll=()=>{setDispatchStatusFilter('all');setDispatchDateFrom('');setDispatchDateTo('');setDispatchMethodFilter('all');setDispatchQ({no:'',customer:'',project:'',item:''});};
-  const open=dispatchOpenId?dispatches.find(x=>x.id===dispatchOpenId):undefined;
-  let lastDay='';
-  return <section className="dispatch-tab dl">
-  <div className="dl-head"><div><h2>출고요청 내역</h2><p className="hint">발주서 조회에서 접수한 배차·택배·화물 출고요청을 확인하고 처리합니다. 줄을 누르면 상세, 번호 칸은 선택입니다. 요청 등록은 실제 출고완료 처리나 재고 차감을 의미하지 않습니다.</p></div><button type="button" className="secondary" onClick={refresh}>새로고침</button></div>
-  <div className="dl-kpis">{kpis.map(([s,t,c,n,sub])=><button type="button" key={s} className={'dl-kpi '+c+(dispatchStatusFilter===s?' on':'')} aria-pressed={dispatchStatusFilter===s} onClick={()=>setDispatchStatusFilter(dispatchStatusFilter===s?'all':s)}><span><b>{t}</b><small>{sub}</small></span><strong>{n}</strong></button>)}</div>
-  <div className="dl-tools">
-   <div className="dispatch-period-anchor">
-    <button type="button" className={'dl-cal'+(dispatchPeriodOpen||dispatchDateFrom||dispatchDateTo?' is-on':'')} aria-label="기간검색 달력 열기" title="기간검색(요청일)" aria-expanded={dispatchPeriodOpen} onClick={()=>setDispatchPeriodOpen(v=>!v)}><CalendarDays size={17} strokeWidth={1.9}/></button>
-    {dispatchPeriodOpen&&<div className="dispatch-period-popover">
-     <div className="dispatch-period-popover-title"><CalendarDays size={16}/> 조회 기간 선택</div>
-     <label>시작일<input type="date" aria-label="요청일 시작 날짜 선택" value={dispatchDateFrom} max={dispatchDateTo||undefined} onChange={e=>setDispatchDateFrom(e.target.value)}/></label>
-     <label>종료일<input type="date" aria-label="요청일 종료 날짜 선택" value={dispatchDateTo} min={dispatchDateFrom||undefined} onChange={e=>setDispatchDateTo(e.target.value)}/></label>
-     <div className="dispatch-period-popover-actions"><button type="button" className="secondary" onClick={()=>{setDispatchDateFrom('');setDispatchDateTo('')}}>기간 지우기</button><button type="button" onClick={()=>setDispatchPeriodOpen(false)}>확인</button></div>
-    </div>}
-   </div>
-   {(dispatchDateFrom||dispatchDateTo)&&<span className="dl-period">{dispatchDateFrom||'처음'} ~ {dispatchDateTo||'오늘'}</span>}
-   {([['no','발주번호 검색'],['customer','거래처 검색'],['project','프로젝트 검색'],['item','품목 검색']] as const).map(([k,ph])=><label className="dl-field" key={k}><input value={dispatchQ[k]} placeholder={ph} aria-label={ph} onChange={e=>{const v=e.target.value;setDispatchQ(q=>({...q,[k]:v}));}}/></label>)}
-   <button type="button" className="secondary dl-reset" onClick={resetAll}>초기화</button>
-   <span className="dl-total">조회 <b>{rows.length}</b>건 / 전체 {dispatches.length}건</span>
-  </div>
-  <div className="dl-bar">
-   <span className="dl-seg" role="group" aria-label="출고요청 상태별 조회">{([['all','전체'],['requested','출고요청'],['confirmed','진행중'],['dispatched','출고완료'],['rejected','반려'],['cancelled','취소']] as const).map(([v,t])=><button key={v} type="button" className={dispatchStatusFilter===v?'on':''} aria-pressed={dispatchStatusFilter===v} onClick={()=>setDispatchStatusFilter(v)}>{t}<i>{v==='all'?dispatches.length:dispatches.filter(d=>d.status===v).length}</i></button>)}</span>
-   <span className="dl-seg" role="group" aria-label="출고방식">{([['all','전체 방식'],['vehicle','배차'],['parcel','택배·화물']] as const).map(([v,t])=><button key={v} type="button" className={dispatchMethodFilter===v?'on':''} aria-pressed={dispatchMethodFilter===v} onClick={()=>setDispatchMethodFilter(v)}>{t}</button>)}</span>
-   <span className="dl-sep"/>
-   <label className="dl-check"><input type="checkbox" checked={rows.length>0&&rows.every(d=>!!dispatchListSelected[d.id])} onChange={e=>setDispatchListSelected(prev=>({...prev,...Object.fromEntries(rows.map(d=>[d.id,e.target.checked]))}))}/> 전체 선택 <small>({picked.length}/{rows.length})</small></label>
-   <span className="dl-acts">
-    {canProcessDispatch&&<button type="button" disabled={!!dispatchActionBusy||!picked.some(d=>d.status==='confirmed')} title="진행중 상태인 출고요청만 출고완료 처리됩니다" onClick={()=>processDispatchBulk(picked)}>{dispatchActionBusy==='bulk'?'처리 중…':`선택 ${picked.filter(d=>d.status==='confirmed').length}건 출고완료`}</button>}
-    {profile?.role==='admin'&&<button type="button" className="mes-admin-delete" disabled={!!dispatchActionBusy||!picked.length} title="관리자: 고른 출고요청을 상태와 상관없이 삭제합니다" onClick={()=>void deleteDispatches(picked)}>{`선택 ${picked.length}건 삭제`}</button>}
-    <button type="button" className="secondary" disabled={!picked.length} onClick={()=>setDispatchListSelected({})}>선택 해제</button>
-   </span>
-  </div>
-  <p className="dl-result">조회 결과 {rows.length}건 · 요청일 최신순 · 요청일별</p>
-  <div className="dl-table"><table><thead><tr><th className="c-sel">선택</th><th>요청일시</th><th>발주번호</th><th>거래처 / 프로젝트</th><th>품목(요약)</th><th>출고방식</th><th>하차일시</th><th>상태</th></tr></thead>
-   <tbody>{!rows.length?<tr><td colSpan={8} className="dl-empty">{dispatches.length?'선택한 조건에 해당하는 출고요청이 없습니다.':'등록된 출고요청이 없습니다.'}</td></tr>:rows.map((d,index)=>{const day=dayKey(d.created_at);const head=day!==lastDay;lastDay=day;const os=ordersOf(d);const names=itemNames(d);const on=!!dispatchListSelected[d.id];
-    return <React.Fragment key={d.id}>{head&&<tr className="dl-day"><td colSpan={8}>{day}<small>{rows.filter(x=>dayKey(x.created_at)===day).length}건</small></td></tr>}
-     <tr className={'dl-row'+(on?' is-selected':'')} onClick={()=>setDispatchOpenId(d.id)} title="상세 보기">
-      <td className="c-sel" onClick={e=>e.stopPropagation()}><button type="button" className={'dl-num'+(on?' is-selected':'')} aria-pressed={on} aria-label={`출고요청 ${index+1}번 ${on?'선택 해제':'선택'}`} onClick={()=>setDispatchListSelected(prev=>({...prev,[d.id]:!prev[d.id]}))}>{index+1}</button></td>
-      <td className="dl-sub">{when(d.created_at)}</td>
-      <td className="dl-no">{os.map(o=>o.order_no).join(', ')||'—'}</td>
-      <td><div className="dl-cust">{[...new Set(os.map(o=>o.customer||''))].filter(Boolean).join(' / ')||'거래처 미등록'}</div><div className="dl-sub">{[...new Set(os.map(o=>o.project||''))].filter(Boolean).join(' / ')}</div></td>
-      <td className="dl-items" title={names.join(' / ')}>{names.length?names[0]+(names.length>1?` 외 ${names.length-1}건`:''):'품목 없음'}</td>
-      <td>{method(d)}</td>
-      <td className="dl-sub">{d.method==='vehicle'?<>{d.unload_type&&<span className={'dl-ut '+(d.unload_type==='야상'?'is-night':'')}>{d.unload_type}</span>}{when(d.unload_at)||'미정'}</>:''}</td>
-      <td>{stTag(d.status)}</td>
-     </tr></React.Fragment>;})}</tbody></table></div>
-  {open&&(d=>{const k=['requested','confirmed','dispatched'].indexOf(d.status);const os=ordersOf(d);
-   return <div className="dl-overlay" role="presentation" onClick={()=>setDispatchOpenId(null)}><div className="dl-pop" role="dialog" aria-modal="true" aria-label="출고요청 상세" onClick={e=>e.stopPropagation()}>
-    <div className="dl-pop-h"><h3>출고요청 · {os.map(o=>o.order_no).join(', ')||'발주서 정보 없음'}</h3>{stTag(d.status)}{method(d)}<button type="button" className="secondary dl-x" aria-label="닫기" onClick={()=>setDispatchOpenId(null)}>✕</button></div>
-    <div className="dl-pop-b">
-     <div className="dl-pop-items"><h4>출고 품목 {(d.dispatch_request_items||[]).length}개</h4>
-      {d.status==='cancelled'&&(d.dispatch_request_items||[]).some(i=>{const l=lineById.get(i.line_id);return !!l&&!!cancellations[l.order_id];})&&<p className="dl-warn">발주서가 취소되어 있습니다.</p>}
-      {Array.from((d.dispatch_request_items||[]).reduce((groups,item)=>{const line=lineById.get(item.line_id);const order=line&&orderById.get(line.order_id);const key=order?.id||`missing-${item.line_id}`;const g=groups.get(key)||{order,items:[] as {item:typeof item;line:typeof line}[]};g.items.push({item,line});groups.set(key,g);return groups;},new Map<string,{order:(typeof allOrders)[number]|undefined;items:{item:(typeof d.dispatch_request_items)[number];line:(typeof allLines)[number]|undefined}[]}>()).values()).map((g,gi)=><div className="dl-group" key={g.order?.id||'u'+gi}>
-       <div className="dl-group-h"><b>{g.order?.order_no||'발주서 정보 없음'}</b><span>{[g.order?.customer,g.order?.project].filter(Boolean).join(' · ')}</span><small>{g.items.length}품목</small></div>
-       <table><thead><tr><th>#</th><th>품목</th><th className="num">출고 수량</th></tr></thead><tbody>{g.items.map(({item,line},ii)=><tr key={item.line_id+'-'+ii}><td>{ii+1}</td><td className="wrap">{line?.item_name||'품목 정보 없음'}{line?.spec?<small> [{line.spec}]</small>:null}</td><td className="num"><b>{Number(item.qty).toLocaleString()}</b> {line?.order_unit||''}</td></tr>)}</tbody></table>
-      </div>)}
-     </div>
-     <div className="dl-pop-info"><h4>진행 단계</h4>
-      {d.status==='rejected'||d.status==='cancelled'?<div className="dl-steps"><span className="ok">출고요청</span><i>›</i><span className={'now '+(d.status==='rejected'?'rej':'can')}>{S[d.status][0]}</span></div>
-       :<div className="dl-steps">{['출고요청','출고팀 확인','출고완료'].map((t,i)=><React.Fragment key={t}>{i>0&&<i>›</i>}<span className={d.status==='dispatched'||i<k?'ok':i===k?'now':''}>{t}</span></React.Fragment>)}</div>}
-      <dl className="dl-info">
-       <dt>거래처</dt><dd>{[...new Set(os.map(o=>o.customer||''))].filter(Boolean).join(' / ')||'거래처 미등록'}</dd>
-       <dt>프로젝트</dt><dd>{[...new Set(os.map(o=>o.project||''))].filter(Boolean).join(' / ')}</dd>
-       <dt>출고방식</dt><dd>{method(d)}</dd>
-       {d.method==='vehicle'?<><dt>하차</dt><dd>{d.unload_type&&<span className={'dl-ut '+(d.unload_type==='야상'?'is-night':'')}>{d.unload_type}</span>}{d.unload_at?new Date(d.unload_at).toLocaleString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'미정'}</dd></>:<><dt>발화주</dt><dd>{d.sender_info}</dd><dt>수화주</dt><dd>{d.recipient_info}</dd></>}
-       <dt>주소지</dt><dd>{d.address}</dd>
-       <dt>요청일시</dt><dd>{new Date(d.created_at).toLocaleString('ko-KR')}</dd>
-       {d.status==='confirmed'&&<><dt>출고팀 확인</dt><dd>{d.confirmed_at?new Date(d.confirmed_at).toLocaleString('ko-KR'):''}</dd></>}
-       {d.status==='dispatched'&&<><dt>출고완료</dt><dd>{d.dispatched_at?new Date(d.dispatched_at).toLocaleString('ko-KR'):''}</dd></>}
-       {d.status==='rejected'&&<><dt>반려 사유</dt><dd className="dl-red">{d.rejection_reason||'미등록'} · {d.rejected_at?new Date(d.rejected_at).toLocaleString('ko-KR'):''}</dd></>}
-       {d.status==='cancelled'&&<><dt>취소</dt><dd>{d.cancelled_at?new Date(d.cancelled_at).toLocaleString('ko-KR'):'취소된 출고요청'}</dd></>}
-      </dl>
-     </div>
-    </div>
-    {dispatchRejectId===d.id&&<div className="dispatch-reject-panel dl-reject"><label htmlFor={'reject-'+d.id}>반려 사유 (필수)</label><textarea id={'reject-'+d.id} placeholder="예: 배차 불가, 납품지 정보 확인 필요" value={dispatchRejectReason} onChange={e=>setDispatchRejectReason(e.target.value)}/><div className="dispatch-reject-actions"><button type="button" className="secondary" onClick={()=>{setDispatchRejectId(null);setDispatchRejectReason('')}}>닫기</button><button type="button" disabled={!!dispatchActionBusy||dispatchRejectReason.trim().length<2} onClick={()=>processDispatch(d,'reject')}>반려 확정</button></div></div>}
-    <div className="dl-pop-f">
-     {profile.role==='admin'&&['requested','cancelled','rejected'].includes(d.status)&&<button type="button" className="mes-admin-delete" disabled={!!dispatchActionBusy} onClick={()=>manageDispatchRequest(d,'delete')}>삭제</button>}
-     <span className="dl-fill"/>{d.status==='dispatched'&&<span className="dl-sub">출고완료된 요청입니다</span>}
-     {canChangeShipment&&d.status==='requested'&&<button type="button" className="secondary" disabled={!!dispatchActionBusy} onClick={()=>manageDispatchRequest(d,'cancel')}>요청 취소</button>}
-     {canProcessDispatch&&['requested','confirmed'].includes(d.status)&&<button type="button" className="secondary dl-red-btn" disabled={!!dispatchActionBusy} onClick={()=>{setDispatchRejectId(dispatchRejectId===d.id?null:d.id);setDispatchRejectReason('')}}>반려</button>}
-     {canProcessDispatch&&d.status==='rejected'&&<button type="button" className="secondary" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'undo_reject')}>반려 취소</button>}
-     {canProcessDispatch&&d.status==='requested'&&<button type="button" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'confirm')}>출고팀 확인</button>}
-     {canProcessDispatch&&d.status==='confirmed'&&<button type="button" disabled={!!dispatchActionBusy} onClick={()=>processDispatch(d,'dispatched')}>출고완료 처리</button>}
-     {!canProcessDispatch&&!canChangeShipment&&<span className="dl-sub">보기 전용</span>}
-    </div>
-   </div></div>;})(open)}
-  </section>;})()}
+ {(activeTab==='dispatch'||activeTab==='dispatch_stats')&&db&&<DispatchBoard key={dispatchStart} view={activeTab==='dispatch_stats'?'stats':'list'} start={dispatchStart} db={db} dispatches={dispatches} orders={allOrders} lines={allLines} cancellations={cancellations} role={profile.role} userId={profile.user_id} canProcess={canProcessDispatch} canRequest={canChangeShipment} refresh={refresh} onMessage={setMessage}/>}
  {dispatchModal&&(()=>{
   // 출고요청 등록 창(2026-12-17 사용자 요청: 출고관리 새 모양과 같게, 배차는 당착/야상 먼저 고르고 하차 날짜·시간(분까지), 주소는 발주서 현장 주소를 기본으로)
   const unloadDate=dispatchUnload.slice(0,10),unloadTime=dispatchUnload.slice(11,16);
