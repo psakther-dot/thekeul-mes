@@ -17,7 +17,9 @@ type Order={id:string;order_no:string;customer:string;project:string;due_date:st
 type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;order_qty:number;treatment?:string|null};
 type Dispatch={id:string;status:string;created_at:string;dispatched_at?:string|null;dispatch_request_items:{line_id:string;qty:number}[]};
 type Props={db:SupabaseClient;orders:Order[];lines:Line[];dispatches:Dispatch[];ready:Record<string,{at:string;name:string}>;isShipped?:(o:Order,l:Line)=>boolean;
-  onGo:(tab:string,view?:string)=>void;onOpenOrder?:(a:Pick<OrderAlert,'order_id'|'sales_order_id'>)=>void;onRefresh:()=>void};
+  onGo:(tab:string,view?:string)=>void;onOpenOrder?:(a:Pick<OrderAlert,'order_id'|'sales_order_id'>)=>void;onRefresh:()=>void;
+  /** 구매 납품 지연(2026-12-23 시안 purchase-more 5번): 납품 요청일이 지났는데 다 안 들어온 구매발주서 수·가장 오래 지난 날 수. 0이면 카드 안 보임 */
+  purchaseLate?:{late:number;oldest:number}};
 // 취소·수정 알림(DB list_mes_order_alerts). 취소 해제·작업지시 취소는 보여주지 않는다(2026-12-16 사용자 요청)
 export type OrderAlert={id:string;kind:'cancel'|'restore'|'return'|'edit';at:string;by:string;order_id:string|null;sales_order_id:string|null;order_no:string;customer:string;project:string;
   changes:{label:string;before:string;after:string}[];detail:{dispatch_cancelled?:number;dispatch_partial?:number;ready_lines?:number}};
@@ -35,7 +37,7 @@ type FinShip={id:string;line_id:string;kind:'plate'|'paint';vendor:string;qty:nu
 type FinData={kinds:Record<string,string>;sent:{line_id:string;kind:string;qty:number}[];shipments:FinShip[]};
 const KIND_NAME:Record<string,string>={plate:'도금',paint:'도장'};
 
-export default function InsightsBoard({db,orders,lines,dispatches,ready,isShipped,onGo,onOpenOrder,onRefresh}:Props){
+export default function InsightsBoard({db,orders,lines,dispatches,ready,isShipped,onGo,onOpenOrder,onRefresh,purchaseLate}:Props){
  const [fin,setFin]=useState<FinData|null>(null);const [finError,setFinError]=useState('');
  useEffect(()=>{let live=true;void db.rpc('list_mes_finish').then(({data,error})=>{if(!live)return;setFinError(error?error.message:'');if(!error){/* 응답 모양이 다르면(빈 배열 등) 카드만 비우고 화면은 그대로 — 화면 검사(field-work-browser)가 첫 화면에서 멈추던 것 */const d=data as Partial<FinData>|null;setFin(d&&typeof d==='object'&&!Array.isArray(d)?{kinds:d.kinds||{},sent:d.sent||[],shipments:d.shipments||[]}:null);}});return ()=>{live=false};},[db,orders]);
  const [unissued,setUnissued]=useState<Unissued[]|null>(null);const queue=unissued?unissued.length:null;
@@ -147,6 +149,8 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,isShippe
      <tbody>{dueToday.map(x=><tr key={x.key} className="static"><td>{onOpenOrder?<button type="button" className="ib-no" title="발주서 상세 보기" onClick={()=>onOpenOrder(x.ref)}>{x.no}</button>:x.no}</td><td className="wrap">{x.customer}{x.project&&x.project!==x.customer?` / ${x.project}`:''}</td><td><span className={'ib-tag '+x.tag}>{x.name}</span></td><td className="num">{x.items}</td></tr>)}</tbody></table></div>}
    </div>
   </div>
+
+  {!!purchaseLate?.late&&<button type="button" className="ib-card ib-pdelay" onClick={()=>onGo('purchase_po','late')} title="구매발주서 목록 납품 지연에서 보기"><span className="ib-pdelay-i">🛒</span><span><b>구매 납품 지연</b><small>납품 요청일이 지났는데 다 안 들어온 구매발주서 · 가장 오래된 것 {purchaseLate.oldest}일 지남</small></span><strong>{purchaseLate.late}건</strong><span className="ib-pdelay-go">구매발주서 ›</span></button>}
 
   <div className="ib-card ib-fin"><div className="ib-h"><h3>후처리 현황 <small>(도금·도장)</small></h3><button type="button" className="ib-fin-link" onClick={()=>onGo('finish')}>후처리 관리 ›</button></div>
    {finError?<p className="ib-empty">후처리 현황을 불러오지 못했습니다: {finError}</p>:!f?<p className="ib-empty">불러오는 중…</p>:<>

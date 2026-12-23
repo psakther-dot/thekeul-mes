@@ -4,7 +4,8 @@ import {Pager,savedPageSize,matchStock,type StockItem} from './StockBoard';
 import type {OrderStockRow} from './orderStock';
 import './stockBoard.css';
 import './purchase.css';
-import {PurchaseOrderDialog,PurchaseOrderList,PurchaseOrderDetail,loadCompany,type Vendor,type Company} from './PurchaseOrder';
+import {PurchaseOrderDialog,PurchaseOrderList,PurchaseOrderDetail,VendorBoard,loadCompany,fetchPurchaseOrders,poLateDays,type Vendor,type Company} from './PurchaseOrder';
+import PurchaseStats from './PurchaseStats';
 
 // 구매요청·구매 메뉴(2026-12-22 사용자 선택 시안 A, docs/mockup/purchase-request.html)
 // 발주서 조회 팝업에서 번호 칸으로 고른 품목을 [구매요청] → 확인 창(수량·필요일·메모) → 구매 메뉴에서 요청됨 → 주문함 → 입고됨.
@@ -49,6 +50,75 @@ export function usePurchaseIncoming(db:SupabaseClient|null|undefined,refreshKey?
  return map;
 }
 
+// 왼쪽 메뉴 할 일 숫자·대시보드 납품 지연 카드(2026-12-23 시안 purchase-more 0·5번): 요청됨 수, 납품 지연 구매발주서 수·가장 오래 지난 날 수
+export type PurchaseCounts={req:number;late:number;oldest:number};
+export function usePurchaseNavCounts(db:SupabaseClient|null|undefined,enabled:boolean,refreshKey?:unknown):PurchaseCounts{
+ const[c,setC]=useState<PurchaseCounts>({req:0,late:0,oldest:0});
+ useEffect(()=>{if(!db||!enabled){setC({req:0,late:0,oldest:0});return;}let live=true;
+  void Promise.all([db.from('mes_purchase_requests').select('id',{count:'exact',head:true}).eq('status','requested'),fetchPurchaseOrders(db)]).then(([a,b])=>{if(!live)return;
+   const days=b.list.map(poLateDays).filter(d=>d>0);setC({req:a.error?0:a.count||0,late:days.length,oldest:days.length?Math.max(...days):0});});
+  return()=>{live=false;};},[db,enabled,refreshKey]);
+ return c;
+}
+// 발주서별 구매 상태(2026-12-23 시안 purchase-more 7번): 발주서 조회 목록 품목명 칸 끝 🛒 꼬리표, 작업지시서 상세 품목 줄
+export type OrderPurchaseInfo={req:number;ord:number;done:number;received:number;qty:number};
+export function useOrderPurchases(db:SupabaseClient|null|undefined,enabled:boolean,refreshKey?:unknown){
+ const[v,setV]=useState<{byOrder:Record<string,OrderPurchaseInfo>;byLine:Record<string,PurchaseRow[]>}>({byOrder:{},byLine:{}});
+ useEffect(()=>{if(!db||!enabled)return;let live=true;
+  void db.rpc('list_mes_purchase_requests',{p_order_id:null}).then(({data,error})=>{if(!live||error)return;const byOrder:Record<string,OrderPurchaseInfo>={},byLine:Record<string,PurchaseRow[]>={};
+   for(const r of ((data as PurchaseRow[])||[]).map(norm)){if(r.status==='cancelled'||!r.order_id)continue;const o=byOrder[r.order_id]||={req:0,ord:0,done:0,received:0,qty:0};
+    if(r.status==='requested')o.req++;else if(r.status==='ordered')o.ord++;else o.done++;o.received+=Math.min(r.received_qty,r.qty);o.qty+=r.qty;if(r.line_id)(byLine[r.line_id]||=[]).push(r);}
+   setV({byOrder,byLine});});
+  return()=>{live=false;};},[db,enabled,refreshKey]);
+ return v;
+}
+export function OrderPurchaseChip({info}:{info?:OrderPurchaseInfo}){
+ if(!info)return null;const n=info.req+info.ord+info.done;
+ const [cls,t]=info.req?['requested',`요청됨 ${info.req}`]:info.ord?['ordered',`주문함 ${info.ord}`]:['received','입고 끝'];
+ return <span className={'mes-purchase-tag mes-purchase-chip '+cls} title={`구매품 ${n}건: 요청됨 ${info.req} · 주문함 ${info.ord} · 입고됨 ${info.done}`}>🛒 {t}</span>;
+}
+
+// 재고 보충 구매요청(2026-12-23 시안 purchase-more 1번): 발주서 없이 재고 품목으로. 처음엔 부족한 품목(안전재고 − 가용 − 입고 예정 > 0)을 골라 둠
+type StockRow={id:string;item_code:string|null;item_name:string;spec:string;unit:string;kind:string;safety_qty:number;on_hand:number;reserved:number;active:boolean};
+export function StockPurchaseDialog({db,onClose,onDone}:{db:SupabaseClient;onClose:()=>void;onDone:(msg:string)=>void}){
+ const[items,setItems]=useState<StockRow[]|null>(null);const[inc,setInc]=useState<Record<string,number>>({});const[err,setErr]=useState('');
+ const[pick,setPick]=useState<Record<string,string>>({});const[need,setNeed]=useState('');const[memo,setMemo]=useState('');const[busy,setBusy]=useState(false);
+ const[q,setQ]=useState('');const[all,setAll]=useState(false);
+ useEffect(()=>{let live=true;void Promise.all([db.rpc('list_mes_stock'),db.from('mes_purchase_requests').select('stock_item_id,qty,received_qty,status').in('status',['requested','ordered']).not('stock_item_id','is',null)]).then(([a,b])=>{if(!live)return;
+  if(a.error){setErr('재고 품목을 불러오지 못했습니다: '+a.error.message);setItems([]);return;}
+  const m:Record<string,number>={};for(const r of (b.data as {stock_item_id:string;qty:number;received_qty:number}[])||[])m[r.stock_item_id]=(m[r.stock_item_id]||0)+Math.max(0,Number(r.qty)-Number(r.received_qty));
+  const l=((a.data as StockRow[])||[]).filter(x=>x.active).map(x=>({...x,safety_qty:Number(x.safety_qty),on_hand:Number(x.on_hand),reserved:Number(x.reserved)}));
+  setInc(m);setItems(l);const p:Record<string,string>={};for(const x of l){const s=x.safety_qty-(x.on_hand-x.reserved)-(m[x.id]||0);if(x.safety_qty>0&&s>0)p[x.id]=String(Math.ceil(s));}setPick(p);});
+  return()=>{live=false;};},[db]);
+ useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)onClose();};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[busy,onClose]);
+ const short=(x:StockRow)=>x.safety_qty-(x.on_hand-x.reserved)-(inc[x.id]||0);
+ const low=(x:StockRow)=>x.safety_qty>0&&(x.on_hand-x.reserved)<x.safety_qty;
+ const shown=(items||[]).filter(x=>(all||low(x)||pick[x.id]!=null)&&(!q.trim()||[x.item_name,x.spec,x.item_code].join(' ').toLowerCase().includes(q.trim().toLowerCase())));
+ const chosen=Object.entries(pick);const bad=chosen.filter(([,v])=>!(Number(v)>0));
+ async function submit(){if(!chosen.length||bad.length){setErr('요청 수량(0보다 크게)을 확인하세요.');return;}setBusy(true);setErr('');
+  const {data,error}=await db.rpc('create_mes_stock_purchase_requests',{p_items:chosen.map(([id,v])=>({stock_item_id:id,qty:Number(v),need_date:need||null})),p_memo:memo.trim()});setBusy(false);
+  if(error){setErr('구매요청 실패: '+error.message+(/function|does not exist/i.test(error.message)?' (구매 추가 기능 DB가 아직 적용되지 않았을 수 있습니다)':''));return;}
+  onDone(`재고 보충 구매요청 ${Number(data)||chosen.length}건을 올렸습니다.`);}
+ return <div className="sk sk-ov" role="presentation" onClick={()=>!busy&&onClose()}><div className="sk-pop is-wide" role="dialog" aria-modal="true" aria-label="재고 보충 구매요청" onClick={e=>e.stopPropagation()}>
+  <div className="sk-pop-h"><h3>🛒 재고 보충 구매요청</h3><span className="sk-sub">발주서 없이 재고 품목을 삽니다 · 안전재고보다 적은 품목을 먼저 보여줍니다</span><button type="button" className="sk-x" aria-label="닫기" onClick={onClose} disabled={busy}>✕</button></div>
+  <div className="sk-pop-b">
+   <div className="pr-sp-tools"><input className="pr-in" aria-label="품목 검색" placeholder="품목 검색" value={q} onChange={e=>setQ(e.target.value)}/><label className="pr-sp-all"><input type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/> 부족하지 않은 품목도 보기</label></div>
+   <div className="sk-table pr-sp-table"><table><thead><tr><th>선택</th><th>품목명 · 규격</th><th className="num">재고</th><th className="num">가용</th><th className="num">안전재고</th><th className="num">입고 예정</th><th className="num">부족</th><th className="num">요청 수량</th></tr></thead><tbody>
+    {items===null?<tr><td colSpan={8} className="sk-empty">불러오는 중…</td></tr>:!shown.length?<tr><td colSpan={8} className="sk-empty">{all||q?'맞는 재고 품목이 없습니다.':'안전재고보다 적은 품목이 없습니다. "부족하지 않은 품목도 보기"를 켜면 다른 품목도 고를 수 있어요.'}</td></tr>:shown.map(x=>{const on=pick[x.id]!=null;const s=short(x);return <tr key={x.id} className={on?'is-pick':''}>
+     <td><input type="checkbox" aria-label={x.item_name+' 선택'} checked={on} onChange={e=>setPick(p=>{const n={...p};if(e.target.checked)n[x.id]=String(Math.max(1,Math.ceil(s>0?s:x.safety_qty||1)));else delete n[x.id];return n;})}/></td>
+     <td><b>{x.item_name}</b> <span className="sk-sub">{x.spec}</span>{x.item_code&&<small className="sk-sub" style={{display:'block'}}>{x.item_code}</small>}</td>
+     <td className="num">{fmt(x.on_hand)} <small>{x.unit}</small></td><td className="num">{fmt(x.on_hand-x.reserved)}</td><td className="num sk-sub">{fmt(x.safety_qty)}</td><td className="num">{inc[x.id]?<b style={{color:'#6d28d9'}}>+{fmt(inc[x.id])}</b>:''}</td>
+     <td className="num">{s>0&&x.safety_qty>0?<span className="mes-due-tag is-late">{fmt(Math.ceil(s))} 부족</span>:low(x)?<span className="mes-due-tag is-soon">입고 오면 충분</span>:''}</td>
+     <td className="num">{on&&<input className={'pr-in'+(Number(pick[x.id])>0?'':' sk-use is-bad')} type="number" min="0" step="any" inputMode="decimal" aria-label={x.item_name+' 요청 수량'} value={pick[x.id]} onChange={e=>setPick(p=>({...p,[x.id]:e.target.value}))}/>}</td></tr>;})}
+   </tbody></table></div>
+   <div className="po-row" style={{gap:12}}><label className="pr-sp-f">필요일<input className="pr-date" type="date" value={need} onChange={e=>setNeed(e.target.value)}/></label><label className="pr-sp-f" style={{flex:1}}>메모<input className="pr-in" maxLength={500} value={memo} placeholder="예) 다라상사 단가로, 이번 주 안에" onChange={e=>setMemo(e.target.value)}/></label></div>
+   <p className="pr-hint">· 요청 수량 처음 값 = 안전재고 − 가용 − 입고 예정(고칠 수 있음). 구매요청 목록 발주번호 칸에 "재고 보충"으로 나옵니다.<br/>· 입고하면 재고관리에 구매 입고로 기록됩니다(발주서 몫 찜은 없음). 이카운트로는 보내지 않습니다.</p>
+   {err&&<p className="sk-warn" role="alert">{err}</p>}
+  </div>
+  <div className="sk-pop-f"><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onClose} disabled={busy}>취소</button><button type="button" className="sk-btn pr-org" disabled={busy||!chosen.length} onClick={()=>void submit()}>{busy?'저장 중…':`${chosen.length}건 구매요청`}</button></div>
+ </div></div>;
+}
+
 type DlgOrder={id:string;order_no:string;customer:string;project:string;due_date?:string|null};
 type DlgLine={id:string;line_no:number;item_name:string;spec:string|null;order_qty:number;order_unit:string|null};
 // 발주서 조회 팝업의 구매요청 확인 창
@@ -88,15 +158,24 @@ export function PurchaseRequestDialog({db,order,lines,stock,existing,userName,on
 
 type Filter='all'|'requested'|'ordered'|'received'|'cancelled'|'late';
 // 구매 메뉴
-export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:SupabaseClient;canManage:boolean;userId:string;onOpenOrder?:(orderId:string)=>void}){
+type Receipt={id:number;qty:number;over_qty:number;extra_qty:number;stocked_qty:number;reserved_qty:number;received_at:string;receiver:string};
+export type PurchaseView='req'|'po'|'vendor'|'stats';
+export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view0='req',start,onGo,onChanged}:{db:SupabaseClient;canManage:boolean;userId:string;onOpenOrder?:(orderId:string)=>void;view?:PurchaseView;start?:string;onGo?:(tab:string,view?:string)=>void;onChanged?:()=>void}){
+ const view:PurchaseView=canManage?view0:'req';
+ // 입고 기록(2026-12-23 시안 purchase-more 2번): 요청별 입고 횟수, 기록 창, 마지막 입고만 되돌리기
+ const[rcCount,setRcCount]=useState<Record<string,number>>({});const[rcOpen,setRcOpen]=useState<PurchaseRow|null>(null);const[rcList,setRcList]=useState<Receipt[]|null>(null);
+ const[stockReq,setStockReq]=useState(false);
  const[rows,setRows]=useState<PurchaseRow[]>([]);
  const[stock,setStock]=useState<Record<string,StockLite>>({});
  const[loading,setLoading]=useState(true);const[msg,setMsg]=useState('');const[busy,setBusy]=useState(false);
- const[filter,setFilter]=useState<Filter>('all');const[q,setQ]=useState('');const[sort,setSort]=useState<'req'|'need'>('req');const[mine,setMine]=useState(false);
+ const[filter,setFilter]=useState<Filter>('all');
+ // 검색줄(2026-12-23 사용자 선택 시안 A, docs/mockup/purchase-unify.html): 발주서 조회처럼 기간검색(요청일) + 발주번호·거래처·품목·구매처 칸
+ const[qNo,setQNo]=useState('');const[qCust,setQCust]=useState('');const[qItem,setQItem]=useState('');const[qVendor,setQVendor]=useState('');
+ const[from,setFrom]=useState('');const[to,setTo]=useState('');const[periodOpen,setPeriodOpen]=useState(false);const[sort,setSort]=useState<'req'|'need'>('req');const[mine,setMine]=useState(false);
  const[page,setPage]=useState(0);const[size,setSize]=useState(savedPageSize);
  const[recv,setRecv]=useState<{r:PurchaseRow;qty:string;toStock:boolean;reserve:boolean;extra:boolean}|null>(null);
  // 구매발주서(2026-12-22 시안 A, docs/mockup/purchase-order.html): 요청됨 요청 체크 → 작성 창 → 보내기. "발주서" 탭에 보낸 기록
- const[view,setView]=useState<'req'|'po'>('req');const[sel,setSel]=useState<Set<string>>(new Set());const[poOpen,setPoOpen]=useState(false);
+ const[sel,setSel]=useState<Set<string>>(new Set());const[poOpen,setPoOpen]=useState(false);
  const[vendors,setVendors]=useState<Vendor[]>([]);const[company,setCompany]=useState<Company>({});const[poKey,setPoKey]=useState(0);
  // 구매발주서 상세 팝업(2026-12-22 사용자 요청): 구매요청 탭 구매발주번호·구매발주서 탭 번호를 누르면
  const[poDetail,setPoDetail]=useState<string|null>(null);
@@ -116,18 +195,25 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
   // 주문보다 더 들어와 재고로 넣은 양(2026-12-23 시안 A, docs/mockup/purchase-overreceive.html). 칸이 아직 없는 DB면 그냥 빈 값
   const ex=await db.from('mes_purchase_requests').select('id,extra_qty').gt('extra_qty',0);const exm=new Map(((ex.data as {id:string;extra_qty:number}[]|null)||[]).map(x=>[x.id,Number(x.extra_qty)]));
   const all=((a.data as PurchaseRow[])||[]).map(norm).map(r=>exm.has(r.id)?{...r,extra_qty:exm.get(r.id)}:r);setRows(all);setSel(p=>new Set([...p].filter(id=>all.some(r=>r.id===id))));
+  const rc=await db.from('mes_purchase_receipts').select('request_id');const rcm:Record<string,number>={};for(const x of (rc.data as {request_id:string}[]|null)||[])rcm[x.request_id]=(rcm[x.request_id]||0)+1;setRcCount(rcm);
   setStock(Object.fromEntries(((b.data as StockLite[])||[]).map(x=>[x.id,{...x,on_hand:Number(x.on_hand),reserved:Number(x.reserved)}])));
   setLoading(false);
  }
  useEffect(()=>{void load();},[db]);
- useEffect(()=>{setPage(0);},[filter,q,sort,mine]);
+ const changed=()=>{onChanged?.();};
+ async function openReceipts(r:PurchaseRow){setRcOpen(r);setRcList(null);const {data,error}=await db.rpc('list_mes_purchase_receipts',{p_request_id:r.id});
+  if(error){setMsg('입고 기록을 불러오지 못했습니다: '+error.message+(/function|does not exist/i.test(error.message)?' (구매 추가 기능 DB가 아직 적용되지 않았을 수 있습니다)':''));setRcOpen(null);return;}
+  setRcList(((data as Receipt[])||[]).map(x=>({...x,qty:Number(x.qty),extra_qty:Number(x.extra_qty),stocked_qty:Number(x.stocked_qty),reserved_qty:Number(x.reserved_qty)})));}
+ useEffect(()=>{if(!rcOpen)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)setRcOpen(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[rcOpen,busy]);
+ useEffect(()=>{setPage(0);},[filter,qNo,qCust,qItem,qVendor,from,to,sort,mine]);
  useEffect(()=>{if(!recv)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)setRecv(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[recv,busy]);
  const cnt=(s:PurchaseRow['status'])=>rows.filter(r=>r.status===s).length;
- const month=today().slice(0,7);
- const monthIn=rows.filter(r=>r.received_at&&String(r.received_at).slice(0,7)===month&&r.received_qty>0).length;
- const list=useMemo(()=>{const t=q.trim().toLowerCase();
-  const f=rows.filter(r=>(filter==='all'?r.status!=='cancelled':filter==='late'?isLate(r):r.status===filter)&&(!mine||r.requested_by===userId)&&(!t||[r.item_name,r.spec,r.order_no,r.customer,r.project,r.memo,r.requester].join(' ').toLowerCase().includes(t)));
-  return sort==='need'?[...f].sort((x,y)=>(x.need_date||'9999').localeCompare(y.need_date||'9999')):f;},[rows,filter,q,sort,mine,userId]);
+ const has=(v:unknown[],q:string)=>!q.trim()||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
+ const searched=useMemo(()=>rows.filter(r=>(!mine||r.requested_by===userId)&&has([r.order_no],qNo)&&has([r.customer,r.project],qCust)&&has([r.item_name,r.spec,r.memo],qItem)&&has([r.vendor_name,r.po_no],qVendor)
+  &&(!from||String(r.requested_at).slice(0,10)>=from)&&(!to||String(r.requested_at).slice(0,10)<=to)),[rows,mine,userId,qNo,qCust,qItem,qVendor,from,to]);// eslint-disable-line react-hooks/exhaustive-deps
+ const inTab=(r:PurchaseRow,k:Filter)=>k==='all'?r.status!=='cancelled':k==='late'?isLate(r):r.status===k;
+ const list=useMemo(()=>{const f=searched.filter(r=>inTab(r,filter));
+  return sort==='need'?[...f].sort((x,y)=>(x.need_date||'9999').localeCompare(y.need_date||'9999')):f;},[searched,filter,sort]);// eslint-disable-line react-hooks/exhaustive-deps
  const pg=Math.min(page,Math.max(0,Math.ceil(list.length/size)-1));
  const pageRows=list.slice(pg*size,(pg+1)*size);
  const picked=rows.filter(r=>sel.has(r.id));const pickedReq=picked.filter(r=>r.status==='requested');
@@ -158,12 +244,14 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
  }
  // 입고 되돌리기(2026-12-22 사용자 요청): 입고 전체 취소 → 주문함, 재고에 더한 양은 "구매 입고 취소"로 빼고 찜한 양도 풂
  async function unreceive(r:PurchaseRow){
-  if(!window.confirm(`${r.item_name} 입고 ${fmt(r.received_qty)} ${r.unit}를 되돌릴까요?\n\n상태가 "주문함"으로 돌아가고, 재고에 더했던 양은 재고관리에서 "구매 입고 취소"로 빠집니다(이 발주서 몫으로 찜한 것도 풀림).`))return;
+  const last=rcList&&rcOpen?.id===r.id?rcList[rcList.length-1]:null;
+  if(!window.confirm(`${r.item_name} 마지막 입고${last?` ${fmt(last.qty)} ${r.unit}(${md(last.received_at)} ${last.receiver})`:''}를 되돌릴까요?\n\n상태가 "주문함"으로 돌아가고, 그 입고로 재고에 더했던 양은 재고관리에서 "구매 입고 취소"로 빠집니다(그 입고 몫으로 찜한 것도 풀림). 앞선 입고는 그대로 남습니다.`))return;
   setBusy(true);const {data,error}=await db.rpc('unreceive_mes_purchase_request',{p_id:r.id});setBusy(false);
   if(error){setMsg('되돌리기 실패: '+error.message+(/function|does not exist/i.test(error.message)?' (입고 되돌리기 DB가 아직 적용되지 않았을 수 있습니다)':''));return;}
-  const d=(data||{}) as {unstocked?:number;unreserved?:number};
-  setMsg(`${r.item_name} 입고를 되돌려 주문함으로 바꿨습니다.${Number(d.unstocked)>0?` 재고에서 ${fmt(Number(d.unstocked))} ${r.unit} 뺌.`:''}${Number(d.unreserved)>0?` 찜 ${fmt(Number(d.unreserved))} 풂.`:''}`);
-  void load();
+  const d=(data||{}) as {qty?:number;unstocked?:number;unreserved?:number;left?:number};
+  setMsg(`${r.item_name} 마지막 입고${d.qty?` ${fmt(Number(d.qty))} ${r.unit}`:''}를 되돌려 주문함으로 바꿨습니다.${Number(d.left)>0?` 남은 입고 ${d.left}번.`:''}${Number(d.unstocked)>0?` 재고에서 ${fmt(Number(d.unstocked))} ${r.unit} 뺌.`:''}${Number(d.unreserved)>0?` 찜 ${fmt(Number(d.unreserved))} 풂.`:''}`);
+  if(rcOpen?.id===r.id){if(Number(d.left)>0)void openReceipts({...r,received_qty:r.received_qty-Number(d.qty||0)});else setRcOpen(null);}
+  void load();changed();
  }
  // 입고할 재고 품목: 요청 때 찾아 둔 것, 없으면 지금 다시 찾기(그사이 품목관리에서 재고 사용을 켰을 수 있음)
  const stockFor=(r:PurchaseRow)=>(r.stock_item_id?stock[r.stock_item_id]:undefined)||(matchStock(Object.values(stock) as unknown as StockItem[],r.item_code,r.item_name,r.spec,r.unit) as unknown as StockLite|undefined);
@@ -177,61 +265,93 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder}:{db:Supa
   if(error){setMsg('입고 실패: '+error.message);return;}
   const d=(data||{}) as {status?:string;stock_in?:boolean;reserved?:number;extra?:number};
   setMsg(`${recv.r.item_name} ${fmt(n)} ${recv.r.unit} 입고${d.stock_in?' · 재고관리에 구매 입고로 기록':''}${Number(d.reserved)>0?` · ${recv.r.order_no}에 ${fmt(Number(d.reserved))} 예약`:''}${Number(d.extra)>0?` · 주문보다 더 온 ${fmt(Number(d.extra))} ${recv.r.unit}는 재고로`:''}${d.status==='ordered'?' (덜 들어와 나머지는 주문함으로 남음)':''}`);
-  setRecv(null);void load();
+  setRecv(null);void load();changed();
  }
- const need=(r:PurchaseRow)=>{if(!r.need_date)return null;if(!isOpen(r))return <span className="sk-sub">{md(r.need_date)}</span>;const d=dayDiff(r.need_date);
-  return d<0?<span className="pr-late">{md(r.need_date)} · {-d}일 지남</span>:d<=2?<span className="pr-soon">{md(r.need_date)} · {d?`${d}일 남음`:'오늘'}</span>:<span>{md(r.need_date)}</span>;};
- const KPI:[Filter,string,string,number][]=[['requested','요청됨','주문 기다림',cnt('requested')],['ordered','주문함','입고 기다림',cnt('ordered')],['late','필요일 지남','요청됨·주문함',rows.filter(isLate).length],['received','이번 달 입고','입고 처리한 건',monthIn]];
- const kcls:Record<string,string>={requested:'k-req',ordered:'k-ord',late:'k-late',received:'k-in'};
+ // 필요일: 발주서 조회 납기일자처럼 날짜 + 지나면 빨간 "N일 지남", 3일 안이면 노란 "N일 남음"
+ const need=(r:PurchaseRow)=>{if(!r.need_date)return null;const d=dayDiff(r.need_date);
+  return <>{md(r.need_date)}{isOpen(r)&&(d<0?<span className="mes-due-tag is-late">{-d}일 지남</span>:d<=3?<span className="mes-due-tag is-soon">{d?`${d}일 남음`:'오늘'}</span>:null)}</>;};
+ const TABS:[Filter,string][]=[['all','전체'],['requested','요청됨'],['ordered','주문함'],['received','입고됨'],['late','필요일 지남'],['cancelled','취소']];
  const recvItem=recv?stockFor(recv.r):undefined;
  const recvOver=recv?overOf(recv.r,Number(recv.qty)||0):0;const recvMain=recv?Math.max(0,(Number(recv.qty)||0)-recvOver):0;
  const recvUnitOk=!!recv&&STOCK_UNITS.includes((recv.r.unit||'').trim().toUpperCase());
- return <section className="sk pr">
-  <div className="sk-head"><div><h2>구매</h2><p className="hint">발주서 조회 팝업에서 올린 구매요청을 모아 봅니다. 구매 담당이 요청을 체크해 [구매발주서 만들기]로 구매처에 팩스·이메일을 보내면 "주문함"이 되고, 물건이 오면 "입고"를 누릅니다(재고관리 구매품에 구매 입고로 기록). 이카운트로는 보내지 않습니다.</p></div>
-   <div className="sk-head-r"><button type="button" className="sk-btn ghost" onClick={()=>void load()}>새로고침</button></div></div>
+ // 화면 틀(2026-12-23 사용자 선택 시안 A, docs/mockup/purchase-unify.html): 발주서 조회·작업지시서 조회와 같은 클래스(order-lookup·mes-lookup-*·shipment-*)를 그대로 쓴다.
+ //  sk는 입고·수정·삭제·구매발주서 창(sk-pop) 모양 때문에 같이 둔다. 맨 끝 "처리" 칸(입고·주문함 표시·취소)은 그대로.
+ return <section className="order-lookup mes-lookup-section sk pr pr-lookup">
+  <div className="row"><h2>{({req:'구매요청',po:'구매발주서',vendor:'구매처',stats:'구매 현황'} as const)[view]}</h2><span className="pr-title-acts">{view==='req'&&<button type="button" className="secondary pr-stock-btn" onClick={()=>setStockReq(true)}>🛒 재고 보충 요청</button>}<button type="button" className="secondary" onClick={()=>{void load();setPoKey(k=>k+1);void loadVendors();}}>새로고침</button></span></div>
+  <p className="hint">{({req:'발주서 조회에서 올린 구매요청과 재고 보충 요청을 모아 봅니다. 요청을 골라 [구매발주서 만들기]로 구매처에 보내면 "주문함", 물건이 오면 [입고]를 누릅니다(재고관리에 구매 입고로 기록). 이카운트로는 보내지 않습니다.',
+   po:'구매처에 보낸 구매발주서입니다. 납품 요청일이 지났는데 다 안 들어온 것은 "납품 지연"에 모입니다. 번호를 누르면 상세·다시 보내기.',
+   vendor:'구매발주서를 보내는 구매처의 담당·팩스·이메일. 구매발주서를 보낸 적이 있는 곳은 지우지 않고 숨깁니다(지난 발주서는 그대로).',
+   stats:'구매발주서 기준으로 품목별로 어디서 얼마에 샀는지, 달마다 얼마를 샀는지 봅니다. 엑셀(CSV)로 내보낼 수 있습니다. 이카운트로는 보내지 않습니다.'} as const)[view]}</p>
   {msg&&<p className="sk-msg" role="status">{msg}</p>}
-  {canManage&&<div className="sk-seg pr-view" role="tablist" aria-label="보기">{([['req','구매요청'],['po','구매발주서']] as const).map(([k,t])=><button key={k} type="button" role="tab" aria-selected={view===k} className={view===k?'on':''} onClick={()=>setView(k)}>{t}</button>)}</div>}
-  {view==='po'&&canManage?<PurchaseOrderList db={db} canManage={canManage} company={company} setCompany={setCompany} refreshKey={poKey} onMsg={setMsg} onOpenPo={setPoDetail}/>:<>
-  <div className="sk-kpis pr-kpis">{KPI.map(([k,t,s,n])=><button key={k} type="button" className={kcls[k]+(filter===k?' on':'')} onClick={()=>setFilter(filter===k?'all':k)}><span><b>{t}</b><small>{s}</small></span><strong>{n}</strong></button>)}</div>
-  <div className="sk-tools">
-   <label className="sk-field"><input value={q} placeholder="품목·발주번호·거래처 검색" aria-label="구매요청 검색" onChange={e=>setQ(e.target.value)}/></label>
-   <span className="sk-seg" role="group" aria-label="상태">{([['all','전체',rows.filter(r=>r.status!=='cancelled').length],['requested','요청됨',cnt('requested')],['ordered','주문함',cnt('ordered')],['received','입고됨',cnt('received')],['cancelled','취소',cnt('cancelled')]] as [Filter,string,number][]).map(([k,t,n])=><button key={k} type="button" className={filter===k?'on':''} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{t}<i>{n}</i></button>)}</span>
-   <span className="sk-seg" role="group" aria-label="정렬">{([['req','요청일순'],['need','필요일순']] as const).map(([k,t])=><button key={k} type="button" className={sort===k?'on':''} aria-pressed={sort===k} onClick={()=>setSort(k)}>{t}</button>)}</span>
-   <label className="pr-mine"><input type="checkbox" checked={mine} onChange={e=>setMine(e.target.checked)}/> 내 요청만</label>
+  {view==='po'?<PurchaseOrderList db={db} canManage={canManage} company={company} setCompany={setCompany} refreshKey={poKey} onMsg={setMsg} onOpenPo={setPoDetail} start={start}/>
+  :view==='vendor'?<VendorBoard db={db} canManage={canManage} onMsg={m=>{setMsg(m);void loadVendors();}}/>
+  :view==='stats'?<PurchaseStats db={db} rows={rows} refreshKey={poKey}/>:<>
+  <div className="mes-lookup-tools mes-lookup-multifilter">
+   <div className="mes-lookup-period-filter">
+    <span className="mes-lookup-period-label">기간검색</span>
+    <div className="mes-lookup-period-anchor">
+     <button type="button" className={'mes-lookup-period-trigger'+(periodOpen?' is-open':'')} aria-label="요청일 기간검색 달력 열기" aria-expanded={periodOpen} onClick={()=>setPeriodOpen(v=>!v)}><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg></button>
+     {(from||to)&&<span className="mes-lookup-period-value">{from||'전체'} ~ {to||'전체'}</span>}
+     {periodOpen&&<div className="mes-lookup-period-popover">
+      <div className="mes-lookup-period-popover-title">요청일 기간 선택</div>
+      <label>시작일<input type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/></label>
+      <label>종료일<input type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></label>
+      <div className="mes-lookup-period-actions"><button type="button" className="secondary" onClick={()=>{setFrom('');setTo('');}}>기간 지우기</button><button type="button" onClick={()=>setPeriodOpen(false)}>확인</button></div>
+     </div>}
+    </div>
+   </div>
+   <input aria-label="발주번호 검색" placeholder="발주번호 검색" value={qNo} onChange={e=>setQNo(e.target.value)}/>
+   <input aria-label="거래처 검색" placeholder="거래처 검색" value={qCust} onChange={e=>setQCust(e.target.value)}/>
+   <input aria-label="품목 검색" placeholder="품목 검색" value={qItem} onChange={e=>setQItem(e.target.value)}/>
+   <input aria-label="구매처 검색" placeholder="구매처 검색" value={qVendor} onChange={e=>setQVendor(e.target.value)}/>
+   <span>전체 {rows.length.toLocaleString()}건</span>
   </div>
-  {!loading&&list.length>0&&<Pager top total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>}
-  {picked.length>0&&<div className="pr-selbar" role="region" aria-label="선택한 구매요청">
-   <b>✓ {picked.length}개 선택</b><span className="pr-selbar-t">{(['requested','ordered','received','cancelled'] as const).map(k=>[k,picked.filter(r=>r.status===k).length] as const).filter(([,n])=>n>0).map(([k,n])=>PR_STATUS[k]+' '+n).join(' · ')}</span><span className="sk-fill"/>
-   {canManage&&<button type="button" className="sk-btn sm pri" disabled={busy||!pickedReq.length} title={pickedReq.length?'요청됨 줄로 구매발주서를 만듭니다':'요청됨 줄을 고르세요'} onClick={()=>setPoOpen(true)}>📄 구매발주서 만들기{pickedReq.length?` (${pickedReq.length})`:''}</button>}
-   <button type="button" className="sk-btn sm" disabled={busy||!pickedEdit.length} title={pickedEdit.length?undefined:'고칠 수 있는 줄이 없습니다'} onClick={openEdit}>✏️ 수정{pickedEdit.length&&pickedEdit.length<picked.length?` (${pickedEdit.length})`:''}</button>
-   <button type="button" className="sk-btn sm pr-red" disabled={busy||!pickedDel.length} title={pickedDel.length?undefined:'지울 수 있는 줄이 없습니다(입고된 줄은 입고 되돌리기 먼저)'} onClick={()=>setDelOpen(true)}>🗑 삭제{pickedDel.length&&pickedDel.length<picked.length?` (${pickedDel.length})`:''}</button>
-   <button type="button" className="sk-btn sm ghost" onClick={()=>setSel(new Set())}>선택 해제</button>
-  </div>}
-  <div className="sk-table"><table><thead><tr><th className="pr-ck"><input type="checkbox" aria-label="이 쪽 모두 고르기" checked={pageRows.length>0&&pageRows.every(r=>sel.has(r.id))} onChange={e=>{const ids=pageRows.map(r=>r.id);setSel(p=>{const n=new Set(p);ids.forEach(id=>e.target.checked?n.add(id):n.delete(id));return n;});}}/></th><th>요청일</th><th>발주번호</th><th>구매발주번호</th><th>거래처 · 프로젝트</th><th>품목명</th><th>규격</th><th className="num">수량</th><th>필요일</th><th>요청자</th><th>상태</th><th>처리</th></tr></thead>
-   <tbody>{loading?<tr><td colSpan={12} className="sk-empty">불러오는 중…</td></tr>:!pageRows.length?<tr><td colSpan={12} className="sk-empty">{rows.length?'조건에 맞는 구매요청이 없습니다.':'아직 구매요청이 없습니다. 발주서 조회에서 발주서를 열고 품목 번호를 고른 뒤 [구매요청]을 누르세요.'}</td></tr>:pageRows.map(r=><tr key={r.id} className={sel.has(r.id)?'pr-sel':undefined}>
-    <td className="pr-ck"><input type="checkbox" aria-label={r.item_name+' 고르기'} checked={sel.has(r.id)} onChange={e=>setSel(p=>{const n=new Set(p);e.target.checked?n.add(r.id):n.delete(r.id);return n;})}/></td>
-    <td className="sk-sub">{md(r.requested_at)}</td>
-    <td>{r.order_id&&onOpenOrder?<button type="button" className="pr-ono" title="발주서 열기" onClick={()=>onOpenOrder(r.order_id!)}>{r.order_no}</button>:<b>{r.order_no}</b>}{r.line_no?<small className="sk-sub"> {r.line_no}번</small>:null}</td>
-    <td>{r.po_id&&r.po_no?<><button type="button" className="pr-po" title="구매발주서 상세 열기" onClick={()=>setPoDetail(r.po_id)}>{r.po_no}</button>{r.vendor_name&&<small className="sk-sub" style={{display:'block'}}>{r.vendor_name}</small>}</>:null}</td>
-    <td className="pr-wrap">{r.customer}{r.project&&<small className="sk-sub" style={{display:'block'}}>{r.project}</small>}</td>
-    <td className="pr-wrap"><b>{r.item_name}</b>{r.memo&&<small className="sk-sub pr-memo" title={r.memo} style={{display:'block'}}>{r.memo}</small>}</td>
-    <td className="sk-sub">{r.spec}</td>
-    <td className="num"><b>{fmt(r.qty)}</b> <small>{r.unit}</small>{r.status==='ordered'&&r.received_qty>0&&<small className="sk-sub" style={{display:'block'}}>입고 {fmt(r.received_qty)}</small>}{r.received_qty>r.qty&&<small className="sk-sub" style={{display:'block'}}>입고 {fmt(r.received_qty)}{(r.extra_qty||0)>0&&<span className="pr-extra">+{fmt(r.extra_qty!)} 재고</span>}</small>}</td>
-    <td>{need(r)}</td>
-    <td className="sk-sub">{r.requester||''}</td>
-    <td><span className={'pr-st '+r.status} title={[r.ordered_at&&`주문 ${r.orderer} ${md(r.ordered_at)}`,r.received_at&&`입고 ${r.receiver} ${md(r.received_at)}`,r.cancelled_at&&`취소 ${md(r.cancelled_at)}`].filter(Boolean).join(' · ')||undefined}>{PR_STATUS[r.status]}</span>{!r.po_no&&r.status==='requested'&&r.last_vendor_id&&vendors.find(v=>v.id===r.last_vendor_id)?<small className="sk-sub" style={{display:'block'}} title="이 품목을 마지막으로 산 구매처">최근 {vendors.find(v=>v.id===r.last_vendor_id)!.name}</small>:null}</td>
-    <td><span className="sk-acts" style={{justifyContent:'flex-start'}}>
+  <div className="shipment-toolbar">
+   <div className="shipment-subtabs" role="group" aria-label="상태">{TABS.map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(filter===k?' active':'')+(k==='late'?' pr-late-pill':'')} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{t} <span className="shipment-pill-count">{searched.filter(r=>inTab(r,k)).length}</span></button>)}</div>
+   <div className="mes-lookup-group-tools">
+    <div className="mes-lookup-sort" role="group" aria-label="정렬 방법"><span>정렬</span><div className="shipment-subtabs">{([['req','요청일순'],['need','필요일순']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(sort===k?' active':'')} aria-pressed={sort===k} onClick={()=>setSort(k)}>{t}</button>)}</div></div>
+    <label className="mes-lookup-group-toggle"><input type="checkbox" checked={mine} onChange={e=>setMine(e.target.checked)}/> 내 요청만</label>
+   </div>
+   <div className="shipment-bulk">
+    <label><input type="checkbox" checked={list.length>0&&list.every(r=>sel.has(r.id))} disabled={!list.length} onChange={e=>setSel(e.target.checked?new Set([...sel,...list.map(r=>r.id)]):new Set())}/> 전체 선택 ({picked.length}/{list.length})</label>
+    {canManage&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!pickedReq.length} title={pickedReq.length?'요청됨 줄로 구매발주서를 만듭니다':'요청됨 줄을 고르세요'} onClick={()=>setPoOpen(true)}>선택 {pickedReq.length}건 구매발주서 만들기</button>}
+    <button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!pickedEdit.length} title={pickedEdit.length?undefined:'고칠 수 있는 줄을 고르세요'} onClick={openEdit}>선택 {pickedEdit.length}건 수정</button>
+    <button type="button" className="shipment-status-pill shipment-bulk-pill mes-admin-delete" disabled={busy||!pickedDel.length} title={pickedDel.length?undefined:'지울 수 있는 줄을 고르세요(입고된 줄은 입고 되돌리기 먼저)'} onClick={()=>setDelOpen(true)}>선택 {pickedDel.length}건 삭제</button>
+   </div>
+  </div>
+  <div className="pr-resline"><div className="mes-lookup-result">조회 결과 <strong>{list.length.toLocaleString()}</strong>건 <span>· {sort==='need'?'필요일순':'요청일순'}</span></div>{!loading&&list.length>0&&<Pager top total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>}</div>
+  <div className="mes-lookup-scroll"><table className="mes-lookup-table pr-table" aria-label="구매요청 목록"><colgroup>{['48px','10%','12%','11%','','8%','13%','8%','11%'].map((w,i)=><col key={i} style={w?{width:w}:undefined}/>)}</colgroup>
+   <thead><tr><th className="mes-lookup-col-check">선택</th><th>발주번호</th><th>진행도</th><th>거래처명</th><th>품목명 · 규격</th><th className="mes-lookup-num">수량</th><th>구매발주번호</th><th>필요일</th><th>처리</th></tr></thead>
+   <tbody>{loading?<tr><td colSpan={9} className="mes-lookup-empty">불러오는 중…</td></tr>:!pageRows.length?<tr><td colSpan={9} className="mes-lookup-empty">{rows.length?'조건에 맞는 구매요청이 없습니다.':'아직 구매요청이 없습니다. 발주서 조회에서 발주서를 열고 품목 번호를 고른 뒤 [구매요청]을 누르세요.'}</td></tr>:pageRows.map((r,i)=>{const on=sel.has(r.id);const n0=pg*size+i+1;const pct=r.qty>0?Math.min(100,Math.round(r.received_qty/r.qty*100)):0;return <tr key={r.id} className={'mes-lookup-row'+(on?' is-selected':'')}>
+    <td className="mes-lookup-select-cell"><button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n0}번 ${r.item_name} ${on?'선택 해제':'선택'}`} title={`${n0}번 구매요청 선택`} onClick={()=>setSel(p=>{const n=new Set(p);on?n.delete(r.id):n.add(r.id);return n;})}>{n0}</button></td>
+    <td>{!r.order_id&&!r.order_no?<span className="pr-stocktag" title="발주서 없이 재고를 채우려고 올린 요청">재고 보충</span>:r.order_id&&onOpenOrder?<button type="button" className="mes-lookup-link" title="발주서 열기" onClick={()=>onOpenOrder(r.order_id!)}>{r.order_no}</button>:<b>{r.order_no}</b>}{r.line_no?<small className="pr-sub-i"> {r.line_no}번</small>:null}</td>
+    <td className="mes-lookup-progress-cell"><span className="mes-order-state-cell" title={[r.ordered_at&&`주문 ${r.orderer} ${md(r.ordered_at)}`,r.received_at&&`입고 ${r.receiver} ${md(r.received_at)}`,r.cancelled_at&&`취소 ${md(r.cancelled_at)}`].filter(Boolean).join(' · ')||undefined}><span className={'mes-order-state pr-'+r.status}>{PR_STATUS[r.status]}</span>{(r.status==='ordered'||r.status==='received')&&<small><span className={'mes-lookup-progress'+(r.received_qty>=r.qty?' pr-full':'')}><span className="mes-lookup-progress-track" role="progressbar" aria-label={`${r.item_name} 입고`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={{width:pct+'%'}}/></span><strong>{fmt(r.received_qty)}/{fmt(r.qty)}</strong></span>{(rcCount[r.id]||0)>1&&<span className="pr-rc-n">{rcCount[r.id]}번 입고</span>}</small>}</span></td>
+    <td className="mes-lookup-customer">{r.customer}{r.project&&<small className="pr-sub">{r.project}</small>}</td>
+    <td><b>{r.item_name}</b>{r.spec&&<small className="pr-sub-i"> {r.spec}</small>}<small className="pr-sub pr-memo" title={r.memo||undefined}>{[md(r.requested_at),r.requester,r.memo].filter(Boolean).join(' · ')}</small></td>
+    <td className="mes-lookup-num"><b>{fmt(r.qty)}</b> <small>{r.unit}</small>{(r.extra_qty||0)>0&&<small className="pr-sub"><span className="pr-extra">+{fmt(r.extra_qty!)} 재고</span></small>}</td>
+    <td>{r.po_id&&r.po_no?<><button type="button" className="pr-po" title="구매발주서 상세 열기" onClick={()=>setPoDetail(r.po_id)}>{r.po_no}</button>{r.vendor_name&&<small className="pr-sub">{r.vendor_name}</small>}</>:r.status==='requested'&&r.last_vendor_id&&vendors.find(v=>v.id===r.last_vendor_id)?<small className="pr-sub" title="이 품목을 마지막으로 산 구매처">최근 {vendors.find(v=>v.id===r.last_vendor_id)!.name}</small>:null}</td>
+    <td className="mes-lookup-due">{need(r)}</td>
+    <td><span className="sk-acts" style={{justifyContent:'flex-start',flexWrap:'wrap'}}>
      {r.status==='requested'&&canManage&&<button type="button" className="sk-btn sm pr-vio" disabled={busy} onClick={()=>void act(r,'order')}>주문함 표시</button>}
      {r.status==='requested'&&(canManage||r.requested_by===userId)&&<button type="button" className="sk-btn sm" disabled={busy} onClick={()=>void act(r,'cancel')}>취소</button>}
      {r.status==='ordered'&&canManage&&<button type="button" className="sk-btn sm pr-grn" disabled={busy} onClick={()=>openRecv(r)}>입고</button>}
      {r.status==='ordered'&&canManage&&r.received_qty===0&&<button type="button" className="sk-btn sm ghost" disabled={busy} title="요청됨으로 되돌리기" onClick={()=>void act(r,'unorder')}>되돌리기</button>}
-     {r.status==='received'&&<small className="sk-sub">{r.receiver} {md(r.received_at)}</small>}
-     {(r.status==='received'||r.status==='ordered')&&r.received_qty>0&&canManage&&<button type="button" className="sk-btn sm ghost" disabled={busy} title="입고를 취소하고 주문함으로 되돌리기" onClick={()=>void unreceive(r)}>입고 되돌리기</button>}
-    </span></td></tr>)}</tbody></table></div>
+     {(r.status==='received'||r.status==='ordered')&&r.received_qty>0&&<button type="button" className="sk-btn sm ghost" disabled={busy} title="입고할 때마다 남은 기록 보기 · 마지막 입고 되돌리기" onClick={()=>void openReceipts(r)}>입고 기록</button>}
+    </span></td></tr>;})}</tbody></table></div>
   {!loading&&<Pager total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>}
   </>}
   {poDetail&&<PurchaseOrderDetail db={db} poId={poDetail} company={company} canManage={canManage} reqs={rows} onClose={()=>setPoDetail(null)} onOpenOrder={onOpenOrder} onMsg={setMsg} onChanged={()=>setPoKey(k=>k+1)}/>}
-  {poOpen&&<PurchaseOrderDialog db={db} picked={pickedReq} vendors={vendors} company={company} onVendorsChanged={loadVendors} onClose={()=>setPoOpen(false)} onDone={m=>{setPoOpen(false);setSel(p=>new Set([...p].filter(id=>!pickedReq.some(r=>r.id===id))));setMsg(m);setPoKey(k=>k+1);void load();void loadVendors();}}/>}
+  {stockReq&&<StockPurchaseDialog db={db} onClose={()=>setStockReq(false)} onDone={m=>{setStockReq(false);setMsg(m);setFilter('all');void load();changed();}}/>}
+  {rcOpen&&<div className="sk-ov" role="presentation" onClick={()=>!busy&&setRcOpen(null)}><div className="sk-pop is-form pr-rc" role="dialog" aria-modal="true" aria-label="입고 기록" onClick={e=>e.stopPropagation()}>
+   <div className="sk-pop-h"><h3>입고 기록</h3><span className="sk-sub">{rcOpen.item_name} {rcOpen.spec} · 주문 {fmt(rcOpen.qty)} {rcOpen.unit}</span><button type="button" className="sk-x" aria-label="닫기" onClick={()=>setRcOpen(null)} disabled={busy}>✕</button></div>
+   <div className="sk-pop-b">{rcList===null?<p className="sk-empty">불러오는 중…</p>:!rcList.length?<p className="sk-empty">입고 기록이 없습니다.</p>:<ul className="pr-rc-l">{rcList.map((x,i)=>{const last=i===rcList.length-1;return <li key={x.id} className={last?'is-last':''}>
+    <span className="t">{new Date(x.received_at).toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</span><b className="q">{fmt(x.qty)} {rcOpen.unit}</b>
+    <span className="w">{[x.receiver,x.stocked_qty>0?`재고에 ${fmt(x.stocked_qty)} 더함`:'재고 안 바뀜',x.reserved_qty>0?`찜 ${fmt(x.reserved_qty)}`:'',x.extra_qty>0?`남는 ${fmt(x.extra_qty)} 재고로`:''].filter(Boolean).join(' · ')}</span>
+    {last&&canManage&&<button type="button" className="sk-btn sm" disabled={busy} onClick={()=>void unreceive(rcOpen)}>이 입고 되돌리기</button>}</li>;})}</ul>}
+    <p className="sk-sub">되돌리기는 가장 최근 입고만 됩니다. 그 전 입고를 되돌리려면 아래에서부터 차례로 되돌리세요. 그 입고로 들어온 재고가 이미 나갔으면 막고 안내합니다.</p></div>
+   <div className="sk-pop-f"><span className="sk-fill"/><button type="button" className="sk-btn" onClick={()=>setRcOpen(null)} disabled={busy}>닫기</button></div>
+  </div></div>}
+  {poOpen&&<PurchaseOrderDialog all={rows} db={db} picked={pickedReq} vendors={vendors} company={company} onVendorsChanged={loadVendors} onClose={()=>setPoOpen(false)} onDone={m=>{setPoOpen(false);setSel(p=>new Set([...p].filter(id=>!pickedReq.some(r=>r.id===id))));setMsg(m);setPoKey(k=>k+1);void load();void loadVendors();changed();}}/>}
   {edit&&<div className="sk-ov" role="presentation" onClick={()=>!busy&&setEdit(null)}><div className="sk-pop is-form pr-edit" role="dialog" aria-modal="true" aria-label="구매요청 수정" onClick={e=>e.stopPropagation()}>
    <div className="sk-pop-h"><h3>✏️ 구매요청 {editRows.length}개 수정</h3><button type="button" className="sk-x" aria-label="닫기" onClick={()=>!busy&&setEdit(null)}>✕</button></div>
    <div className="sk-pop-b">

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>구매 메뉴 나누기 + 추가 기능 7가지 — 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#dfe4ec;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433;font-size:13px}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;font-weight:700;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.bar a{color:#cfe0ff;text-decoration:none;font-weight:600;font-size:12.5px}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:10px 18px;line-height:1.7;color:#5b4a14}
+.wrap{padding:20px;max-width:1400px;margin:0 auto;display:grid;gap:30px}
+.sec>h2{font-size:17px;font-weight:800;margin-bottom:4px;display:flex;gap:10px;align-items:center}
+.sec>h2 b{background:#2f6bff;color:#fff;border-radius:8px;padding:2px 10px;font-size:14px}
+.sec>p.why{color:#475569;margin-bottom:12px;line-height:1.7}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(15,23,42,.10);padding:20px 22px}
+.card h3{font-size:15px;font-weight:800;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.cap{font-size:12px;font-weight:700;color:#2f6bff;margin-bottom:8px}
+.hint{color:#5b6b82;margin:0 0 12px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #dfe5ee;background:#fff;border-radius:9px;padding:7px 13px;font-weight:700;font-size:12.5px;color:#334155}
+.btn.pri{background:#173f94;border-color:#173f94;color:#fff}.btn.grn{background:#16a34a;border-color:#16a34a;color:#fff}.btn.sm{padding:4px 9px;font-size:12px;border-radius:8px}
+.pill{display:inline-flex;gap:6px;align-items:center;border-radius:999px;padding:6px 12px;background:#edf3fc;color:#627797;font-weight:650;font-size:12px}
+.pill.on{background:#173f94;color:#fff}.pill i{font-style:normal;opacity:.8;font-size:11px}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+.tbl{border:1px solid #e9edf3;border-radius:10px;overflow:hidden}
+th{font-size:12.5px;color:#5b6b82;text-align:left;font-weight:700;padding:10px 9px;border-bottom:1px solid #e9edf3;background:#f7f9fc}
+td{padding:11px 9px;border-bottom:1px solid #f1f4f8;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.sub{display:block;color:#64748b;font-size:12px;margin-top:2px}
+.st{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700}
+.st.req{background:#fff1dc;color:#b45309}.st.ord{background:#efe7ff;color:#6d28d9}.st.in{background:#dcfce7;color:#15803d}.st.no{background:#eef1f6;color:#5d667a}
+.tag{display:inline-block;padding:1px 8px;border-radius:11px;font-size:11.5px;font-weight:700}
+.late{background:#fde3e3;color:#c22b2b}.soon{background:#fff0cf;color:#8f5400}.ok{background:#dff5e6;color:#1b7a3d}
+.up{color:#c22b2b;font-weight:800}.down{color:#15803d;font-weight:800}
+.sel{display:inline-grid;place-items:center;width:24px;height:24px;border:1px solid #cfd6e0;border-radius:6px;color:#64748b;font-size:11px;background:#fff}
+.sel.on{background:#2f6bff;border-color:#2f6bff;color:#fff}
+tr.pick td{background:#eef4ff}
+.note{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:10px 12px;color:#475569;line-height:1.7;margin-top:12px}
+.note b{color:#1d2433}
+/* 왼쪽 메뉴 */
+.side{width:230px;background:#fff;border-radius:14px;padding:14px 10px;box-shadow:0 8px 30px rgba(15,23,42,.10)}
+.side .lb{font-size:11.5px;color:#8a97a8;margin:2px 8px 8px}
+.side div.m{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:10px;color:#334155;font-weight:600;font-size:13.5px}
+.side div.m.sub{padding-left:40px;font-size:12.5px;color:#475569}
+.side div.m.on{background:#e8f0ff;color:#173f94;font-weight:800}
+.side div.m em{margin-left:auto;font-style:normal;font-size:11px;background:#fde3e3;color:#c22b2b;border-radius:9px;padding:0 7px;font-weight:800}
+.sides{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap}
+.sides>div>.cap{margin-left:4px}
+/* 창 */
+.pop{border:1px solid #e3e8f0;border-radius:14px;box-shadow:0 14px 40px rgba(15,23,42,.18);background:#fff;overflow:hidden}
+.pop .h{display:flex;justify-content:space-between;align-items:center;padding:13px 16px;border-bottom:1px solid #eef1f5;font-weight:800;font-size:14.5px}
+.pop .b{padding:14px 16px}
+.pop .f{display:flex;justify-content:flex-end;gap:6px;padding:11px 16px;border-top:1px solid #eef1f5;background:#fbfcfe}
+.in{border:1px solid #d7dde6;border-radius:8px;padding:5px 8px;width:80px;text-align:right;font:inherit;background:#fff}
+.hist{margin-top:12px;border:1px solid #e9edf3;border-radius:10px}
+.hist div{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid #f1f4f8}
+.hist div:last-child{border-bottom:0}
+.hist .t{color:#64748b;width:110px}.hist .q{font-weight:800;width:80px}.hist .w{flex:1;color:#475569}
+.kcard{display:inline-flex;flex-direction:column;gap:2px;border:1px solid #f5c2c2;background:#fff5f5;border-radius:12px;padding:12px 16px;min-width:200px}
+.kcard b{font-size:22px;color:#c22b2b}.kcard span{font-weight:700}.kcard small{color:#64748b}
+.bars{display:flex;gap:14px;align-items:flex-end;height:120px;padding:10px 4px 0;border-bottom:1px solid #e3e8f0;margin-bottom:6px}
+.bars div{flex:1;background:#2f6bff;border-radius:6px 6px 0 0;position:relative}
+.bars div span{position:absolute;top:-18px;left:0;right:0;text-align:center;font-size:11px;color:#475569;font-weight:700}
+.bl{display:flex;gap:14px;padding:0 4px;color:#64748b;font-size:11.5px}.bl span{flex:1;text-align:center}
+.cart{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;background:#efe7ff;color:#6d28d9}
+.cart.in{background:#dcfce7;color:#15803d}.cart.req{background:#fff1dc;color:#b45309}
+</style>
+</head>
+<body>
+<div class="bar">구매 메뉴 나누기 + 추가 기능 7가지
+ <a href="#s0">0 메뉴</a><a href="#s1">1 재고 부족 요청</a><a href="#s2">2 입고 기록</a><a href="#s3">3 구매처</a><a href="#s4">4 이력·단가</a><a href="#s5">5 납품 지연</a><a href="#s6">6 월별 금액</a><a href="#s7">7 자재 상태</a></div>
+<div class="desc">
+ <b>0번</b>은 왼쪽 메뉴를 어떻게 나눌지 <b>A / B</b> 중 고르는 것이고, <b>1~7번</b>은 기능마다 화면 하나씩입니다. 모든 목록은 방금 바꾼 발주서 조회 틀(검색줄·상태 알약·조회 결과 N건·번호 선택 표·쪽 넘기기 20/50/100)을 그대로 씁니다.
+ 고칠 기능이 있으면 번호로 말씀해 주세요(예: "0은 A, 4는 빼고"). (가짜 데이터)
+</div>
+<div class="wrap">
+
+<!-- 0 -->
+<section class="sec" id="s0">
+ <h2><b>0</b> 왼쪽 메뉴 — 품목관리처럼 "구매" 아래에 하위 메뉴</h2>
+ <p class="why">지금은 "구매" 한 메뉴 안에서 [구매요청][구매발주서] 탭으로 바꿉니다. 재고관리 아래 품목관리처럼 왼쪽 메뉴에 바로 보이게 나눕니다. "구매"를 누르면 구매요청이 열립니다. 빨간 숫자는 할 일(요청됨 수 / 납품 지연 수).</p>
+ <div class="sides">
+  <div><div class="cap">A. 하위 메뉴 4개 (추천)</div>
+   <div class="side"><div class="lb">업무 메뉴</div>
+    <div class="m">📋 발주서 조회</div><div class="m">🏭 작업지시서</div><div class="m">🚚 출고관리</div>
+    <div class="m on">🛒 구매</div>
+    <div class="m sub on">구매요청 <em>2</em></div>
+    <div class="m sub">구매발주서 <em>1</em></div>
+    <div class="m sub">구매처</div>
+    <div class="m sub">구매 현황</div>
+    <div class="m">📦 재고관리</div><div class="m sub">품목관리</div>
+   </div></div>
+  <div><div class="cap">B. 하위 메뉴 2개</div>
+   <div class="side"><div class="lb">업무 메뉴</div>
+    <div class="m">📋 발주서 조회</div><div class="m">🏭 작업지시서</div><div class="m">🚚 출고관리</div>
+    <div class="m on">🛒 구매</div>
+    <div class="m sub on">구매요청 <em>2</em></div>
+    <div class="m sub">구매발주서 <em>1</em></div>
+    <div class="m">📦 재고관리</div><div class="m sub">품목관리</div>
+   </div>
+   <div class="note" style="width:230px">B는 구매처·구매 현황을 구매발주서 화면 위 탭 [발주서 목록][구매처][구매 현황]으로 넣음.</div>
+  </div>
+  <div style="flex:1;min-width:320px"><div class="note"><b>공통</b><br>· 구매요청·구매발주서 모두 쪽 넘기기(표 위 "한 번에 20·50·100", 표 아래 번호)<br>· 메뉴 순서 바꾸기(관리자)에도 새 메뉴가 나옴<br>· 권한은 지금과 같음: 요청은 누구나, 구매발주서·입고·구매처·현황은 관리자·생산관리</div></div>
+ </div>
+</section>
+
+<!-- 1 -->
+<section class="sec" id="s1">
+ <h2><b>1</b> 재고 부족분 바로 구매요청</h2>
+ <p class="why">볼트·너트 같은 소모품은 발주서와 상관없이 삽니다. 재고관리에서 <b>안전재고보다 적은 품목</b>을 골라 [구매요청], 또는 구매요청 화면 [+ 재고 보충 요청]으로 올립니다. 이렇게 올린 요청은 발주번호 칸에 "재고 보충"으로 표시.</p>
+ <div class="grid2">
+  <div class="card"><div class="cap">재고관리 화면</div>
+   <div class="pills"><span class="pill">전체 <i>48</i></span><span class="pill on">부족 <i>3</i></span><span class="pill">입고 예정 <i>2</i></span></div>
+   <div class="tbl"><table><colgroup><col style="width:40px"><col><col style="width:70px"><col style="width:70px"><col style="width:80px"><col style="width:100px"></colgroup>
+    <thead><tr><th>선택</th><th>품목</th><th class="num">재고</th><th class="num">안전</th><th class="num">입고 예정</th><th>상태</th></tr></thead>
+    <tbody>
+     <tr class="pick"><td><span class="sel on">1</span></td><td><b>스프링 너트</b> <small>M8</small></td><td class="num">40</td><td class="num">200</td><td class="num">0</td><td><span class="tag late">160 부족</span></td></tr>
+     <tr class="pick"><td><span class="sel on">2</span></td><td><b>전산볼트</b> <small>3/8 3M</small></td><td class="num">12</td><td class="num">50</td><td class="num">20</td><td><span class="tag late">18 부족</span></td></tr>
+     <tr><td><span class="sel">3</span></td><td><b>앵커 세트</b> <small>M10</small></td><td class="num">5</td><td class="num">10</td><td class="num">10</td><td><span class="tag soon">입고 오면 충분</span></td></tr>
+    </tbody></table></div>
+   <div style="margin-top:10px;display:flex;gap:6px"><span class="btn pri">🛒 선택 2건 구매요청</span></div>
+  </div>
+  <div class="pop"><div class="h">🛒 재고 보충 구매요청 <span>✕</span></div>
+   <div class="b"><div class="tbl"><table><colgroup><col><col style="width:90px"><col style="width:90px"><col style="width:110px"></colgroup>
+    <thead><tr><th>품목</th><th class="num">부족</th><th class="num">요청 수량</th><th>필요일</th></tr></thead>
+    <tbody><tr><td><b>스프링 너트</b> M8</td><td class="num">160</td><td class="num"><input class="in" value="200"></td><td>12-30</td></tr>
+    <tr><td><b>전산볼트</b> 3/8 3M</td><td class="num">18</td><td class="num"><input class="in" value="30"></td><td>12-30</td></tr></tbody></table></div>
+    <div class="note">요청 수량은 처음에 <b>안전재고 − 재고 − 입고 예정</b>으로 채움(고칠 수 있음). 메모: <i>재고 보충</i></div>
+   </div><div class="f"><span class="btn">취소</span><span class="btn pri">2건 구매요청</span></div></div>
+ </div>
+</section>
+
+<!-- 2 -->
+<section class="sec" id="s2">
+ <h2><b>2</b> 입고를 나눠서 기록 · 마지막 입고만 되돌리기</h2>
+ <p class="why">지금은 30개 받고 다음 날 70개 받아도 "입고 100"만 남고, 되돌리기는 전부만 됩니다. 들어올 때마다 한 줄씩 남기고, <b>가장 마지막 입고만</b> 되돌릴 수 있게 합니다(재고에서도 그만큼만 빠짐).</p>
+ <div class="grid2">
+  <div class="card"><div class="cap">구매요청 목록 — 진행도 칸</div>
+   <div class="tbl"><table><colgroup><col style="width:110px"><col style="width:150px"><col><col style="width:150px"></colgroup>
+    <thead><tr><th>발주번호</th><th>진행도</th><th>품목</th><th>처리</th></tr></thead>
+    <tbody><tr><td><b>261209-096</b></td><td><span class="st ord">주문함</span><span class="sub">▬▬▭ 70/100 · 2번 입고</span></td><td><b>레이스웨이 조이너</b> W70*H40</td><td><span class="btn sm grn">입고</span> <span class="btn sm">입고 기록</span></td></tr></tbody></table></div>
+  </div>
+  <div class="pop"><div class="h">입고 기록 — 레이스웨이 조이너 (주문 100 EA) <span>✕</span></div>
+   <div class="b">
+    <div class="hist">
+     <div><span class="t">12-20 09:12</span><span class="q">30 EA</span><span class="w">홍길동 · 재고에 더함 · 발주서 몫 찜 30</span></div>
+     <div><span class="t">12-22 14:40</span><span class="q">40 EA</span><span class="w">김철수 · 재고에 더함 · 찜 40</span><span class="btn sm">이 입고 되돌리기</span></div>
+    </div>
+    <div class="note">되돌리기는 <b>맨 아래(가장 최근) 줄만</b>. 그 전 줄을 되돌리려면 위에서부터 차례로. 재고에서 이미 나갔으면 막고 안내(지금과 같음).</div>
+   </div><div class="f"><span class="btn">닫기</span></div></div>
+ </div>
+</section>
+
+<!-- 3 -->
+<section class="sec" id="s3">
+ <h2><b>3</b> 구매처 관리</h2>
+ <p class="why">지금은 구매발주서를 만들 때만 구매처를 넣을 수 있고 고치거나 지울 곳이 없습니다. 구매처 목록에서 추가·수정·숨기기(거래 기록이 있으면 지우지 않고 숨김).</p>
+ <div class="card"><h3>구매처 <span class="btn pri">+ 구매처 추가</span></h3>
+  <div class="pills"><span class="pill on">사용 중 <i>5</i></span><span class="pill">숨김 <i>1</i></span></div>
+  <div class="tbl"><table><colgroup><col style="width:40px"><col style="width:16%"><col style="width:10%"><col style="width:13%"><col><col style="width:10%"><col style="width:10%"><col style="width:120px"></colgroup>
+   <thead><tr><th>선택</th><th>구매처</th><th>담당</th><th>팩스</th><th>이메일 · 메모</th><th>최근 거래</th><th class="num">발주서</th><th>처리</th></tr></thead>
+   <tbody>
+    <tr><td><span class="sel">1</span></td><td><b>(주)다라상사</b><span class="sub">02-000-1111</span></td><td>박과장</td><td>02-000-1112</td><td>order@dara.test<span class="sub">볼트·너트 주로</span></td><td>12-22</td><td class="num">12</td><td><span class="btn sm">수정</span> <span class="btn sm">숨기기</span></td></tr>
+    <tr><td><span class="sel">2</span></td><td><b>파하금속</b></td><td>이대리</td><td>031-000-2222</td><td></td><td>12-18</td><td class="num">4</td><td><span class="btn sm">수정</span> <span class="btn sm">숨기기</span></td></tr>
+   </tbody></table></div>
+ </div>
+</section>
+
+<!-- 4 -->
+<section class="sec" id="s4">
+ <h2><b>4</b> 품목별 구매 이력 · 단가 비교</h2>
+ <p class="why">같은 품목을 어디서 얼마에 샀는지 한눈에. 구매발주서를 쓸 때 단가 칸 옆에 <b>지난번 단가</b>가 보이고, 더 비싸면 빨갛게.</p>
+ <div class="grid2">
+  <div class="card"><div class="cap">구매 현황 → [품목별 이력]</div>
+   <div class="pills"><span class="pill on">품목별 이력</span><span class="pill">월별 금액</span></div>
+   <div class="tbl"><table><colgroup><col style="width:70px"><col><col style="width:80px"><col style="width:90px"><col style="width:90px"></colgroup>
+    <thead><tr><th>날짜</th><th>구매처 · 발주서</th><th class="num">수량</th><th class="num">단가</th><th class="num">지난번보다</th></tr></thead>
+    <tbody>
+     <tr><td>12-22</td><td><b>(주)다라상사</b><span class="sub">PO-261222-003</span></td><td class="num">100 EA</td><td class="num">1,260원</td><td class="num up">▲ 5%</td></tr>
+     <tr><td>11-28</td><td><b>(주)다라상사</b><span class="sub">PO-261128-002</span></td><td class="num">200 EA</td><td class="num">1,200원</td><td class="num down">▼ 4%</td></tr>
+     <tr><td>10-15</td><td><b>파하금속</b><span class="sub">PO-261015-001</span></td><td class="num">150 EA</td><td class="num">1,250원</td><td class="num">—</td></tr>
+    </tbody></table></div>
+   <div class="note">품목 "스프링 너트 M8" · 최근 3번 평균 1,237원 · 가장 싼 곳 (주)다라상사</div>
+  </div>
+  <div class="pop"><div class="h">📄 구매발주서 만들기 — 단가 칸 <span>✕</span></div>
+   <div class="b"><div class="tbl"><table><colgroup><col><col style="width:80px"><col style="width:190px"></colgroup>
+    <thead><tr><th>품목</th><th class="num">수량</th><th>단가</th></tr></thead>
+    <tbody><tr><td><b>스프링 너트</b> M8</td><td class="num">100</td><td><input class="in" value="1,260"> <span class="sub"><span class="up">지난번 1,200원 · ▲5%</span></span></td></tr>
+    <tr><td><b>전산볼트</b> 3/8 3M</td><td class="num">30</td><td><input class="in" value=""> <span class="sub">지난번 4,800원 (파하금속) <span class="btn sm">넣기</span></span></td></tr></tbody></table></div>
+   </div></div>
+ </div>
+</section>
+
+<!-- 5 -->
+<section class="sec" id="s5">
+ <h2><b>5</b> 납품 지연 알림</h2>
+ <p class="why">구매발주서의 <b>납품 요청일이 지났는데 다 안 들어온 것</b>을 운영 대시보드와 구매발주서 목록에 표시. 누르면 구매발주서 목록이 "납품 지연"으로 걸러져 열립니다.</p>
+ <div class="grid2">
+  <div class="card"><div class="cap">운영 대시보드 — 업무 진행 흐름 옆 작은 카드</div>
+   <div class="kcard"><span>🛒 구매 납품 지연</span><b>2건</b><small>납품 요청일 지남 · 가장 오래된 3일 ›</small></div>
+  </div>
+  <div class="card"><div class="cap">구매발주서 목록</div>
+   <div class="pills"><span class="pill">전체 <i>8</i></span><span class="pill">입고 기다림 <i>3</i></span><span class="pill on">납품 지연 <i>2</i></span><span class="pill">입고 끝 <i>4</i></span></div>
+   <div class="tbl"><table><colgroup><col style="width:130px"><col><col style="width:140px"><col style="width:110px"></colgroup>
+    <thead><tr><th>발주서 번호</th><th>구매처</th><th>납품 요청</th><th>상태</th></tr></thead>
+    <tbody><tr><td><b>PO-261218-001</b></td><td>파하금속</td><td>12-20 <span class="tag late">3일 지남</span></td><td><span class="st ord">일부 입고 1/2</span></td></tr>
+    <tr><td><b>PO-261219-002</b></td><td>(주)다라상사</td><td>12-22 <span class="tag late">1일 지남</span></td><td><span class="st ord">입고 기다림</span></td></tr></tbody></table></div>
+  </div>
+ </div>
+</section>
+
+<!-- 6 -->
+<section class="sec" id="s6">
+ <h2><b>6</b> 월별 구매 금액 · 엑셀 내보내기</h2>
+ <p class="why">구매처별·월별로 산 금액 합계(구매발주서 단가 × 수량 기준). 결산이나 이카운트 구매 입력 때 보도록 <b>엑셀 파일로 내보내기</b>. 이카운트로 직접 보내지는 않습니다.</p>
+ <div class="card"><h3>구매 현황 → [월별 금액] <span><span class="btn">2026년 ▾</span> <span class="btn pri">⬇ 엑셀 내보내기</span></span></h3>
+  <div class="grid2">
+   <div><div class="bars"><div style="height:40%"><span>3.1백만</span></div><div style="height:55%"><span>4.3</span></div><div style="height:35%"><span>2.7</span></div><div style="height:70%"><span>5.4</span></div><div style="height:62%"><span>4.8</span></div><div style="height:90%"><span>7.0</span></div></div>
+    <div class="bl"><span>7월</span><span>8월</span><span>9월</span><span>10월</span><span>11월</span><span>12월</span></div></div>
+   <div class="tbl"><table><colgroup><col><col style="width:90px"><col style="width:110px"><col style="width:90px"></colgroup>
+    <thead><tr><th>구매처 (12월)</th><th class="num">발주서</th><th class="num">금액</th><th class="num">비율</th></tr></thead>
+    <tbody><tr><td><b>(주)다라상사</b></td><td class="num">7</td><td class="num">4,120,000원</td><td class="num">59%</td></tr>
+    <tr><td><b>파하금속</b></td><td class="num">3</td><td class="num">2,300,000원</td><td class="num">33%</td></tr>
+    <tr><td><b>기타 2곳</b></td><td class="num">2</td><td class="num">580,000원</td><td class="num">8%</td></tr>
+    <tr><td><b>합계</b></td><td class="num">12</td><td class="num"><b>7,000,000원</b></td><td class="num"></td></tr></tbody></table></div>
+  </div>
+  <div class="note">엑셀에는 발주서 줄마다: 발주일 · 발주서 번호 · 구매처 · 품목 · 규격 · 수량 · 단위 · 단가 · 금액 · 입고 수량 · 입고일 · 관련 발주번호. 단가를 안 넣은 발주서는 금액 빈칸(따로 "단가 없음 N건" 표시).</div>
+ </div>
+</section>
+
+<!-- 7 -->
+<section class="sec" id="s7">
+ <h2><b>7</b> 발주서·작업지시서에 자재(구매품) 상태 표시</h2>
+ <p class="why">지금은 발주서 조회 <b>상세 팝업</b> 품목 밑에만 🛒 꼬리표가 있습니다. <b>발주서 조회 목록</b>과 <b>작업지시서 상세</b>에도 보여서, 자재가 와야 작업할 수 있는 발주서를 바로 알 수 있게 합니다.</p>
+ <div class="grid2">
+  <div class="card"><div class="cap">발주서 조회 목록 — 품목명(요약) 칸 끝</div>
+   <div class="tbl"><table><colgroup><col style="width:110px"><col style="width:140px"><col></colgroup>
+    <thead><tr><th>발주번호</th><th>거래처명</th><th>품목명(요약)</th></tr></thead>
+    <tbody><tr><td><b>261209-096</b></td><td>(주)마바전관</td><td>CABLE TRAY 외 3건 <span class="cart">🛒 주문함 1</span></td></tr>
+    <tr><td><b>261211-117</b></td><td>(주)가나전기</td><td>C/T COVER 외 1건 <span class="cart req">🛒 요청됨 1</span></td></tr>
+    <tr><td><b>261205-012</b></td><td>카타전기</td><td>스프링 너트 <span class="cart in">🛒 입고 끝</span></td></tr></tbody></table></div>
+  </div>
+  <div class="card"><div class="cap">작업지시서 상세 — 품목 줄</div>
+   <div class="tbl"><table><colgroup><col style="width:40px"><col><col style="width:80px"><col style="width:180px"></colgroup>
+    <thead><tr><th>No</th><th>품목</th><th class="num">수량</th><th>자재</th></tr></thead>
+    <tbody><tr><td>1</td><td><b>CABLE TRAY</b> W300*H100</td><td class="num">60 M</td><td></td></tr>
+    <tr><td>2</td><td><b>레이스웨이 조이너</b> W70*H40</td><td class="num">500 EA</td><td><span class="cart">🛒 주문함 · 입고 70/100</span></td></tr></tbody></table></div>
+   <div class="note">인쇄할 때는 안 나옴(화면에만).</div>
+  </div>
+ </div>
+</section>
+
+<div class="card"><b>만드는 순서(제안)</b>: 0 메뉴 나누기 → 3 구매처 → 2 입고 기록 → 1 재고 부족 요청 → 4 이력·단가 → 5 납품 지연 → 6 월별 금액 → 7 자재 상태. DB가 바뀌는 것은 1·2·3·5(테스트 DB에 먼저 적용, 운영은 승인 후). 각 단계마다 화면 확인 후 다음으로.</div>
+</div>
+</body>
+</html>

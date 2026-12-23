@@ -41,6 +41,11 @@
 - 운영 배포, 데이터 삭제, 실제 이카운트 전송은 사용자 별도 승인 후에만.
 - 6번째 공정 이름은 "포밍"(form)이다. "포장" 아님.
 
+## 화면 통일 (2026-12-23 사용자 요청)
+- 목록 메뉴는 **발주서 조회·작업지시서 조회와 같은 틀**로 만든다: 제목줄(제목 + 새로고침) → 짧은 설명 → 검색줄(기간검색 달력 + 검색칸 여러 개 + 전체 N건) → 도구줄(상태 알약·정렬 알약·거래처별 등) → 선택줄(전체 선택 + "선택 N건 …" 알약) → "조회 결과 N건 · 정렬" → 번호 선택 칸이 있는 표(진행도 알약·막대, 납기/필요일 지연 태그).
+- 새 메뉴도 이 틀과 같은 클래스(`mes-lookup-*`, `shipment-status-pill`, `shipment-bulk`, `mes-lookup-table`, `mes-order-number-select`)를 다시 쓰고, 따로 모양을 새로 만들지 않는다. 글자 크기·여백·최대 폭은 `pageScale.css` 기준.
+- 팝업은 발주서 조회 상세 팝업 모양을 따른다. 시안을 만들 때도 이 틀을 기준으로 그린다.
+
 ## 검증
 - 빌드: `npm run build`
 - 목업 테스트: `node --test automation/project-mock.test.mjs automation/project-mock-worker.test.mjs`

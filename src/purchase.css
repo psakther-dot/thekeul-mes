@@ -40,7 +40,6 @@
 .mes-purchase-tag.ordered{background:#f3eefe;color:#6d28d9;border-color:#ddd0fb}
 .mes-purchase-tag.received{background:#e8f7ee;color:#15803d;border-color:#bfe8cd}
 .sk:not(#_) .sk-table td.pr-wrap{white-space:normal;min-width:150px;max-width:220px;word-break:keep-all}
-
 /* 구매발주서(2026-12-22 시안 A, docs/mockup/purchase-order.html) */
 .sk:not(#_) .pr-view{margin-bottom:12px}
 .sk:not(#_) .pr-ck{width:34px;text-align:center}
@@ -69,7 +68,6 @@
 .sk:not(#_) .po-send input[type=radio]{width:16px;height:16px;min-width:0;min-height:0;flex:none;margin:2px 0 0;padding:0;box-shadow:none}
 .sk:not(#_) .po-send small{display:block;color:var(--sk-sub);font-size:11px;word-break:break-all}
 @media (max-width:900px){.sk:not(#_) .po-split{grid-template-columns:1fr;overflow:auto}.sk:not(#_) .po-left{border-right:0;overflow:visible}.sk:not(#_) .po-paper{padding:18px}}
-
 /* 2026-12-22 구매발주번호 칸·구매발주서 상세 팝업(시안 docs/mockup/purchase-po-link.html) */
 .sk:not(#_) .pr-po{display:inline-flex;align-items:center;border:1px solid #c9d9ff;background:#f3f7ff;color:#2f6bff;border-radius:8px;padding:3px 9px;font-weight:800;font-size:12.5px;cursor:pointer;white-space:nowrap;min-height:0;height:auto;line-height:1.4;box-shadow:none}
 .sk:not(#_) .pr-po:hover{background:#2f6bff;color:#fff;border-color:#2f6bff}
@@ -121,3 +119,142 @@
 .sk:not(#_) .pr-chk.is-ex{border-color:#f5d38a;background:#fffaf0}
 .sk:not(#_) .pr-newtag{font-style:normal;display:inline-block;margin-left:6px;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;background:#fff3c4;color:#92400e;vertical-align:1px}
 .sk:not(#_) .pr-extra{display:inline-block;margin-left:6px;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;background:#fff3c4;color:#92400e}
+/* 2026-12-23 사용자 선택 시안 A(docs/mockup/purchase-unify.html): 구매 화면을 발주서 조회 틀(order-lookup·mes-lookup-*)로.
+   발주서 조회 칸 폭 규칙(nth-child, 1200px 이하 재배분)이 구매 표에 번지지 않게 여기서 다시 정한다. */
+.order-lookup:not(#_).pr-lookup .pr-table col:nth-child(1){width:48px!important}
+.order-lookup:not(#_).pr-lookup .pr-table col:nth-child(2){width:10%!important}
+.order-lookup:not(#_).pr-lookup .pr-table col:nth-child(3){width:12%!important}
+.order-lookup:not(#_).pr-lookup .pr-table col:nth-child(4){width:11%!important}
+.order-lookup:not(#_).pr-lookup .pr-table col:nth-child(5){width:auto!important}
+.order-lookup:not(#_).pr-lookup .pr-table col:nth-child(6){width:8%!important}
+.order-lookup:not(#_).pr-lookup .pr-table col:nth-child(7){width:13%!important}
+.order-lookup:not(#_).pr-lookup .pr-table col:nth-child(8){width:8%!important}
+.order-lookup:not(#_).pr-lookup .pr-table col:nth-child(9){width:11%!important}
+.order-lookup:not(#_).pr-lookup .pr-table .mes-lookup-row{cursor:default}
+.order-lookup:not(#_).pr-lookup .pr-table .mes-lookup-row>td{white-space:normal;overflow:hidden;text-overflow:clip;padding-left:9px;padding-right:7px}
+.order-lookup:not(#_).pr-lookup .pr-table td:first-child{text-align:center}
+.order-lookup:not(#_).pr-lookup .pr-sub{display:block;margin-top:2px;color:#64748b;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.order-lookup:not(#_).pr-lookup .pr-sub-i{color:#64748b;font-size:12px;font-weight:500}
+.order-lookup:not(#_).pr-lookup .mes-order-state.pr-requested{background:#fff1dc;color:#b45309}
+.order-lookup:not(#_).pr-lookup .mes-order-state.pr-ordered{background:#efe7ff;color:#6d28d9}
+.order-lookup:not(#_).pr-lookup .mes-order-state.pr-received{background:#dcfce7;color:#15803d}
+.order-lookup:not(#_).pr-lookup .mes-order-state.pr-cancelled{background:#eef1f6;color:#5d667a}
+.order-lookup:not(#_).pr-lookup .mes-lookup-row:has(.pr-cancelled) td:nth-child(n+4){color:#94a3b8}
+.order-lookup:not(#_).pr-lookup .mes-lookup-progress.pr-full .mes-lookup-progress-track>span{background:#16a34a}
+.order-lookup:not(#_).pr-lookup .mes-lookup-progress-track{flex:0 0 30px;max-width:30px}
+.order-lookup:not(#_).pr-lookup .shipment-status-pill.pr-late-pill:not(.active) .shipment-pill-count{color:#c22b2b;opacity:1;font-weight:800}
+.order-lookup:not(#_).pr-lookup .pr-resline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.order-lookup:not(#_).pr-lookup .pr-resline .sk-pg{margin:0 0 0 auto}
+.order-lookup:not(#_).pr-lookup .pr-resline .sk-pg-info{display:none}
+.order-lookup:not(#_).pr-lookup .pr-table .pr-po{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.order-lookup:not(#_).pr-lookup .pr-table .mes-lookup-link{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+/* 구매발주서 탭(같은 시안 A): 발주서 조회 틀. 칸 폭은 발주서 조회 규칙이 번지지 않게 여기서 */
+.order-lookup:not(#_).pr-lookup .pr-po-table col:nth-child(1){width:48px!important}
+.order-lookup:not(#_).pr-lookup .pr-po-table col:nth-child(2){width:11%!important}
+.order-lookup:not(#_).pr-lookup .pr-po-table col:nth-child(3){width:11%!important}
+.order-lookup:not(#_).pr-lookup .pr-po-table col:nth-child(4){width:14%!important}
+.order-lookup:not(#_).pr-lookup .pr-po-table col:nth-child(5){width:auto!important}
+.order-lookup:not(#_).pr-lookup .pr-po-table col:nth-child(6){width:7%!important}
+.order-lookup:not(#_).pr-lookup .pr-po-table col:nth-child(7){width:7%!important}
+.order-lookup:not(#_).pr-lookup .pr-po-table col:nth-child(8){width:9%!important}
+.order-lookup:not(#_).pr-lookup .pr-po-table col:nth-child(9){width:9%!important}
+.order-lookup:not(#_).pr-lookup .pr-po-table col:nth-child(10){width:156px!important}
+.order-lookup:not(#_).pr-lookup .pr-po-table .mes-lookup-row{cursor:default}
+.order-lookup:not(#_).pr-lookup .pr-po-table .mes-lookup-row>td{white-space:normal;overflow:hidden;text-overflow:clip;padding-left:9px;padding-right:7px}
+.order-lookup:not(#_).pr-lookup .pr-po-table td.pr-no{text-align:center;color:#94a3b8;font-size:12px}
+.order-lookup:not(#_).pr-lookup .pr-po-table .pr-po{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.order-lookup:not(#_).pr-lookup .pr-po-filters{grid-template-columns:minmax(90px,auto) minmax(140px,1fr) minmax(140px,1fr) minmax(160px,1.3fr) auto}
+.order-lookup:not(#_).pr-lookup .shipment-bulk .shipment-bulk-pill.pr-co-pill{background:#fff!important;color:#334155!important;border:1px solid #dfe5ee!important}
+/* 2026-12-23 사용자 선택 시안 A(docs/mockup/purchase-more.html): 구매 하위 메뉴·추가 기능 */
+/* 왼쪽 메뉴: "구매" 묶음 머리(누르면 구매요청) + 할 일 숫자 */
+.mes-side-nav button .mes-nav-badge{order:5;margin-left:auto;font-style:normal;font-size:11px;font-weight:800;line-height:18px;min-width:20px;text-align:center;border-radius:9px;padding:0 6px;background:#fde3e3;color:#c22b2b}
+.mes-sidebar-collapsed .mes-side-nav button{position:relative}
+.mes-sidebar-collapsed .mes-side-nav button .mes-nav-badge{position:absolute;top:3px;right:6px;margin:0;min-width:16px;line-height:15px;padding:0 4px;font-size:10px}
+.mes-side-nav button.mes-nav-group.is-in{color:#173f94;font-weight:800}
+.mes-sidebar-collapsed .mes-side-nav button.mes-nav-group{display:none!important}
+/* 대시보드 "구매 납품 지연" 카드 */
+.ib-card.ib-pdelay{display:flex;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;border:1px solid #f5c2c2!important;background:#fff7f7!important;padding:14px 18px!important;font:inherit;color:inherit}
+.ib-card.ib-pdelay:hover{background:#fff0f0!important}
+.ib-pdelay .ib-pdelay-i{font-size:22px}
+.ib-pdelay b{display:block;font-size:14.5px;color:#1d2433}.ib-pdelay small{display:block;color:#64748b;font-size:12.5px;margin-top:2px}
+.ib-pdelay strong{margin-left:auto;font-size:24px;color:#c22b2b;font-weight:800}
+.ib-pdelay .ib-pdelay-go{color:#173f94;font-weight:700;font-size:13px;white-space:nowrap}
+/* 발주서 조회 목록 품목명 칸 끝 🛒 꼬리표 */
+.mes-purchase-chip{margin-left:6px;vertical-align:1px}
+/* 제목줄 버튼 */
+.order-lookup:not(#_).pr-lookup .row .pr-title-acts{display:flex;gap:8px;align-items:center}
+.order-lookup:not(#_).pr-lookup .row .pr-stock-btn{color:#b45309!important;border-color:#f5d38a!important;background:#fffaf0!important}
+/* 구매요청: 재고 보충 표시·입고 횟수 */
+.order-lookup:not(#_).pr-lookup .pr-stocktag{display:inline-block;font-size:12px;font-weight:800;border-radius:6px;padding:2px 8px;background:#fff3c4;color:#92400e;white-space:nowrap}
+.order-lookup:not(#_).pr-lookup .pr-rc-n{margin-left:6px;color:#6d28d9;font-weight:700;font-size:11.5px;white-space:nowrap}
+/* 입고 기록 창 */
+.sk:not(#_) .pr-rc{width:min(640px,94vw)}
+.sk:not(#_) .pr-rc-l{list-style:none;margin:0 0 10px;padding:0;border:1px solid #e9edf3;border-radius:10px}
+.sk:not(#_) .pr-rc-l li{display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #f1f4f8}
+.sk:not(#_) .pr-rc-l li:last-child{border-bottom:0}
+.sk:not(#_) .pr-rc-l li.is-last{background:#f8faff}
+.sk:not(#_) .pr-rc-l .t{color:#64748b;width:104px;flex:0 0 104px}.sk:not(#_) .pr-rc-l .q{width:84px;flex:0 0 84px}.sk:not(#_) .pr-rc-l .w{flex:1;color:#475569;font-size:12.5px}
+/* 구매발주서 작성 창: 지난번 단가 */
+.sk:not(#_) .po-lastp{display:block;margin-top:3px;font-size:11.5px;color:#64748b;white-space:nowrap;text-align:right}
+.sk:not(#_) .po-lastp.is-up{color:#c22b2b;font-weight:700}.sk:not(#_) .po-lastp.is-down{color:#15803d;font-weight:700}
+.sk:not(#_) .po-lastp .po-link{margin-left:6px}
+/* 재고 보충 요청 창 */
+.sk:not(#_) .pr-sp-tools{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.sk:not(#_) .pr-sp-tools .pr-in{width:220px}
+.sk:not(#_) .pr-sp-all{display:flex;gap:6px;align-items:center;font-size:12.5px;color:#475569}
+.sk:not(#_) .pr-sp-table{max-height:52vh;overflow:auto}
+.sk:not(#_) .pr-sp-table tr.is-pick td{background:#eef4ff}
+.sk:not(#_) .pr-sp-table .pr-in{width:90px;text-align:right}
+.sk:not(#_) .pr-sp-f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;margin:10px 0 0}
+/* 구매처 표 */
+.order-lookup:not(#_).pr-lookup .pr-v-table col:nth-child(1){width:48px!important}
+.order-lookup:not(#_).pr-lookup .pr-v-table col:nth-child(2){width:17%!important}
+.order-lookup:not(#_).pr-lookup .pr-v-table col:nth-child(3){width:9%!important}
+.order-lookup:not(#_).pr-lookup .pr-v-table col:nth-child(4){width:12%!important}
+.order-lookup:not(#_).pr-lookup .pr-v-table col:nth-child(5){width:auto!important}
+.order-lookup:not(#_).pr-lookup .pr-v-table col:nth-child(6){width:9%!important}
+.order-lookup:not(#_).pr-lookup .pr-v-table col:nth-child(7){width:8%!important}
+.order-lookup:not(#_).pr-lookup .pr-v-table col:nth-child(8){width:190px!important}
+.order-lookup:not(#_).pr-lookup .pr-v-filters,.order-lookup:not(#_).pr-lookup .pr-st-filters{grid-template-columns:minmax(200px,420px) auto;justify-content:start}
+.order-lookup:not(#_).pr-lookup .pr-st-filters{grid-template-columns:minmax(180px,320px) minmax(150px,240px) auto auto}
+/* 구매 현황: 품목별 이력 */
+.order-lookup:not(#_).pr-lookup .pr-ih-table col:nth-child(1){width:48px!important}
+.order-lookup:not(#_).pr-lookup .pr-ih-table col:nth-child(2){width:auto!important}
+.order-lookup:not(#_).pr-lookup .pr-ih-table col:nth-child(3){width:8%!important}
+.order-lookup:not(#_).pr-lookup .pr-ih-table col:nth-child(4){width:11%!important}
+.order-lookup:not(#_).pr-lookup .pr-ih-table col:nth-child(5){width:13%!important}
+.order-lookup:not(#_).pr-lookup .pr-ih-table col:nth-child(6){width:9%!important}
+.order-lookup:not(#_).pr-lookup .pr-ih-table col:nth-child(7){width:12%!important}
+.order-lookup:not(#_).pr-lookup .pr-ih-table col:nth-child(8){width:14%!important}
+.order-lookup:not(#_).pr-lookup .pr-v-table .mes-lookup-row>td,.order-lookup:not(#_).pr-lookup .pr-ih-table .mes-lookup-row>td,.order-lookup:not(#_).pr-lookup .pr-mt-table .mes-lookup-row>td{white-space:normal;overflow:hidden;padding-left:9px;padding-right:7px}
+.order-lookup:not(#_).pr-lookup .pr-v-table .mes-lookup-row,.order-lookup:not(#_).pr-lookup .pr-mt-table .mes-lookup-row{cursor:default}
+.order-lookup:not(#_).pr-lookup td.pr-no{text-align:center;color:#94a3b8;font-size:12px}
+.order-lookup:not(#_).pr-lookup .pr-up{color:#c22b2b;font-weight:800}.order-lookup:not(#_).pr-lookup .pr-down{color:#15803d;font-weight:800}
+.order-lookup:not(#_).pr-lookup .pr-ih-detail>td{background:#f8fafc;padding:8px 10px 12px!important;white-space:normal}
+.order-lookup:not(#_).pr-lookup .pr-ih-sub{width:100%;border-collapse:collapse;table-layout:auto;background:#fff;border:1px solid #e9edf3;border-radius:8px}
+.order-lookup:not(#_).pr-lookup .pr-ih-sub th,.order-lookup:not(#_).pr-lookup .pr-ih-sub td{padding:7px 9px;font-size:12.5px;border-bottom:1px solid #f1f4f8;text-align:left;white-space:nowrap}
+.order-lookup:not(#_).pr-lookup .pr-ih-sub th{color:#5b6b82;background:#f7f9fc;font-weight:700}
+.order-lookup:not(#_).pr-lookup .pr-ih-sub .num{text-align:right}
+/* 구매 현황: 월별 금액 */
+.order-lookup:not(#_).pr-lookup .pr-mt{display:grid;grid-template-columns:minmax(380px,1.1fr) minmax(360px,1fr);gap:18px;align-items:start}
+@media(max-width:1100px){.order-lookup:not(#_).pr-lookup .pr-mt{grid-template-columns:1fr}}
+.order-lookup:not(#_).pr-lookup .pr-bars{display:flex;gap:6px;align-items:stretch;height:210px;padding:8px 10px;border:1px solid #e9edf3;border-radius:12px;background:#fff}
+.order-lookup:not(#_).pr-lookup .pr-bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;padding:2px 0;border-radius:8px;cursor:pointer;min-width:0;min-height:0}
+.order-lookup:not(#_).pr-lookup .pr-bar:hover{background:#f5f8ff}
+.order-lookup:not(#_).pr-lookup .pr-bar.on{background:#eef4ff}
+.order-lookup:not(#_).pr-lookup .pr-bar-v{font-size:10.5px;color:#475569;font-weight:700;height:14px;white-space:nowrap}
+.order-lookup:not(#_).pr-lookup .pr-bar-t{flex:1;width:60%;display:flex;align-items:flex-end}
+.order-lookup:not(#_).pr-lookup .pr-bar-t i{display:block;width:100%;background:#9db8f5;border-radius:5px 5px 0 0;min-height:2px}
+.order-lookup:not(#_).pr-lookup .pr-bar.on .pr-bar-t i{background:#2f6bff}
+.order-lookup:not(#_).pr-lookup .pr-bar-m{font-size:11.5px;color:#64748b}
+.order-lookup:not(#_).pr-lookup .pr-mt-table col:nth-child(1){width:auto!important}
+.order-lookup:not(#_).pr-lookup .pr-mt-table col:nth-child(2){width:16%!important}
+.order-lookup:not(#_).pr-lookup .pr-mt-table col:nth-child(3){width:26%!important}
+.order-lookup:not(#_).pr-lookup .pr-mt-table col:nth-child(4){width:14%!important}
+.order-lookup:not(#_).pr-lookup .pr-mt-sum td{background:#f7f9fc;font-weight:700}
+.order-lookup:not(#_).pr-lookup .pr-st-filters select{min-height:38px;border:1px solid #dfe5ee;border-radius:9px;padding:0 10px;background:#fff;font:inherit}
+.order-lookup:not(#_).pr-lookup .pr-mt-table th:first-child,.order-lookup:not(#_).pr-lookup .pr-mt-table td:first-child{text-align:left}
+.order-lookup:not(#_).pr-lookup .pr-mt-table th.mes-lookup-num,.order-lookup:not(#_).pr-lookup .pr-mt-table td.mes-lookup-num{text-align:right;padding-right:12px}
+.mes-side-nav button.mes-nav-group>span:last-child{display:inline-flex;align-items:center;gap:6px}
+.mes-side-nav button.mes-nav-group .mes-nav-chev{color:#8a96ab;transition:transform .18s ease;transform:rotate(-90deg)}
+.mes-side-nav button.mes-nav-group.is-open .mes-nav-chev{transform:rotate(0)}

@@ -7,11 +7,17 @@ import type {PurchaseRow} from './Purchase';
 // 보내기(사용자 선택 전 기본, 추천안 "지금 바로 되는 방법"): 인쇄·PDF 창을 열어 복합기 팩스로 보내거나 PDF 저장,
 // 이메일은 PC 메일 프로그램을 받는 사람·제목·내용이 채워진 채로 연다(PDF는 직접 붙임). MES는 보낸 방법·시각만 기록.
 // DB: supabase/migrations/20261222120000_purchase_order.sql
-export type Vendor={id:string;cust_cd:string|null;name:string;contact:string;phone:string;fax:string;email:string;memo:string;last_at:string|null};
+export type Vendor={id:string;cust_cd:string|null;name:string;contact:string;phone:string;fax:string;email:string;memo:string;last_at:string|null;active?:boolean;po_count?:number};
 export type Company={name?:string;address?:string;phone?:string;fax?:string;email?:string;person?:string};
 export type PoItem={id:string;order_no:string;item_name:string;spec:string;unit:string;qty:number;unit_price:number|null;received_qty:number;status:string};
 export type PurchaseOrder={id:string;po_no:string;vendor_id:string|null;vendor_name:string;vendor_contact:string;vendor_fax:string;vendor_email:string;deliver_date:string|null;deliver_place:string;note:string;send_method:'fax'|'email'|'print';send_count:number;sent_at:string;sender:string;created_at:string;items:PoItem[]};
 type Method='fax'|'email'|'print';
+// 납품 지연(2026-12-23 시안 purchase-more 5번): 납품 요청일이 지났는데 아직 다 안 들어온 구매발주서. 며칠 지났는지 돌려줌(지연 아니면 0)
+const todayStr=()=>{const t=new Date();return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;};
+export function poLateDays(o:{deliver_date:string|null;items:{status:string}[]}){
+ if(!o.deliver_date||!o.items.some(i=>i.status==='ordered'))return 0;
+ const d=Math.round((new Date(todayStr()+'T00:00:00').getTime()-new Date(o.deliver_date.slice(0,10)+'T00:00:00').getTime())/86400000);return d>0?d:0;
+}
 export const METHOD:Record<Method,string>={fax:'📠 팩스',email:'✉ 이메일',print:'🖨 인쇄·PDF'};
 
 const fmt=(n:number)=>Number(n||0).toLocaleString('ko-KR',{maximumFractionDigits:3});
@@ -85,13 +91,19 @@ function VendorForm({db,initial,onSaved,onCancel}:{db:SupabaseClient;initial?:Ve
    <datalist id="po-ecount-cust">{opts.map(o=><option key={o.cust_cd} value={o.cust_name}>{o.cust_cd}</option>)}</datalist>{v.cust_cd&&<small className="sk-sub">이카운트 거래처 {v.cust_cd}</small>}</div>
   <div className="po-row"><div className="po-f"><label>담당자</label><input value={v.contact} onChange={set('contact')}/></div><div className="po-f"><label>전화</label><input value={v.phone} onChange={set('phone')}/></div></div>
   <div className="po-row"><div className="po-f"><label>팩스</label><input value={v.fax} onChange={set('fax')} placeholder="02-000-0000"/></div><div className="po-f"><label>이메일</label><input type="email" value={v.email} onChange={set('email')} placeholder="order@example.com"/></div></div>
+  <div className="po-f"><label>메모</label><input value={v.memo} onChange={set('memo')} placeholder="예) 볼트·너트 주로, 오전 배송"/></div>
   {err&&<p className="sk-warn">{err}</p>}
   <div className="po-row" style={{justifyContent:'flex-end'}}><button type="button" className="sk-btn sm" onClick={onCancel} disabled={busy}>취소</button><button type="button" className="sk-btn sm pri" onClick={()=>void save()} disabled={busy}>{busy?'저장 중…':'구매처 저장'}</button></div>
  </div>;
 }
 
 // 구매발주서 작성 창(시안 A: 왼쪽 입력, 오른쪽 문서 미리보기)
-export function PurchaseOrderDialog({db,picked,vendors,company,onVendorsChanged,onClose,onDone}:{db:SupabaseClient;picked:PurchaseRow[];vendors:Vendor[];company:Company;onVendorsChanged:()=>Promise<Vendor[]>;onClose:()=>void;onDone:(msg:string)=>void}){
+// 지난번 단가(2026-12-23 시안 purchase-more 4번): 같은 품목(코드, 없으면 품목명·규격·단위)을 구매발주서로 산 가장 최근 단가
+export const priceKey=(r:{item_code:string|null;item_name:string;spec:string;unit:string})=>{const c=String(r.item_code||'').trim().toUpperCase();return c&&c!=='00073'?'c:'+c+'|'+String(r.unit||'').trim().toUpperCase():'n:'+[r.item_name,r.spec,r.unit].map(v=>String(v||'').trim().replace(/\s+/g,' ').toLowerCase()).join('|');};
+export function lastPriceOf(all:PurchaseRow[],r:PurchaseRow){
+ const k=priceKey(r);return all.filter(x=>x.id!==r.id&&x.po_id&&x.unit_price!=null&&x.status!=='cancelled'&&priceKey(x)===k).sort((a,b)=>String(b.ordered_at||'').localeCompare(String(a.ordered_at||'')))[0];
+}
+export function PurchaseOrderDialog({db,picked,vendors,company,onVendorsChanged,onClose,onDone,all=[]}:{db:SupabaseClient;picked:PurchaseRow[];vendors:Vendor[];company:Company;onVendorsChanged:()=>Promise<Vendor[]>;onClose:()=>void;onDone:(msg:string)=>void;all?:PurchaseRow[]}){
  const guess=useMemo(()=>{const c=new Map<string,number>();for(const r of picked)if(r.last_vendor_id)c.set(r.last_vendor_id,(c.get(r.last_vendor_id)||0)+1);return [...c.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';},[picked]);
  const[vendorId,setVendorId]=useState(guess&&vendors.some(v=>v.id===guess)?guess:'');
  const[vlist,setVlist]=useState(vendors);
@@ -133,7 +145,7 @@ export function PurchaseOrderDialog({db,picked,vendors,company,onVendorsChanged,
     <div className="po-f"><label>구매처</label>
      {edit?<VendorForm db={db} initial={edit==='edit'?v:null} onCancel={()=>setEdit(null)} onSaved={async id=>{const l=await onVendorsChanged();setVlist(l);setVendorId(id);setEdit(null);}}/>
      :<><select value={vendorId} onChange={e=>{if(e.target.value==='__new'){setEdit('new');return;}setVendorId(e.target.value);}}>
-       <option value="">구매처 고르기…</option>{vlist.map(x=><option key={x.id} value={x.id}>{x.name}{x.id===guess?' (최근에 산 곳)':''}</option>)}<option value="__new">+ 새 구매처 등록</option></select>
+       <option value="">구매처 고르기…</option>{vlist.filter(x=>x.active!==false||x.id===vendorId).map(x=><option key={x.id} value={x.id}>{x.name}{x.id===guess?' (최근에 산 곳)':''}</option>)}<option value="__new">+ 새 구매처 등록</option></select>
       {v&&<div className="po-vcard"><button type="button" className="po-link" onClick={()=>setEdit('edit')}>고치기</button><b>{v.name}</b>{v.cust_cd&&<small className="sk-sub"> (이카운트 {v.cust_cd})</small>}<br/>{[v.contact&&`담당 ${v.contact}`,v.phone&&`☎ ${v.phone}`].filter(Boolean).join(' · ')||<small className="sk-sub">담당자·전화 없음</small>}<br/>{v.fax?`📠 ${v.fax}`:<small className="sk-sub">팩스 없음</small>} · {v.email?`✉ ${v.email}`:<small className="sk-sub">이메일 없음</small>}</div>}</>}
     </div>
     <div className="po-row"><div className="po-f"><label>납품 요청일</label><input type="date" value={deliver} onChange={e=>setDeliver(e.target.value)}/></div>
@@ -142,9 +154,10 @@ export function PurchaseOrderDialog({db,picked,vendors,company,onVendorsChanged,
     {placeKind==='etc'&&<div className="po-f"><input value={placeEtc} onChange={e=>setPlaceEtc(e.target.value)} placeholder="납품 장소"/></div>}
     <div className="po-f"><label>품목 <small>요청에서 자동 · 수량·단가 고칠 수 있음(단가는 비워도 됨)</small></label>
      <div className="sk-table"><table><thead><tr><th>품목</th><th className="num">수량</th><th className="num">단가</th></tr></thead><tbody>{picked.map(r=><tr key={r.id}>
-      <td><b>{r.item_name}</b> <small className="sk-sub">{r.spec}</small><small className="sk-sub" style={{display:'block'}}>{r.order_no}{r.need_date?` · 필요 ${r.need_date.slice(5)}`:''}</small></td>
+      <td><b>{r.item_name}</b> <small className="sk-sub">{r.spec}</small><small className="sk-sub" style={{display:'block'}}>{r.order_no||'재고 보충'}{r.need_date?` · 필요 ${r.need_date.slice(5)}`:''}</small></td>
       <td className="num"><input className="pr-in po-in" type="number" min="0" step="any" value={lines[r.id].qty} onChange={e=>setLines(p=>({...p,[r.id]:{...p[r.id],qty:e.target.value}}))}/> <small>{r.unit}</small></td>
-      <td className="num"><input className="pr-in po-in" type="number" min="0" step="any" placeholder="선택" value={lines[r.id].price} onChange={e=>setLines(p=>({...p,[r.id]:{...p[r.id],price:e.target.value}}))}/></td></tr>)}</tbody></table></div></div>
+      <td className="num"><input className="pr-in po-in" type="number" min="0" step="any" placeholder="선택" value={lines[r.id].price} onChange={e=>setLines(p=>({...p,[r.id]:{...p[r.id],price:e.target.value}}))}/>{(()=>{const lp=lastPriceOf(all,r);if(!lp)return null;const cur=lines[r.id].price.trim()===''?null:Number(lines[r.id].price);const pct=cur!=null&&lp.unit_price?Math.round((cur-lp.unit_price)/lp.unit_price*100):0;
+       return <small className={'po-lastp'+(pct>0?' is-up':pct<0?' is-down':'')} title={`${lp.po_no||''} ${lp.vendor_name||''} ${(lp.ordered_at||'').slice(0,10)}`}>지난번 {won(lp.unit_price!)}원{lp.vendor_name?` (${lp.vendor_name})`:''}{pct?` · ${pct>0?'▲':'▼'}${Math.abs(pct)}%`:''}{cur==null&&<button type="button" className="po-link" onClick={()=>setLines(p=>({...p,[r.id]:{...p[r.id],price:String(lp.unit_price)}}))}>넣기</button>}</small>;})()}</td></tr>)}</tbody></table></div></div>
     <div className="po-f"><label>전달 사항</label><textarea className="pr-memo-in" maxLength={1000} value={note} onChange={e=>setNote(e.target.value)} placeholder="예) 아연도금 제품으로, 도착 전 연락 바랍니다."/></div>
     <div className="po-f"><label>보내는 방법</label><div className="po-send">{(['fax','email','print'] as Method[]).map(m=><label key={m} className={method===m?'on':''}><input type="radio" name="po-method" checked={method===m} onChange={()=>setMethod(m)}/><span><b>{METHOD[m]}</b><small>{m==='fax'?(v?.fax||'팩스 번호 없음'):m==='email'?(v?.email||'이메일 없음'):'직접 보내기'}</small></span></label>)}</div>
      <small className="sk-sub">{method==='fax'?`인쇄 창이 열리면 프린터에서 이름에 Fax가 들어간 복합기 팩스를 고르고 [인쇄] → 팩스 번호 ${v?.fax||''} 입력 → 보내기(종이 없이 PC 팩스). 없으면 인쇄해서 복합기로 팩스.`:method==='email'?'인쇄 창에서 "PDF로 저장" → 함께 열리는 메일 프로그램에 PDF를 붙여 보내세요.':'인쇄하거나 PDF로 저장합니다.'}</small></div>
@@ -188,24 +201,56 @@ const poState=(o:PurchaseOrder)=>{const n=o.items.length,inn=o.items.filter(i=>i
  return !n?<span className="pr-st cancelled">요청 없음</span>:inn===n?<span className="pr-st received">입고 끝</span>:part||inn?<span className="pr-st ordered">일부 입고 {inn}/{n}</span>:<span className="pr-st ordered">입고 기다림</span>;};
 const when=(t:string)=>new Date(t).toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
 
-export function PurchaseOrderList({db,canManage,company,setCompany,refreshKey,onMsg,onOpenPo}:{db:SupabaseClient;canManage:boolean;company:Company;setCompany:(c:Company)=>void;refreshKey:unknown;onMsg:(m:string)=>void;onOpenPo?:(id:string)=>void}){
- const[list,setList]=useState<PurchaseOrder[]>([]);const[loading,setLoading]=useState(true);const[q,setQ]=useState('');const[busy,setBusy]=useState(false);const[editCo,setEditCo]=useState(false);
+export function PurchaseOrderList({db,canManage,company,setCompany,refreshKey,onMsg,onOpenPo,start}:{db:SupabaseClient;canManage:boolean;company:Company;setCompany:(c:Company)=>void;refreshKey:unknown;onMsg:(m:string)=>void;onOpenPo?:(id:string)=>void;start?:string}){
+ // 2026-12-23 사용자 선택 시안 A(docs/mockup/purchase-unify.html): 발주서 조회 틀 — 기간검색(보낸 날)+검색칸, 상태 알약, 조회 결과 N건, 같은 표 모양
+ const[list,setList]=useState<PurchaseOrder[]>([]);const[loading,setLoading]=useState(true);const[busy,setBusy]=useState(false);const[editCo,setEditCo]=useState(false);
+ const[qNo,setQNo]=useState('');const[qVendor,setQVendor]=useState('');const[qItem,setQItem]=useState('');const[from,setFrom]=useState('');const[to,setTo]=useState('');const[periodOpen,setPeriodOpen]=useState(false);
+ type Tab='all'|'wait'|'late'|'part'|'done'|'none';const[tab,setTab]=useState<Tab>(start==='late'?'late':'all');
  async function load(){setLoading(true);const r=await fetchPurchaseOrders(db);if(r.error)onMsg('발주서 목록을 불러오지 못했습니다: '+r.error);setList(r.list);setLoading(false);}
  useEffect(()=>{void load();},[db,refreshKey]);// eslint-disable-line react-hooks/exhaustive-deps
- const rows=list.filter(o=>{const t=q.trim().toLowerCase();return !t||[o.po_no,o.vendor_name,...o.items.map(i=>i.item_name+' '+i.order_no)].join(' ').toLowerCase().includes(t);});
+ const has=(v:unknown[],q:string)=>!q.trim()||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
+ const kind=(o:PurchaseOrder):Tab=>{const n=o.items.length,inn=o.items.filter(i=>i.status==='received').length;return !n?'none':inn===n?'done':inn||o.items.some(i=>i.received_qty>0)?'part':'wait';};
+ const searched=list.filter(o=>has([o.po_no],qNo)&&has([o.vendor_name,o.vendor_contact],qVendor)&&has(o.items.map(i=>i.item_name+' '+i.spec+' '+i.order_no),qItem)&&(!from||String(o.sent_at).slice(0,10)>=from)&&(!to||String(o.sent_at).slice(0,10)<=to));
+ const inTab=(o:PurchaseOrder,k:Tab)=>k==='all'||(k==='late'?poLateDays(o)>0:kind(o)===k);
+ const rows=searched.filter(o=>inTab(o,tab));
+ const TABS:[Tab,string][]=[['all','전체'],['wait','입고 기다림'],['late','납품 지연'],['part','일부 입고'],['done','입고 끝'],['none','요청 없음']];
  async function resend(o:PurchaseOrder,m:Method){setBusy(true);const msg=await resendPo(db,o,m,company,canManage);setBusy(false);if(msg)onMsg(msg);void load();}
  const state=poState;
  return <>
-  <div className="sk-tools"><label className="sk-field"><input value={q} placeholder="발주서 번호·구매처·품목 검색" aria-label="발주서 검색" onChange={e=>setQ(e.target.value)}/></label>
-   <span className="sk-total">{`발주서 ${rows.length}건`}</span>{canManage&&<button type="button" className="sk-btn sm" onClick={()=>setEditCo(true)}>회사 정보{company.name?'':' (비어 있음)'}</button>}</div>
-  <div className="sk-table"><table><thead><tr><th>발주서 번호</th><th>보낸 날</th><th>구매처</th><th>품목</th><th className="num">금액</th><th>납품 요청</th><th>보낸 방법</th><th>상태</th><th>다시 보내기</th></tr></thead>
-   <tbody>{loading?<tr><td colSpan={9} className="sk-empty">불러오는 중…</td></tr>:!rows.length?<tr><td colSpan={9} className="sk-empty">{list.length?'조건에 맞는 발주서가 없습니다.':'아직 보낸 구매발주서가 없습니다. "구매요청" 탭에서 요청됨 요청을 체크하고 [구매발주서 만들기]를 누르세요.'}</td></tr>:rows.map(o=>{const amt=o.items.reduce((t,i)=>t+(i.unit_price||0)*i.qty,0);return <tr key={o.id}>
-    <td>{onOpenPo?<button type="button" className="pr-po" title="구매발주서 상세 열기" onClick={()=>onOpenPo(o.id)}>{o.po_no}</button>:<b>{o.po_no}</b>}</td><td className="sk-sub">{when(o.sent_at)}{o.sender?` · ${o.sender}`:''}</td>
-    <td className="pr-wrap">{o.vendor_name}<small className="sk-sub" style={{display:'block'}}>{o.vendor_fax&&`📠 ${o.vendor_fax}`} {o.vendor_email&&`✉ ${o.vendor_email}`}</small></td>
-    <td className="pr-wrap" title={o.items.map(i=>`${i.item_name} ${i.spec} ${fmt(i.qty)} ${i.unit} (${i.order_no})`).join('\n')}>{o.items[0]?.item_name||''}{o.items.length>1?` 외 ${o.items.length-1}`:''}</td>
-    <td className="num">{amt>0?won(amt):''}</td><td>{o.deliver_date?o.deliver_date.slice(5):''}</td>
-    <td>{METHOD[o.send_method]}{o.send_count>1&&<small className="sk-sub"> ({o.send_count}번)</small>}</td><td>{state(o)}</td>
-    <td><span className="sk-acts" style={{justifyContent:'flex-start'}}><button type="button" className="sk-btn sm" disabled={busy} onClick={()=>void resend(o,'fax')}>📠</button><button type="button" className="sk-btn sm" disabled={busy} onClick={()=>void resend(o,'email')}>✉</button><button type="button" className="sk-btn sm" disabled={busy} title="인쇄·PDF" onClick={()=>void resend(o,'print')}>🖨 PDF</button></span></td></tr>;})}</tbody></table></div>
+  <div className="mes-lookup-tools mes-lookup-multifilter pr-po-filters">
+   <div className="mes-lookup-period-filter">
+    <span className="mes-lookup-period-label">기간검색</span>
+    <div className="mes-lookup-period-anchor">
+     <button type="button" className={'mes-lookup-period-trigger'+(periodOpen?' is-open':'')} aria-label="보낸 날 기간검색 달력 열기" aria-expanded={periodOpen} onClick={()=>setPeriodOpen(v=>!v)}><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg></button>
+     {(from||to)&&<span className="mes-lookup-period-value">{from||'전체'} ~ {to||'전체'}</span>}
+     {periodOpen&&<div className="mes-lookup-period-popover">
+      <div className="mes-lookup-period-popover-title">보낸 날 기간 선택</div>
+      <label>시작일<input type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/></label>
+      <label>종료일<input type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></label>
+      <div className="mes-lookup-period-actions"><button type="button" className="secondary" onClick={()=>{setFrom('');setTo('');}}>기간 지우기</button><button type="button" onClick={()=>setPeriodOpen(false)}>확인</button></div>
+     </div>}
+    </div>
+   </div>
+   <input aria-label="발주서 번호 검색" placeholder="발주서 번호 검색" value={qNo} onChange={e=>setQNo(e.target.value)}/>
+   <input aria-label="구매처 검색" placeholder="구매처 검색" value={qVendor} onChange={e=>setQVendor(e.target.value)}/>
+   <input aria-label="품목 검색" placeholder="품목·발주번호 검색" value={qItem} onChange={e=>setQItem(e.target.value)}/>
+   <span>전체 {list.length.toLocaleString()}건</span>
+  </div>
+  <div className="shipment-toolbar">
+   <div className="shipment-subtabs" role="group" aria-label="입고 상태">{TABS.map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(tab===k?' active':'')+(k==='late'?' pr-late-pill':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{t} <span className="shipment-pill-count">{searched.filter(o=>inTab(o,k)).length}</span></button>)}</div>
+   {canManage&&<div className="shipment-bulk"><button type="button" className="shipment-status-pill shipment-bulk-pill pr-co-pill" onClick={()=>setEditCo(true)}>회사 정보{company.name?'':' (비어 있음)'}</button></div>}
+  </div>
+  <div className="mes-lookup-result">조회 결과 <strong>{rows.length.toLocaleString()}</strong>건 <span>· 보낸 날 최신순</span></div>
+  <div className="mes-lookup-scroll"><table className="mes-lookup-table pr-po-table" aria-label="구매발주서 목록"><colgroup>{['48px','11%','11%','14%','','7%','7%','9%','9%','156px'].map((w,i)=><col key={i} style={w?{width:w}:undefined}/>)}</colgroup>
+   <thead><tr><th className="mes-lookup-col-check">No</th><th>발주서 번호</th><th>보낸 날</th><th>구매처</th><th>품목</th><th className="mes-lookup-num">금액</th><th>납품 요청</th><th>보낸 방법</th><th>상태</th><th>다시 보내기</th></tr></thead>
+   <tbody>{loading?<tr><td colSpan={10} className="mes-lookup-empty">불러오는 중…</td></tr>:!rows.length?<tr><td colSpan={10} className="mes-lookup-empty">{list.length?'조건에 맞는 발주서가 없습니다.':'아직 보낸 구매발주서가 없습니다. "구매요청" 탭에서 요청됨 요청을 고르고 [구매발주서 만들기]를 누르세요.'}</td></tr>:rows.map((o,n)=>{const amt=o.items.reduce((t,i)=>t+(i.unit_price||0)*i.qty,0);return <tr key={o.id} className="mes-lookup-row">
+    <td className="pr-no">{n+1}</td>
+    <td>{onOpenPo?<button type="button" className="pr-po" title="구매발주서 상세 열기" onClick={()=>onOpenPo(o.id)}>{o.po_no}</button>:<b>{o.po_no}</b>}</td><td>{when(o.sent_at)}{o.sender&&<small className="pr-sub">{o.sender}</small>}</td>
+    <td className="mes-lookup-customer">{o.vendor_name}<small className="pr-sub">{o.vendor_fax&&`📠 ${o.vendor_fax}`} {o.vendor_email&&`✉ ${o.vendor_email}`}</small></td>
+    <td title={o.items.map(i=>`${i.item_name} ${i.spec} ${fmt(i.qty)} ${i.unit} (${i.order_no})`).join('\n')}><b>{o.items[0]?.item_name||''}</b>{o.items.length>1?<small className="pr-sub-i"> 외 {o.items.length-1}건</small>:null}{o.items[0]&&<small className="pr-sub">{[...new Set(o.items.map(i=>i.order_no||'재고 보충'))].join(', ')}</small>}</td>
+    <td className="mes-lookup-num">{amt>0?won(amt):''}</td><td className="mes-lookup-due">{o.deliver_date?o.deliver_date.slice(5):''}{poLateDays(o)>0&&<span className="mes-due-tag is-late">{poLateDays(o)}일 지남</span>}</td>
+    <td>{METHOD[o.send_method]}{o.send_count>1&&<small className="pr-sub-i"> ({o.send_count}번)</small>}</td><td>{state(o)}</td>
+    <td><span className="sk-acts" style={{justifyContent:'flex-start'}}><button type="button" className="sk-btn sm" disabled={busy} title="팩스로 다시 보내기" onClick={()=>void resend(o,'fax')}>📠</button><button type="button" className="sk-btn sm" disabled={busy} title="이메일로 다시 보내기" onClick={()=>void resend(o,'email')}>✉</button><button type="button" className="sk-btn sm" disabled={busy} title="인쇄·PDF" onClick={()=>void resend(o,'print')}>🖨 PDF</button></span></td></tr>;})}</tbody></table></div>
   {editCo&&<CompanyForm db={db} initial={company} onCancel={()=>setEditCo(false)} onSaved={c=>{setCompany(c);setEditCo(false);onMsg('회사 정보를 저장했습니다.');}}/>}
  </>;
 }
@@ -229,7 +274,7 @@ export function PurchaseOrderDetail({db,poId,company,canManage,reqs,onClose,onOp
      <div className="sk-table"><table><thead><tr><th>No</th><th>발주번호</th><th>품목명</th><th>규격</th><th className="num">수량</th>{priced&&<><th className="num">단가</th><th className="num">금액</th></>}<th>입고</th><th>상태</th></tr></thead>
       <tbody>{o.items.map((i,n)=>{const r=req(i.id);const pct=i.qty>0?Math.min(100,Math.round(i.received_qty/i.qty*100)):0;return <tr key={i.id}>
        <td>{n+1}</td>
-       <td>{r?.order_id&&onOpenOrder?<button type="button" className="pr-ono" title="발주서 열기" onClick={()=>{onClose();onOpenOrder(r.order_id!);}}>{i.order_no}</button>:<b>{i.order_no}</b>}{r?.line_no?<small className="sk-sub"> {r.line_no}번</small>:null}</td>
+       <td>{r?.order_id&&onOpenOrder?<button type="button" className="pr-ono" title="발주서 열기" onClick={()=>{onClose();onOpenOrder(r.order_id!);}}>{i.order_no}</button>:<b>{i.order_no||"재고 보충"}</b>}{r?.line_no?<small className="sk-sub"> {r.line_no}번</small>:null}</td>
        <td><b>{i.item_name}</b></td><td className="sk-sub">{i.spec}</td><td className="num">{fmt(i.qty)} <small>{i.unit}</small></td>
        {priced&&<><td className="num">{i.unit_price!=null?won(i.unit_price):''}</td><td className="num">{i.unit_price!=null?won(i.unit_price*i.qty):''}</td></>}
        <td className="pr-recv"><span className="pr-recv-bar"><i style={{width:pct+'%'}}/></span>{fmt(i.received_qty)}/{fmt(i.qty)}{(r?.extra_qty||0)>0&&<span className="pr-extra">+{fmt(r!.extra_qty!)} 재고</span>}</td>
@@ -244,4 +289,45 @@ export function PurchaseOrderDetail({db,poId,company,canManage,reqs,onClose,onOp
     <div className="pr-pod-acts"><button type="button" className="sk-btn" disabled={busy} onClick={()=>void resend('fax')}>📠 팩스 다시 보내기</button><button type="button" className="sk-btn" disabled={busy} onClick={()=>void resend('email')}>✉ 이메일</button><button type="button" className="sk-btn pr-org" disabled={busy} onClick={()=>void resend('print')}>🖨 인쇄·PDF</button></div></div>
   </div>}
  </div></div>;
+}
+
+// 구매처 관리(2026-12-23 사용자 선택 시안 A, docs/mockup/purchase-more.html 3번): 발주서 조회 틀. 추가·수정·숨기기, 거래 기록 없으면 지우기
+export function VendorBoard({db,canManage,onMsg}:{db:SupabaseClient;canManage:boolean;onMsg:(m:string)=>void}){
+ const[list,setList]=useState<Vendor[]>([]);const[loading,setLoading]=useState(true);const[busy,setBusy]=useState(false);
+ const[q,setQ]=useState('');const[tab,setTab]=useState<'on'|'off'>('on');const[edit,setEdit]=useState<Vendor|'new'|null>(null);
+ async function load(){setLoading(true);const {data,error}=await db.rpc('list_mes_purchase_vendors');if(error)onMsg('구매처를 불러오지 못했습니다: '+error.message);setList(((data as Vendor[])||[]).map(v=>({...v,po_count:Number(v.po_count||0)})));setLoading(false);}
+ useEffect(()=>{void load();},[db]);// eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(!edit)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape')setEdit(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[edit]);
+ const has=(v:unknown[])=>!q.trim()||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
+ const searched=list.filter(v=>has([v.name,v.contact,v.phone,v.fax,v.email,v.memo,v.cust_cd]));
+ const rows=searched.filter(v=>tab==='on'?v.active!==false:v.active===false);
+ async function setActive(v:Vendor,on:boolean){setBusy(true);const {error}=await db.rpc('set_mes_purchase_vendor_active',{p_id:v.id,p_active:on});setBusy(false);
+  onMsg(error?'처리 실패: '+error.message+(/function|does not exist/i.test(error.message)?' (구매 추가 기능 DB가 아직 적용되지 않았을 수 있습니다)':''):on?`${v.name}을(를) 다시 씁니다.`:`${v.name}을(를) 숨겼습니다. 구매발주서 작성 때 목록에 안 나옵니다(지난 발주서는 그대로).`);void load();}
+ async function del(v:Vendor){if(!window.confirm(`${v.name} 구매처를 지울까요? 되돌릴 수 없습니다.`))return;setBusy(true);const {error}=await db.rpc('delete_mes_purchase_vendor',{p_id:v.id});setBusy(false);onMsg(error?'삭제 실패: '+error.message:`${v.name}을(를) 지웠습니다.`);void load();}
+ return <>
+  <div className="mes-lookup-tools mes-lookup-multifilter pr-v-filters">
+   <input aria-label="구매처 검색" placeholder="구매처·담당·팩스·이메일 검색" value={q} onChange={e=>setQ(e.target.value)}/>
+   <span>전체 {list.length.toLocaleString()}곳</span>
+  </div>
+  <div className="shipment-toolbar">
+   <div className="shipment-subtabs" role="group" aria-label="사용 여부">{([['on','사용 중'],['off','숨김']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(tab===k?' active':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{t} <span className="shipment-pill-count">{searched.filter(v=>k==='on'?v.active!==false:v.active===false).length}</span></button>)}</div>
+   {canManage&&<div className="shipment-bulk"><button type="button" className="shipment-status-pill shipment-bulk-pill pr-co-pill" onClick={()=>setEdit('new')}>+ 구매처 추가</button></div>}
+  </div>
+  <div className="mes-lookup-result">조회 결과 <strong>{rows.length.toLocaleString()}</strong>곳 <span>· 최근 거래순</span></div>
+  <div className="mes-lookup-scroll"><table className="mes-lookup-table pr-v-table" aria-label="구매처 목록"><colgroup>{['48px','17%','9%','12%','','9%','8%','190px'].map((w,i)=><col key={i} style={w?{width:w}:undefined}/>)}</colgroup>
+   <thead><tr><th className="mes-lookup-col-check">No</th><th>구매처</th><th>담당</th><th>팩스</th><th>이메일 · 메모</th><th>최근 거래</th><th className="mes-lookup-num">발주서</th><th>처리</th></tr></thead>
+   <tbody>{loading?<tr><td colSpan={8} className="mes-lookup-empty">불러오는 중…</td></tr>:!rows.length?<tr><td colSpan={8} className="mes-lookup-empty">{tab==='off'?'숨긴 구매처가 없습니다.':list.length?'조건에 맞는 구매처가 없습니다.':'아직 구매처가 없습니다. [+ 구매처 추가]를 누르거나 구매발주서를 만들 때 등록하세요.'}</td></tr>:rows.map((v,n)=><tr key={v.id} className="mes-lookup-row">
+    <td className="pr-no">{n+1}</td>
+    <td className="mes-lookup-customer"><b>{v.name}</b><small className="pr-sub">{[v.phone&&'☎ '+v.phone,v.cust_cd&&'이카운트 '+v.cust_cd].filter(Boolean).join(' · ')}</small></td>
+    <td>{v.contact}</td><td>{v.fax}</td>
+    <td>{v.email}{v.memo&&<small className="pr-sub" title={v.memo}>{v.memo}</small>}</td>
+    <td>{v.last_at?String(v.last_at).slice(5,10):''}</td><td className="mes-lookup-num">{v.po_count||''}</td>
+    <td>{canManage&&<span className="sk-acts" style={{justifyContent:'flex-start'}}><button type="button" className="sk-btn sm" disabled={busy} onClick={()=>setEdit(v)}>수정</button>
+     {v.active!==false?<button type="button" className="sk-btn sm" disabled={busy} onClick={()=>void setActive(v,false)}>숨기기</button>:<button type="button" className="sk-btn sm pr-grn" disabled={busy} onClick={()=>void setActive(v,true)}>다시 쓰기</button>}
+     {!v.po_count&&<button type="button" className="sk-btn sm ghost" disabled={busy} title="구매발주서를 보낸 적이 없는 구매처만 지울 수 있습니다" onClick={()=>void del(v)}>지우기</button>}</span>}</td></tr>)}</tbody></table></div>
+  {edit&&<div className="sk-ov" role="presentation" onClick={()=>setEdit(null)}><div className="sk-pop is-form" role="dialog" aria-modal="true" aria-label="구매처" onClick={e=>e.stopPropagation()}>
+   <div className="sk-pop-h"><h3>{edit==='new'?'+ 구매처 추가':'구매처 수정'}</h3><button type="button" className="sk-x" aria-label="닫기" onClick={()=>setEdit(null)}>✕</button></div>
+   <div className="sk-pop-b"><VendorForm db={db} initial={edit==='new'?null:edit} onCancel={()=>setEdit(null)} onSaved={()=>{onMsg(edit==='new'?'구매처를 추가했습니다.':'구매처를 고쳤습니다.');setEdit(null);void load();}}/></div>
+  </div></div>}
+ </>;
 }

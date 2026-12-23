@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>구매 화면을 발주서 조회·작업지시서 조회와 같은 모양으로 — 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#dfe4ec;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433;font-size:13px}
+.bar{position:sticky;top:0;z-index:9;background:#1d2433;color:#fff;padding:10px 18px;font-weight:700}
+.desc{background:#fff8e1;border-bottom:1px solid #f3d98b;padding:10px 18px;line-height:1.7;color:#5b4a14}
+.wrap{padding:20px;max-width:1500px;margin:0 auto;display:grid;gap:26px}
+.lbl{font-size:16px;font-weight:800;color:#1d2433;display:flex;gap:10px;align-items:center}.lbl em{font-style:normal;font-size:12.5px;font-weight:600;color:#64748b}
+.lbl b{background:#2f6bff;color:#fff;border-radius:8px;padding:2px 10px;font-size:14px}
+/* 화면 카드 — 발주서 조회와 같은 모양 */
+.page{background:#fff;border-radius:18px;box-shadow:0 8px 30px rgba(15,23,42,.10);padding:28px 24px 22px}
+.row{display:flex;justify-content:space-between;align-items:center}
+.row h2{font-size:20px;font-weight:800}
+.btn2{border:1px solid #cfd6e0;background:#fff;border-radius:10px;padding:9px 14px;font-weight:700;font-size:13.5px}
+.hint{color:#5b6b82;margin:16px 0 14px;font-size:13px}
+.views{display:flex;gap:6px;margin:0 0 14px}
+.views button{border:1px solid #cfd6e0;background:#fff;border-radius:10px;padding:8px 16px;font-weight:700;font-size:13.5px;color:#29466a}
+.views button.on{background:#173f94;border-color:#173f94;color:#fff}
+.tools{display:grid;grid-template-columns:90px 1fr 1fr 1.3fr 1.2fr auto;gap:9px;align-items:end}
+.period span{display:block;font-size:12.5px;font-weight:700;color:#29466a;margin-bottom:6px}
+.period i{display:grid;place-items:center;width:42px;height:42px;border:1px solid #cfd6e0;border-radius:10px;font-style:normal}
+.tools input{height:42px;border:1px solid #cfd6e0;border-radius:10px;padding:0 12px 0 32px;font:inherit;color:#29466a;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238090a6' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center}
+.tools>span{white-space:nowrap;color:#5b6b82;padding-bottom:12px}
+.tb{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:14px}
+.pills{display:inline-flex;gap:2px;background:#eef2f7;border-radius:12px;padding:4px}
+.pills button{border:0;background:transparent;border-radius:9px;padding:8px 13px;font:inherit;font-weight:700;color:#4b5b72;display:inline-flex;gap:6px;align-items:center}
+.pills button.on{background:#fff;color:#173f94;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.pills i{font-style:normal;background:#dfe5ee;color:#4b5b72;border-radius:9px;padding:0 7px;font-size:11.5px}
+.pills button.on i{background:#2f6bff;color:#fff}.pills button.late i{background:#fde3e3;color:#c22b2b}
+.sortl{font-weight:700;color:#29466a;font-size:12.5px}
+.chk{display:inline-flex;gap:6px;align-items:center;font-weight:700;color:#29466a}.chk input{width:17px;height:17px}
+.bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.bulk label{display:inline-flex;gap:6px;align-items:center;font-weight:700;margin-right:4px}.bulk label input{width:18px;height:18px}
+.bp{border:1px solid #d7dde6;border-radius:999px;padding:7px 13px;font:inherit;font-weight:700;color:#9aa6b6;background:#fff}
+.bp.on{background:#173f94;border-color:#173f94;color:#fff}.bp.red{color:#e06d6d}.bp.red.on{background:#c22b2b;border-color:#c22b2b;color:#fff}
+.res{margin:14px 0 8px;color:#5b6b82;font-size:12.5px}.res b{color:#1d2433}
+.tbl{border:1px solid #e3e8f0;border-radius:14px;overflow:hidden}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{font-size:12.5px;color:#5b6b82;text-align:left;font-weight:600;padding:12px 10px;border-bottom:1px solid #e3e8f0;background:#f8fafc}
+td{padding:13px 10px;border-bottom:1px solid #eef1f5;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+tr:nth-child(even) td{background:#fafbfd}tr.pick td{background:#eef4ff!important}
+.num{text-align:right}
+.sel{display:inline-grid;place-items:center;width:26px;height:26px;border:1px solid #cfd6e0;border-radius:6px;color:#64748b;font-size:11.5px;background:#fff}
+tr.pick .sel{background:#2f6bff;border-color:#2f6bff;color:#fff}
+.no{font-weight:800;color:#1d2433}.no small{font-weight:600;color:#64748b}
+.cu{font-weight:700}
+.sub{display:block;color:#64748b;font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis}
+.st{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700}
+.st.requested{background:#fff1dc;color:#b45309}.st.ordered{background:#efe7ff;color:#6d28d9}.st.received{background:#dcfce7;color:#15803d}.st.cancelled{background:#eef1f6;color:#5d667a}
+.prog{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:11.5px;font-weight:600;color:#64748b}
+.track{width:56px;height:6px;border-radius:4px;background:#e8ecf3;overflow:hidden}.track i{display:block;height:100%;background:#16a34a;border-radius:4px}
+.tag{display:inline-block;margin-top:3px;padding:1px 8px;border-radius:11px;font-size:11.5px;font-weight:700}
+.late{background:#fde3e3;color:#c22b2b}.soon{background:#fff0cf;color:#8f5400}
+.po{display:inline-block;border:1px solid #bcd0ff;background:#eef4ff;color:#1d4ed8;border-radius:8px;padding:2px 8px;font-weight:700;font-size:12px}
+.x{display:inline-block;margin-left:4px;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;background:#fff3c4;color:#92400e}
+.act{display:inline-flex;gap:5px}.act span{border:1px solid #cfd6e0;border-radius:8px;padding:4px 9px;font-weight:700;font-size:12px;background:#fff;color:#29466a}
+.act .g{background:#16a34a;border-color:#16a34a;color:#fff}.act .v{background:#6d28d9;border-color:#6d28d9;color:#fff}
+.note{background:#fff;border-radius:12px;padding:14px 18px;line-height:1.85;color:#475569}.note b{color:#1d2433}.note li{margin-left:18px}
+.old{opacity:.95}
+.oldimg{background:#fff;border-radius:14px;padding:14px 16px;color:#475569;line-height:1.8}
+.pop{border:1px solid #e3e8f0;border-radius:14px;padding:14px 16px;margin-top:12px;background:#fbfcfe;display:grid;grid-template-columns:1fr 1fr;gap:6px 24px}
+.pop h4{grid-column:1/-1;font-size:14px}
+.pop dt{color:#64748b;font-size:12px}.pop dd{font-weight:700}
+.pop .f{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="bar">구매 화면 → 발주서 조회 · 작업지시서 조회와 같은 모양으로</div>
+<div class="desc">
+ 구매요청 목록을 <b>발주서 조회와 같은 틀</b>로 바꿉니다: 제목줄 → 설명 → [기간검색 달력 + 검색칸 여러 개] → [상태 알약 · 정렬 · 내 요청만] → [전체 선택 + 선택 처리 버튼] → "조회 결과 N건" → 번호 선택 칸이 있는 표.
+ 위의 요약 카드 4개(요청됨·주문함·필요일 지남·이번 달 입고)는 상태 알약과 겹쳐서 빼고, <b>필요일 지남</b>은 알약 하나로 옮깁니다. 표는 가로 스크롤 없이 한 화면에 들어오게 칸을 줄입니다.<br>
+ <b>A</b>와 <b>B</b>는 "입고·취소 같은 처리 버튼을 어디에 두느냐"만 다릅니다. (가짜 데이터)
+</div>
+<div class="wrap">
+
+ <div class="oldimg"><b>지금</b>: 제목 옆 설명이 길게 붙어 있고, 요약 카드 4개, 검색칸 1개, 기본 체크박스, 칸 12개(요청일·요청자·상태·처리 따로)라 표가 화면보다 넓어 아래 가로 스크롤이 생김. 버튼·알약 모양도 재고관리 쪽 모양이라 발주서 조회와 다름.</div>
+
+ <!-- ===== A ===== -->
+ <div class="lbl"><b>A</b> 발주서 조회 틀 + 맨 끝 "처리" 칸 유지 <em>입고·주문함 표시·취소를 지금처럼 줄에서 바로 누름</em></div>
+ <div class="page">
+  <div class="row"><h2>구매</h2><button class="btn2">새로고침</button></div>
+  <p class="hint">발주서 조회에서 올린 구매요청을 모아 봅니다. 요청을 골라 [구매발주서 만들기]로 구매처에 보내면 "주문함", 물건이 오면 [입고]를 누릅니다.</p>
+  <div class="views"><button class="on">구매요청</button><button>구매발주서</button></div>
+  <div class="tools">
+   <div class="period"><span>기간검색</span><i>📅</i></div>
+   <input placeholder="발주번호 검색"><input placeholder="거래처 검색"><input placeholder="품목 검색"><input placeholder="구매처 검색">
+   <span>전체 6건</span>
+  </div>
+  <div class="tb">
+   <span class="pills"><button class="on">전체 <i>6</i></button><button>요청됨 <i>2</i></button><button>주문함 <i>2</i></button><button>입고됨 <i>2</i></button><button class="late">필요일 지남 <i>2</i></button><button>취소 <i>1</i></button></span>
+   <span class="sortl">정렬</span><span class="pills"><button class="on">요청일순</button><button>필요일순</button></span>
+   <label class="chk"><input type="checkbox"> 내 요청만</label>
+  </div>
+  <div class="bulk">
+   <label><input type="checkbox"> 전체 선택 (2/6)</label>
+   <button class="bp on">선택 1건 구매발주서 만들기</button><button class="bp on">선택 2건 수정</button><button class="bp red on">선택 2건 삭제</button>
+  </div>
+  <div class="res">조회 결과 <b>6</b>건 · 요청일순</div>
+  <div class="tbl"><table>
+   <colgroup><col style="width:56px"><col style="width:112px"><col style="width:104px"><col style="width:14%"><col><col style="width:88px"><col style="width:124px"><col style="width:92px"><col style="width:156px"></colgroup>
+   <thead><tr><th>선택</th><th>발주번호</th><th>진행도</th><th>거래처명</th><th>품목명 · 규격</th><th class="num">수량</th><th>구매발주번호</th><th>필요일</th><th>처리</th></tr></thead>
+   <tbody class="rowsA"></tbody>
+  </table></div>
+ </div>
+
+ <!-- ===== B ===== -->
+ <div class="lbl"><b>B</b> 발주서 조회와 완전히 같게 — 처리 칸 없음 <em>줄을 누르면 상세 팝업이 열리고 거기서 입고·취소</em></div>
+ <div class="page">
+  <div class="row"><h2>구매</h2><button class="btn2">새로고침</button></div>
+  <p class="hint">발주서 조회에서 올린 구매요청을 모아 봅니다. 행을 누르면 상세와 입고·취소가 열립니다.</p>
+  <div class="views"><button class="on">구매요청</button><button>구매발주서</button></div>
+  <div class="tools">
+   <div class="period"><span>기간검색</span><i>📅</i></div>
+   <input placeholder="발주번호 검색"><input placeholder="거래처 검색"><input placeholder="품목 검색"><input placeholder="구매처 검색">
+   <span>전체 6건</span>
+  </div>
+  <div class="tb">
+   <span class="pills"><button class="on">전체 <i>6</i></button><button>요청됨 <i>2</i></button><button>주문함 <i>2</i></button><button>입고됨 <i>2</i></button><button class="late">필요일 지남 <i>2</i></button><button>취소 <i>1</i></button></span>
+   <span class="sortl">정렬</span><span class="pills"><button class="on">요청일순</button><button>필요일순</button></span>
+   <label class="chk"><input type="checkbox"> 내 요청만</label>
+  </div>
+  <div class="bulk">
+   <label><input type="checkbox"> 전체 선택 (0/6)</label>
+   <button class="bp">선택 0건 구매발주서 만들기</button><button class="bp">선택 0건 수정</button><button class="bp red">선택 0건 삭제</button>
+  </div>
+  <div class="res">조회 결과 <b>6</b>건 · 요청일순</div>
+  <div class="tbl"><table>
+   <colgroup><col style="width:56px"><col style="width:116px"><col style="width:110px"><col style="width:15%"><col style="width:24%"><col style="width:11%"><col style="width:96px"><col style="width:126px"><col></colgroup>
+   <thead><tr><th>선택</th><th>발주번호</th><th>진행도</th><th>거래처명</th><th>품목명</th><th>규격</th><th class="num">수량</th><th>구매발주번호</th><th>필요일</th></tr></thead>
+   <tbody class="rowsB"></tbody>
+  </table></div>
+  <div class="pop">
+   <h4>줄을 누르면 → 상세 팝업 (예: 261209-096 3번 · 레이스웨이 조이너)</h4>
+   <dl><dt>거래처 · 프로젝트</dt><dd>(주)가나전기 · 가나산단 증설</dd></dl>
+   <dl><dt>요청</dt><dd>12-22 · 홍길동 · 메모 "급함"</dd></dl>
+   <dl><dt>구매발주서</dt><dd>PO-261222-003 · (주)다라상사</dd></dl>
+   <dl><dt>입고</dt><dd>0 / 500 EA</dd></dl>
+   <div class="f"><span class="act"><span>되돌리기</span><span class="g">입고</span></span></div>
+  </div>
+ </div>
+
+ <div class="note">
+  <b>두 안 모두 같은 것</b>
+  <ul>
+   <li>A는 칸이 많아 규격을 품목명 옆에 붙임(품목명 · 규격 한 칸).</li><li>칸: 선택(번호 버튼) · 발주번호 · <b>진행도</b>(상태 알약 + 입고 막대 "120/100") · 거래처명(아래 작게 프로젝트) · 품목명(아래 작게 요청일·요청자·메모) · 규격 · 수량 · 구매발주번호(아래 작게 구매처) · 필요일(지나면 빨간 "N일 지남").</li>
+   <li>체크박스 대신 발주서 조회처럼 <b>번호 버튼</b>을 눌러 고름. 고른 줄은 파랗게.</li>
+   <li>선택 처리 버튼은 발주서 조회처럼 "선택 N건 …" 알약(고르면 진한 파랑, 삭제는 빨강).</li>
+   <li>쪽 넘기기(20/50/100)는 표 아래로.</li>
+   <li>구매발주서 탭 목록도 같은 틀(검색칸·알약·조회 결과·표 모양)로 맞춤.</li>
+  </ul>
+  <b>앞으로 만드는 메뉴</b>도 이 틀(발주서 조회 기준)로 만들도록 작업 규칙에 적어 둡니다.
+ </div>
+</div>
+<script>
+const R=[
+ {n:1,no:'261210-105',ln:1,st:'ordered',stt:'주문함',rc:0,q:100,u:'EA',cu:'(주)가나전기',pj:'가나산단 증설',it:'행거 너트',sub:'12-22 · 홍길동',sp:'W40*H40',po:'PO-261222-003',vd:'(주)다라상사',need:'12-20',tag:'late',tg:'3일 지남',sel:1},
+ {n:2,no:'261209-096',ln:3,st:'ordered',stt:'주문함',rc:0,q:500,u:'EA',cu:'(주)마바전관',pj:'사아 신청사',it:'레이스웨이 조이너',sub:'12-22 · 홍길동 · 급함',sp:'W70*H40',po:'PO-261222-003',vd:'(주)다라상사',need:'12-26',tag:'soon',tg:'3일 남음',sel:1},
+ {n:3,no:'261211-117',ln:3,st:'requested',stt:'요청됨',rc:0,q:60,u:'EA',cu:'(주)가나전기',pj:'가나전기',it:'전산볼트',sub:'12-21 · 김철수',sp:'3/8 3M',po:'',vd:'최근 (주)다라상사',need:'12-19',tag:'late',tg:'4일 지남'},
+ {n:4,no:'261208-044',ln:2,st:'requested',stt:'요청됨',rc:0,q:20,u:'SET',cu:'자차산업',pj:'자차 물류센터',it:'앵커 세트',sub:'12-21 · 김철수',sp:'M10',po:'',vd:'',need:'12-30',tag:'',tg:''},
+ {n:5,no:'261205-012',ln:1,st:'received',stt:'입고됨',rc:120,q:100,u:'EA',cu:'카타전기',pj:'카타 공장',it:'스프링 너트',sub:'12-18 · 홍길동',sp:'M8',po:'PO-261218-001',vd:'파하금속',need:'12-20',tag:'',tg:'',x:20},
+ {n:6,no:'TEST-01',ln:1,st:'received',stt:'입고됨',rc:60,q:60,u:'M',cu:'시험거래처',pj:'재고 연동 시험',it:'케이블 트레이',sub:'12-17 · 김철수',sp:'W300*H100',po:'PO-261217-002',vd:'파하금속',need:'',tag:'',tg:''},
+];
+const act=r=>r.st==='requested'?'<span class="act"><span class="v">주문함 표시</span><span>취소</span></span>':r.st==='ordered'?'<span class="act"><span class="g">입고</span><span>되돌리기</span></span>':'<span class="act"><span>입고 되돌리기</span></span>';
+const row=(r,a)=>`<tr class="${a&&r.sel?'pick':''}"><td><span class="sel">${r.n}</span></td>
+<td class="no">${r.no} <small>${r.ln}번</small></td>
+<td><span class="st ${r.st}">${r.stt}</span>${r.st==='requested'?'':`<div class="prog"><span class="track"><i style="width:${Math.min(100,Math.round(r.rc/r.q*100))}%"></i></span>${r.rc}/${r.q}</div>`}</td>
+<td><span class="cu">${r.cu}</span><span class="sub">${r.pj}</span></td>
+<td><b>${r.it}</b>${a?` <small style="color:#64748b">${r.sp}</small>`:""}<span class="sub">${r.sub}</span></td>${a?"":`<td>${r.sp}</td>`}
+<td class="num"><b>${r.q}</b> ${r.u}${r.x?`<span class="sub"><span class="x">+${r.x} 재고</span></span>`:''}</td>
+<td>${r.po?`<span class="po">${r.po}</span>`:''}<span class="sub">${r.vd}</span></td>
+<td>${r.need}${r.tag?`<br><span class="tag ${r.tag}">${r.tg}</span>`:''}</td>${a?`<td>${act(r)}</td>`:''}</tr>`;
+document.querySelector('.rowsA').innerHTML=R.map(r=>row(r,1)).join('');
+document.querySelector('.rowsB').innerHTML=R.map(r=>row(r,0)).join('');
+</script>
+</body>
+</html>

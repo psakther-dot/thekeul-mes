@@ -64,7 +64,9 @@ export function Pager({total,page,size,onPage,onSize,top,busy}:{total:number;pag
 
 type FormState={type:'in'|'out'|'adj';itemId:string;qty:string;reason:string;ref:string;memo:string;lineId?:string;newItem?:{item_code:string|null;item_name:string;spec:string;unit:string;kind:'완제품'|'구매품'}};
 
-export default function StockBoard({db,canEdit,orders,lines,cancelled,onChanged,onOpenMaster}:{db:SupabaseClient;canEdit:boolean;orders:Order[];lines:Line[];cancelled:Record<string,unknown>;onChanged?:()=>void;onOpenMaster?:(itemId?:string)=>void}){
+export default function StockBoard({db,canEdit,orders,lines,cancelled,onChanged,onOpenMaster,renderPurchase}:{db:SupabaseClient;canEdit:boolean;orders:Order[];lines:Line[];cancelled:Record<string,unknown>;onChanged?:()=>void;onOpenMaster?:(itemId?:string)=>void;
+ /** 재고 보충 구매요청 창(2026-12-23 시안 purchase-more 1번). 있으면 [🛒 부족 품목 구매요청] 버튼이 보임 */renderPurchase?:(close:(msg?:string)=>void)=>React.ReactNode}){
+ const[buyOpen,setBuyOpen]=useState(false);
  const[items,setItems]=useState<StockItem[]>([]);
  const[moves,setMoves]=useState<Move[]>([]);
  const[allocs,setAllocs]=useState<Alloc[]>([]);
@@ -156,7 +158,7 @@ export default function StockBoard({db,canEdit,orders,lines,cancelled,onChanged,
  let lastDay='';
  return <section className="sk">
   <div className="sk-head"><div><h2>재고관리</h2><p className="hint">완제품·구매품 재고. 작업지시 때 재고에서 쓰기로 한 수량은 "예약"으로 빠지고(가용 = 재고 − 예약), 출고완료하면 자동으로 차감됩니다. 임시저장 발주서는 연동하지 않습니다.</p></div>
-   <div className="sk-head-r">{canEdit&&<><button type="button" className="sk-btn grn" onClick={()=>openForm('in')}>+ 입고</button><button type="button" className="sk-btn" onClick={()=>openForm('out')}>− 출고</button><button type="button" className="sk-btn org" onClick={()=>openForm('adj')}>재고 조정</button>{onOpenMaster&&<button type="button" className="sk-btn" onClick={()=>onOpenMaster()}>품목관리</button>}</>}<button type="button" className="sk-btn ghost" onClick={()=>void load()}>새로고침</button></div></div>
+   <div className="sk-head-r">{canEdit&&<><button type="button" className="sk-btn grn" onClick={()=>openForm('in')}>+ 입고</button><button type="button" className="sk-btn" onClick={()=>openForm('out')}>− 출고</button><button type="button" className="sk-btn org" onClick={()=>openForm('adj')}>재고 조정</button>{onOpenMaster&&<button type="button" className="sk-btn" onClick={()=>onOpenMaster()}>품목관리</button>}</>}{renderPurchase&&<button type="button" className="sk-btn pr-org" title="안전재고보다 적은 품목을 골라 발주서 없이 구매요청" onClick={()=>setBuyOpen(true)}>🛒 부족 품목 구매요청</button>}<button type="button" className="sk-btn ghost" onClick={()=>void load()}>새로고침</button></div></div>
   {msg&&<p className="sk-msg" role="status">{msg}</p>}
   <div className="sk-kpis">
    <button type="button" className="k1" onClick={()=>{setTab('stock');setLvl('all');}}><span><b>재고 품목</b><small>관리 중인 품목 수</small></span><strong>{items.filter(x=>x.active).length}</strong></button>
@@ -188,6 +190,7 @@ export default function StockBoard({db,canEdit,orders,lines,cancelled,onChanged,
   </div>
   {tab==='stock'&&!loading&&<Pager total={rows.length} page={pg} size={size} onPage={setPage} onSize={setSize}/>}
 
+  {buyOpen&&renderPurchase?.(m=>{setBuyOpen(false);if(m)setMsg(m+' 구매 메뉴에서 확인하세요.');})}
   {opened&&!form&&<div className="sk-ov" role="presentation" onClick={()=>setOpenItem(null)}><div className="sk-pop" role="dialog" aria-modal="true" aria-label="재고 품목 상세" onClick={e=>e.stopPropagation()}>
    <div className="sk-pop-h"><h3>{opened.item_name}</h3><span className="sk-sub">{opened.spec}</span>{opened.item_code?<span className="sk-code">{opened.item_code}</span>:<span className="sk-st low">코드 없음</span>}<span className={'sk-kd '+(opened.kind==='구매품'?'buy':'fg')}>{opened.kind}</span>{lv(opened)}<button type="button" className="sk-x" aria-label="닫기" onClick={()=>setOpenItem(null)}>✕</button></div>
    <div className="sk-pop-b">
