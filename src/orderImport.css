@@ -104,3 +104,10 @@
 .oi-orders.oi-table{min-width:760px}
 .oi-foot{bottom:80px}
 .oi-card.is-note .oi-field>span{display:none}
+/* 이미 등록한 발주서에 단가만 넣기(2026-12-27) */
+.oi-pricebox{border:1px solid #bfdbfe;background:#f5f9ff;border-radius:10px;padding:14px 16px;margin:0 0 12px;font-size:14px;line-height:1.6}
+.oi-pricebox small{color:#64748b;font-weight:500;margin-left:6px}
+.oi-pricebox p{margin:4px 0 10px}
+.oi-pricebox .oi-pricebad{color:#b42318;font-weight:700;margin-bottom:4px}
+.oi-pricebox ul{margin:0 0 12px;padding-left:18px;font-size:13px}
+.oi-pricebox li i{font-style:normal;font-weight:700;color:#64748b}

@@ -69,6 +69,9 @@ export function pdfHeader(toks:Tok[],pageWidth:number,hlines?:HLines):{header:Im
   else header[hit[1]]=v;
   found.push(hit[1]);
  }
+ // 전표 번호 = 이카운트 일자 칸 "2026/12/24 - 6"의 6(판매를 넘길 때 원래 주문서와 연결, 2026-12-27). 인쇄 양식 위쪽에 "일자-No."가 찍혀 있을 때만
+ const slip=/(?:^|[(\s])(?:전표|주문)?\s*일자\s*(?:-\s*N[Oo]\.?)?\s*:?\s*(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*-\s*(\d{1,5})(?!\d)/.exec(title);
+ if(slip){header.slipNo=String(Number(slip[4]));header.date=`${slip[1]}-${slip[2].padStart(2,'0')}-${slip[3].padStart(2,'0')}`;found.push('slipNo');}
  for(const L of labels){
   const key=headLabels.find(([l])=>squash(L.s)===squash(l))![1];
   // 값 범위: 같은 단(왼쪽 x가 비슷한) 위·아래 라벨과의 가운데까지, 오른쪽은 같은 높이의 다음 라벨 앞까지

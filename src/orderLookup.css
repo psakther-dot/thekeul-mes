@@ -348,3 +348,8 @@
 /* 재고 칸: 같은 품목 여러 줄 나눠 쓰기(2026-12-22 시안 A) — 일부 부족(주황)·재고부족(빨강) */
 .order-lookup:not(#_) .mes-stock-cell b.mes-stock-tag.is-lack{background:#fff1d6;color:#b45309}
 .order-lookup:not(#_) .mes-stock-cell b.mes-stock-tag.is-short{background:#fee2e2;color:#b91c1c}
+
+/* 담당자별로 보기(2026-12-27 시안 my-orders B): 상태 탭 아래 한 줄. 담당자가 많으면 다음 줄로 넘어감 */
+.order-lookup:not(#_) .mes-manager-row{flex:1 0 100%;display:flex;align-items:center;gap:8px;min-width:0}
+.order-lookup:not(#_) .mes-manager-label{flex:none;font-size:12px;font-weight:650;color:var(--ol-sub)}
+.order-lookup:not(#_) .mes-manager-row .shipment-subtabs{flex-wrap:wrap;height:auto}

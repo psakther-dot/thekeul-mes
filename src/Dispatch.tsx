@@ -26,7 +26,7 @@ const when=(iso?:string|null)=>{if(!iso)return '';const t=new Date(iso);return N
 const dayName=(ymd:string)=>{const[y,m,d]=ymd.split('-').map(Number);return y?`${ymd.slice(5)} (${WD[new Date(y,m-1,d).getDay()]})`:'날짜 없음';};
 const VIEW_KEY='mes-dispatch-view';
 
-export default function DispatchBoard({db,view,start,dispatches,orders,lines,cancellations,role,userId,canProcess,canRequest,refresh,onMessage}:{db:SupabaseClient;view:'list'|'stats';start?:string;dispatches:DispatchRequest[];orders:Order[];lines:Line[];cancellations:Record<string,unknown>;role:string;userId:string;canProcess:boolean;canRequest:boolean;refresh:()=>Promise<unknown>|void;onMessage:(m:string)=>void}){
+export default function DispatchBoard({db,view,start,dispatches,orders,lines,cancellations,role,canDelete,canInvoice,userId,canProcess,canRequest,refresh,onMessage}:{db:SupabaseClient;view:'list'|'stats';start?:string;dispatches:DispatchRequest[];orders:Order[];lines:Line[];cancellations:Record<string,unknown>;role:string;canDelete:boolean;canInvoice:boolean;userId:string;canProcess:boolean;canRequest:boolean;refresh:()=>Promise<unknown>|void;onMessage:(m:string)=>void}){
  const today=ymdOf(new Date()),tomorrow=addDays(today,1),weekEnd=addDays(today,(7-new Date().getDay())%7);
  const st0=start&&S[start]?start:'all',day0:Day=start==='today'||start==='tomorrow'||start==='late'?start:'all';
  const[mode,setMode]=useState<'table'|'days'>(()=>{try{return localStorage.getItem(VIEW_KEY)==='days'?'days':'table';}catch{return 'table';}});
@@ -93,7 +93,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
  }
  // 관리자: 고른 출고요청을 상태와 상관없이 삭제(DB: admin_delete_dispatch_requests). 재고·발주서 출고완료 표시는 바뀌지 않는다.
  async function removePicked(){
-  if(!isAdmin||busy||!picked.length)return;
+  if(!canDelete||busy||!picked.length)return;
   if(!window.confirm(`선택한 출고요청 ${picked.length}건을 삭제합니다.\n\n${picked.map(r=>'- '+(r.no||when(r.d.created_at))+' · '+(S[r.d.status]?.[0]||r.d.status)+' · 품목 '+r.ls.length+'개').join('\n')}\n\n- 진행중·출고완료 상태도 지워지고 되돌릴 수 없습니다(삭제 기록은 따로 남음).\n- 발주서의 출고완료 표시와 재고는 바뀌지 않습니다.\n\n계속할까요?`))return;
   setBusy('bulk');const ph=await photoPaths(picked.map(r=>r.d.id));const {data,error}=await db.rpc('admin_delete_dispatch_requests',{p_ids:picked.map(r=>r.d.id)});
   if(error)setMsg('출고요청 삭제 실패: '+error.message);
@@ -156,7 +156,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
     {canProcess&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={!!busy||!pReq.length} title={pReq.length?undefined:'출고요청 상태인 줄을 고르세요'} onClick={()=>void bulk('confirm')}>선택 {pReq.length}건 출고팀 확인</button>}
     {canProcess&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={!!busy||!pIng.length} title={pIng.length?undefined:'진행중인 줄을 고르세요'} onClick={()=>void bulk('dispatched')}>{busy==='bulk'?'처리 중…':`선택 ${pIng.length}건 출고완료`}</button>}
     <button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={!picked.length} onClick={()=>setDlg({k:'print',ids:picked.map(r=>r.d.id)})}>🖨 선택 {picked.length}건 인쇄</button>
-    {isAdmin&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-admin-delete" disabled={!!busy||!picked.length} title="관리자: 고른 출고요청을 상태와 상관없이 삭제합니다" onClick={()=>void removePicked()}>선택 {picked.length}건 삭제</button>}
+    {canDelete&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-admin-delete" disabled={!!busy||!picked.length} title="관리자: 고른 출고요청을 상태와 상관없이 삭제합니다" onClick={()=>void removePicked()}>선택 {picked.length}건 삭제</button>}
    </div>}
   </div>
   {mode==='days'?<>
@@ -212,7 +212,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
     </div>
     {rejecting&&<div className="dispatch-reject-panel dl-reject"><label htmlFor="dsp-reject">반려 사유 (필수)</label><textarea id="dsp-reject" autoFocus placeholder="예: 배차 불가, 납품지 정보 확인 필요" value={reason} onChange={e=>setReason(e.target.value)}/><div className="dispatch-reject-actions"><button type="button" className="secondary" onClick={()=>{setRejecting(false);setReason('');}}>닫기</button><button type="button" disabled={!!busy||reason.trim().length<2} onClick={()=>void process(d,'reject')}>반려 확정</button></div></div>}
     <div className="dl-pop-f">
-     {isAdmin&&['requested','cancelled','rejected'].includes(d.status)&&<button type="button" className="mes-admin-delete" disabled={!!busy} onClick={()=>void manage(d,'delete')}>삭제</button>}
+     {canDelete&&['requested','cancelled','rejected'].includes(d.status)&&<button type="button" className="mes-admin-delete" disabled={!!busy} onClick={()=>void manage(d,'delete')}>삭제</button>}
      {!gone&&ls.length>0&&<button type="button" className="secondary" onClick={()=>setDlg({k:'print',ids:[d.id]})}>🖨 인쇄</button>}
      {!gone&&canNote&&<button type="button" className="secondary" onClick={()=>setDlg({k:'info',id:d.id})}>{d.method==='vehicle'?'🚚 차량':'📦 송장'}</button>}
      {canEdit(d)&&<button type="button" className="secondary" onClick={()=>setDlg({k:'edit',id:d.id})}>✏️ 수정</button>}
@@ -226,7 +226,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
      {!canProcess&&!canRequest&&<span className="dl-sub">보기 전용</span>}
     </div>
    </div></div>;})(open)}
-  {dlg&&(dlg.k==='print'?<PrintDialog db={db} docs={docsOf(dlg.ids)} onClose={()=>setDlg(null)}/>:(()=>{const r=byId(dlg.id);if(!r)return null;const p={db,d:r.d,lines:r.ls,onClose:()=>setDlg(null),onDone:(m:string)=>{setDlg(null);void after(m);}};
+  {dlg&&(dlg.k==='print'?<PrintDialog db={db} canInvoice={canInvoice} docs={docsOf(dlg.ids)} onClose={()=>setDlg(null)}/>:(()=>{const r=byId(dlg.id);if(!r)return null;const p={db,d:r.d,lines:r.ls,onClose:()=>setDlg(null),onDone:(m:string)=>{setDlg(null);void after(m);}};
    return dlg.k==='info'?<ShipInfoDialog {...p} all={dispatches}/>:dlg.k==='edit'?<EditDialog {...p} maxOf={maxOf(r.d.id)}/>:dlg.k==='undo'?<UndoDialog {...p}/>:<LoadDialog {...p} onPhotos={()=>{loadPhotos();setDetailKey(x=>x+1);}}/>;})())}
  </section>;
 }

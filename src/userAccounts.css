@@ -1,0 +1,32 @@
+/* 사용자계정 관리(더보기, 관리자). 목록은 발주서 조회 틀, 권한은 켜고 끄는 알약 */
+.ua:not(#_) .ua-table{min-width:820px}
+.ua:not(#_) .ua-table col:nth-child(1){width:56px}.ua:not(#_) .ua-table col:nth-child(3){width:16%}.ua:not(#_) .ua-table col:nth-child(4){width:12%}.ua:not(#_) .ua-table col:nth-child(5){width:15%}.ua:not(#_) .ua-table col:nth-child(6){width:15%}.ua:not(#_) .ua-table col:nth-child(7){width:100px}
+.ua:not(#_) .ua-bar{display:inline-block;width:64px;height:6px;border-radius:4px;background:#eef1f6;overflow:hidden;vertical-align:middle;margin-left:8px}
+.ua:not(#_) .ua-bar i{display:block;height:100%;background:#2f6bff;border-radius:4px}
+.ua:not(#_) .ua-st{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;background:#dcfce7;color:#15803d}
+.ua:not(#_) .ua-st.off{background:#fee2e2;color:#b91c1c}.ua:not(#_) .ua-st.adm{background:#e8f0ff;color:#173f94}
+.ua:not(#_) .ua-pre{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:#f7f9fc;border-radius:10px;padding:9px 12px}
+.ua:not(#_) .ua-pre b{font-size:12.5px;margin-right:4px}
+.ua:not(#_) .ua-pre button{height:30px;padding:0 13px;border:0;border-radius:999px;background:#e7edf7;color:#526581;font-size:12.5px;font-weight:650;cursor:pointer}
+.ua:not(#_) .ua-pre button.on{background:#173f94;color:#fff}
+.ua:not(#_) .ua-g{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid #f1f4f8;align-items:center}
+.ua:not(#_) .ua-g:last-child{border-bottom:0}
+.ua:not(#_) .ua-g>b{font-size:13px}.ua:not(#_) .ua-g>b small{display:block;color:#8a97a8;font-weight:600;margin-top:1px}
+.ua:not(#_) .ua-g>div{display:flex;gap:7px;flex-wrap:wrap}
+.ua:not(#_) .ua-t{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 6px;border:1px solid #d5dce7;border-radius:999px;background:#f3f5f9;color:#64748b;font-size:12.5px;font-weight:650;cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+.ua:not(#_) .ua-t i{position:relative;width:36px;height:22px;border-radius:22px;background:#c3cbd8;transition:background .18s;flex:none}
+.ua:not(#_) .ua-t i::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .18s}
+.ua:not(#_) .ua-t.on{background:#e8f0ff;border-color:#b9cffb;color:#173f94}.ua:not(#_) .ua-t.on i{background:#2f6bff}.ua:not(#_) .ua-t.on i::after{transform:translateX(14px)}
+.ua:not(#_) .ua-t.red.on{background:#fff1f1;border-color:#f5c2c2;color:#b91c1c}.ua:not(#_) .ua-t.red.on i{background:#dc2626}
+.ua:not(#_) .ua-t:disabled{cursor:default;opacity:.75}
+.ua:not(#_) .ua-f{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.ua:not(#_) .ua-f label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;color:#475569;margin:0}
+.ua:not(#_) .ua-f input,.ua:not(#_) .ua-f select{height:38px;border:1px solid #dfe5ee;border-radius:8px;padding:0 10px;font:inherit;font-size:13.5px;font-weight:500;background:#fff;width:100%;margin:0}
+.ua:not(#_) .ua-pw{display:flex;gap:6px}
+.ua:not(#_) .ua-log{list-style:none;margin:0;padding:0;border:1px solid #edf0f5;border-radius:10px;max-height:190px;overflow:auto}
+.ua:not(#_) .ua-log li{display:flex;gap:10px;padding:8px 12px;border-bottom:1px solid #f1f4f8;font-size:12.5px}.ua:not(#_) .ua-log li:last-child{border-bottom:0}
+.ua:not(#_) .ua-log span:first-child{color:#64748b;white-space:nowrap}.ua:not(#_) .ua-log span:nth-child(2){flex:1}.ua:not(#_) .ua-log small{color:#94a3b8;white-space:nowrap}
+.ua:not(#_) .ua-red{color:#b91c1c;border-color:#f3c6c6}
+.ua:not(#_) .ua-h{margin:0;font-size:12.5px;font-weight:700;color:#475569;cursor:pointer}
+@media(max-width:1100px){.ua:not(#_) .mes-lookup-scroll{overflow-x:auto!important}}
+@media(max-width:700px){.ua:not(#_) .ua-g,.ua:not(#_) .ua-f{grid-template-columns:1fr}}

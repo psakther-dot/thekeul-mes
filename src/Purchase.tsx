@@ -11,7 +11,7 @@ import PurchaseStats from './PurchaseStats';
 // 발주서 조회 팝업에서 번호 칸으로 고른 품목을 [구매요청] → 확인 창(수량·필요일·메모) → 구매 메뉴에서 요청됨 → 주문함 → 입고됨.
 // 입고 때 재고관리 구매 입고 기록 + 그 발주서 품목에 예약을 고를 수 있다. 재고관리 표에는 "입고 예정"(주문함 중 안 들어온 양).
 // DB: supabase/migrations/20261222090000_purchase_request.sql
-export type PurchaseRow={id:string;order_id:string|null;line_id:string|null;order_no:string;line_no:number|null;customer:string;project:string;item_code:string|null;item_name:string;spec:string;unit:string;qty:number;received_qty:number;need_date:string|null;memo:string;status:'requested'|'ordered'|'received'|'cancelled';stock_item_id:string|null;requested_at:string;requested_by:string|null;requester:string;ordered_at:string|null;orderer:string;received_at:string|null;receiver:string;cancelled_at:string|null;site_address?:string;unit_price:number|null;po_id:string|null;po_no:string|null;vendor_id:string|null;vendor_name:string|null;last_vendor_id:string|null;extra_qty?:number};
+export type PurchaseRow={id:string;order_id:string|null;line_id:string|null;order_no:string;line_no:number|null;customer:string;project:string;item_code:string|null;item_name:string;spec:string;unit:string;qty:number;received_qty:number;need_date:string|null;memo:string;status:'requested'|'ordered'|'received'|'cancelled';stock_item_id:string|null;requested_at:string;requested_by:string|null;requester:string;ordered_at:string|null;orderer:string;received_at:string|null;receiver:string;cancelled_at:string|null;site_address?:string;unit_price:number|null;po_id:string|null;po_no:string|null;vendor_id:string|null;vendor_name:string|null;last_vendor_id:string|null;extra_qty?:number;kind:'buy'|'make';make_vendor:string};
 type StockLite={id:string;item_code:string|null;item_name:string;spec:string;unit:string;kind:string;on_hand:number;reserved:number};
 
 export const PR_STATUS:Record<PurchaseRow['status'],string>={requested:'요청됨',ordered:'주문함',received:'입고됨',cancelled:'취소'};
@@ -21,9 +21,24 @@ const ymd=(t:Date)=>`${t.getFullYear()}-${p2(t.getMonth()+1)}-${p2(t.getDate())}
 const today=()=>ymd(new Date());
 const md=(iso:string|null|undefined)=>{if(!iso)return '';const s=String(iso);if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s.slice(5);const t=new Date(s);return `${p2(t.getMonth()+1)}-${p2(t.getDate())}`;};
 const dayDiff=(d:string)=>Math.round((new Date(d+'T00:00:00').getTime()-new Date(today()+'T00:00:00').getTime())/86400000);
-const norm=(r:PurchaseRow):PurchaseRow=>({...r,qty:Number(r.qty),received_qty:Number(r.received_qty),unit_price:r.unit_price==null?null:Number(r.unit_price)});
+// 구분(2026-12-27 사용자 선택 시안 A, docs/mockup/outsource.html): make = 제작외주. 구분 칸이 없는 옛 DB면 모두 구매
+const norm=(r:PurchaseRow):PurchaseRow=>({...r,kind:r.kind==='make'?'make':'buy',make_vendor:r.make_vendor||'',qty:Number(r.qty),received_qty:Number(r.received_qty),unit_price:r.unit_price==null?null:Number(r.unit_price)});
 const isOpen=(r:PurchaseRow)=>r.status==='requested'||r.status==='ordered';
 const isLate=(r:PurchaseRow)=>isOpen(r)&&!!r.need_date&&dayDiff(r.need_date)<0;
+export const isMake=(r:PurchaseRow)=>r.kind==='make';
+const makerOf=(r:PurchaseRow)=>r.vendor_name||r.make_vendor;
+const stLabel=(r:PurchaseRow)=>isMake(r)&&r.status==='ordered'?'제작중':PR_STATUS[r.status];
+// 완료 체크 때 물어볼 외주품: 아직 다 안 들어온 제작외주(요청됨·제작중)
+export const makeNotIn=(list?:PurchaseRow[])=>(list||[]).filter(r=>isMake(r)&&isOpen(r));
+export type MakeWarn={line_no:number;item_name:string;list:PurchaseRow[]};
+export function MakeNotInDialog({rows,onAnswer}:{rows:MakeWarn[];onAnswer:(ok:boolean)=>void}){
+ useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();onAnswer(false);}};window.addEventListener('keydown',k,true);return()=>window.removeEventListener('keydown',k,true);},[onAnswer]);
+ return <div className="sk sk-ov" role="presentation" onClick={e=>{e.stopPropagation();onAnswer(false);}}><div className="sk-pop is-form pr-mk-ask" role="alertdialog" aria-modal="true" aria-label="외주품 미입고 확인" onClick={e=>e.stopPropagation()}>
+  <div className="sk-pop-h"><h3>외주품이 아직 다 안 들어왔습니다</h3></div>
+  <div className="sk-pop-b"><ul className="pr-mk-l">{rows.map((w,i)=><li key={i}><b>{w.line_no}번 {w.item_name}</b> — {w.list.map(r=>`${makerOf(r)?makerOf(r)+', ':''}${fmt(r.qty)}${r.unit} 중 ${fmt(r.received_qty)} 입고`).join(' / ')}</li>)}</ul><p className="pr-mk-q">그래도 완료로 체크할까요?</p></div>
+  <div className="sk-pop-f"><span className="sk-fill"/><button type="button" className="sk-btn" autoFocus onClick={()=>onAnswer(false)}>아니요</button><button type="button" className="sk-btn pri" onClick={()=>onAnswer(true)}>완료 체크</button></div>
+ </div></div>;
+}
 
 // 발주서 조회 팝업 꼬리표용: 발주서 한 건의 구매요청(취소 제외), 품목(line_id)별
 export function usePurchaseTags(db:SupabaseClient|null|undefined,orderId:string|null|undefined,refreshKey?:unknown){
@@ -36,8 +51,16 @@ export function usePurchaseTags(db:SupabaseClient|null|undefined,orderId:string|
 }
 export function PurchaseTags({list}:{list?:PurchaseRow[]}){
  if(!list?.length)return null;
- return <span className="mes-purchase-tags">{list.map(r=><span key={r.id} className={'mes-purchase-tag '+r.status} title={`구매 ${PR_STATUS[r.status]} · ${r.requester||''} ${md(r.requested_at)}${r.need_date?` · 필요일 ${md(r.need_date)}`:''}${r.memo?` · ${r.memo}`:''}`}>
+ return <span className="mes-purchase-tags">{list.map(r=>isMake(r)?<MakeTag key={r.id} r={r}/>:<span key={r.id} className={'mes-purchase-tag '+r.status} title={`구매 ${PR_STATUS[r.status]} · ${r.requester||''} ${md(r.requested_at)}${r.need_date?` · 필요일 ${md(r.need_date)}`:''}${r.memo?` · ${r.memo}`:''}`}>
   🛒 {r.status==='requested'?'구매 요청됨':r.status==='ordered'?'주문함':'입고'} {fmt(r.status==='received'?r.received_qty:r.qty)}{r.status==='ordered'&&r.received_qty>0?` · 입고 ${fmt(r.received_qty)}`:''}</span>)}</span>;
+}
+
+// 제작외주 알약: 🏭 외주 제작중 100 · 업체 · 12-30 입고예정(지나면 빨간 "N일 지연") + 덜 들어왔으면 초록 "60 입고"
+function MakeTag({r}:{r:PurchaseRow}){
+ const late=isLate(r);const got=r.status==='received';
+ const t=[`${got?'외주 입고':r.status==='ordered'?'외주 제작중':'외주 요청됨'} ${fmt(got?r.received_qty:r.qty)}`,makerOf(r),!got&&r.need_date?(late?`${-dayDiff(r.need_date)}일 지연`:`${md(r.need_date)} 입고예정`):''].filter(Boolean).join(' · ');
+ return <><span className={'mes-purchase-tag is-make '+r.status+(late?' is-late':'')} title={`제작외주 ${stLabel(r)} · ${r.requester||''} ${md(r.requested_at)}${r.need_date?` · 필요일 ${md(r.need_date)}`:''}${r.memo?` · ${r.memo}`:''}`}>🏭 {t}</span>
+  {r.status==='ordered'&&r.received_qty>0&&<span className="mes-purchase-tag received">{fmt(r.received_qty)} 입고</span>}</>;
 }
 
 // 재고관리 "입고 예정": 주문함 상태에서 아직 안 들어온 양(재고 품목별)
@@ -61,21 +84,26 @@ export function usePurchaseNavCounts(db:SupabaseClient|null|undefined,enabled:bo
  return c;
 }
 // 발주서별 구매 상태(2026-12-23 시안 purchase-more 7번): 발주서 조회 목록 품목명 칸 끝 🛒 꼬리표, 작업지시서 상세 품목 줄
-export type OrderPurchaseInfo={req:number;ord:number;done:number;received:number;qty:number};
-export function useOrderPurchases(db:SupabaseClient|null|undefined,enabled:boolean,refreshKey?:unknown){
+export type OrderPurchaseInfo={req:number;ord:number;done:number;received:number;qty:number;mReq:number;mOrd:number;mDone:number;mLate:number};
+export function useOrderPurchases(db:SupabaseClient|null|undefined,enabled:boolean,refreshKey?:unknown,makeOnly=false){
  const[v,setV]=useState<{byOrder:Record<string,OrderPurchaseInfo>;byLine:Record<string,PurchaseRow[]>}>({byOrder:{},byLine:{}});
- useEffect(()=>{if(!db||!enabled)return;let live=true;
-  void db.rpc('list_mes_purchase_requests',{p_order_id:null}).then(({data,error})=>{if(!live||error)return;const byOrder:Record<string,OrderPurchaseInfo>={},byLine:Record<string,PurchaseRow[]>={};
-   for(const r of ((data as PurchaseRow[])||[]).map(norm)){if(r.status==='cancelled'||!r.order_id)continue;const o=byOrder[r.order_id]||={req:0,ord:0,done:0,received:0,qty:0};
-    if(r.status==='requested')o.req++;else if(r.status==='ordered')o.ord++;else o.done++;o.received+=Math.min(r.received_qty,r.qty);o.qty+=r.qty;if(r.line_id)(byLine[r.line_id]||=[]).push(r);}
+ useEffect(()=>{if(!db||!enabled)return;let live=true;/* 1분마다 다시: 다른 PC에서 입고한 것도 켜 둔 화면에 보이게 */
+  const read=()=>void db.rpc('list_mes_purchase_requests',{p_order_id:null}).then(({data,error})=>{if(!live||error)return;const byOrder:Record<string,OrderPurchaseInfo>={},byLine:Record<string,PurchaseRow[]>={};
+   for(const r of ((data as PurchaseRow[])||[]).map(norm)){if(r.status==='cancelled'||!r.order_id||(makeOnly&&!isMake(r)))continue;const o=byOrder[r.order_id]||={req:0,ord:0,done:0,received:0,qty:0,mReq:0,mOrd:0,mDone:0,mLate:0};
+    if(r.line_id)(byLine[r.line_id]||=[]).push(r);
+    if(isMake(r)){if(isLate(r))o.mLate++;if(r.status==='requested')o.mReq++;else if(r.status==='ordered')o.mOrd++;else o.mDone++;continue;}
+    if(r.status==='requested')o.req++;else if(r.status==='ordered')o.ord++;else o.done++;o.received+=Math.min(r.received_qty,r.qty);o.qty+=r.qty;}
    setV({byOrder,byLine});});
-  return()=>{live=false;};},[db,enabled,refreshKey]);
+  read();const timer=setInterval(read,60000);
+  return()=>{live=false;clearInterval(timer);};},[db,enabled,refreshKey,makeOnly]);
  return v;
 }
 export function OrderPurchaseChip({info}:{info?:OrderPurchaseInfo}){
- if(!info)return null;const n=info.req+info.ord+info.done;
+ if(!info)return null;const n=info.req+info.ord+info.done;const m=info.mReq+info.mOrd+info.mDone;
+ const [mc,mt]=info.mLate?['ordered is-late',`외주 지연 ${info.mLate}`]:info.mReq?['requested',`외주 요청됨 ${info.mReq}`]:info.mOrd?['ordered',`외주 제작중 ${info.mOrd}`]:['received','외주 입고 끝'];
  const [cls,t]=info.req?['requested',`요청됨 ${info.req}`]:info.ord?['ordered',`주문함 ${info.ord}`]:['received','입고 끝'];
- return <span className={'mes-purchase-tag mes-purchase-chip '+cls} title={`구매품 ${n}건: 요청됨 ${info.req} · 주문함 ${info.ord} · 입고됨 ${info.done}`}>🛒 {t}</span>;
+ return <>{m>0&&<span className={'mes-purchase-tag mes-purchase-chip is-make '+mc} title={`제작외주 ${m}건: 요청됨 ${info.mReq} · 제작중 ${info.mOrd} · 입고됨 ${info.mDone}${info.mLate?` · 지연 ${info.mLate}`:''}`}>🏭 {mt}</span>}
+  {n>0&&<span className={'mes-purchase-tag mes-purchase-chip '+cls} title={`구매품 ${n}건: 요청됨 ${info.req} · 주문함 ${info.ord} · 입고됨 ${info.done}`}>🛒 {t}</span>}</>;
 }
 
 // 재고 보충 구매요청(2026-12-23 시안 purchase-more 1번): 발주서 없이 재고 품목으로. 처음엔 부족한 품목(안전재고 − 가용 − 입고 예정 > 0)을 골라 둠
@@ -126,33 +154,39 @@ export function PurchaseRequestDialog({db,order,lines,stock,existing,userName,on
  const defNeed=useMemo(()=>{if(!order.due_date)return '';const t=new Date(String(order.due_date).slice(0,10)+'T00:00:00');t.setDate(t.getDate()-3);const d=ymd(t);return d<today()?today():d;},[order.due_date]);
  const[rows,setRows]=useState(()=>Object.fromEntries(lines.map(l=>{const s=stock[l.line_no];const q=Number(l.order_qty)||0;const need=s&&q-s.on_hand>0?q-Math.max(0,s.on_hand):q;return [l.id,{qty:String(Math.max(0,need)||q),need:defNeed}];})) as Record<string,{qty:string;need:string}>);
  const[memo,setMemo]=useState('');const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
+ // [구매 / 제작외주](2026-12-27 시안 outsource ①): 제작외주면 맡길 업체를 적고 재고로 잡지 않음
+ const[kind,setKind]=useState<'buy'|'make'>('buy');const[maker,setMaker]=useState('');const[vnames,setVnames]=useState<string[]>([]);const make=kind==='make';const word=make?'제작외주 요청':'구매요청';
+ useEffect(()=>{if(!make)return;let live=true;void db.rpc('list_mes_purchase_vendors').then(({data})=>{if(live)setVnames(((data as Vendor[])||[]).filter(v=>v.active!==false).map(v=>v.name));});return()=>{live=false;};},[db,make]);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)onClose();};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[busy,onClose]);
  const bad=lines.filter(l=>!(Number(rows[l.id]?.qty)>0));
  async function submit(){
   if(bad.length){setErr(`${bad.map(l=>l.line_no+'번').join(', ')} 품목의 요청 수량을 확인하세요.`);return;}
   setBusy(true);setErr('');
-  const {data,error}=await db.rpc('create_mes_purchase_requests',{p_order_id:order.id,p_items:lines.map(l=>({line_id:l.id,qty:Number(rows[l.id].qty),need_date:rows[l.id].need||null})),p_memo:memo.trim()});
+  const {data,error}=await db.rpc('create_mes_purchase_requests',{p_order_id:order.id,p_items:lines.map(l=>({line_id:l.id,qty:Number(rows[l.id].qty),need_date:rows[l.id].need||null,...(make?{kind,make_vendor:maker.trim()}:{})})),p_memo:memo.trim()});
   setBusy(false);
-  if(error){setErr('구매요청 실패: '+error.message+(/function|does not exist/i.test(error.message)?' (구매 DB가 아직 적용되지 않았을 수 있습니다)':''));return;}
+  if(error){setErr(word+' 실패: '+error.message+(/function|does not exist/i.test(error.message)?' (구매 DB가 아직 적용되지 않았을 수 있습니다)':''));return;}
   onDone(Number(data)||lines.length);
  }
- return <div className="sk sk-ov" role="presentation" onClick={()=>!busy&&onClose()}><div className="sk-pop is-wide" role="dialog" aria-modal="true" aria-label="구매요청" onClick={e=>e.stopPropagation()}>
-  <div className="sk-pop-h"><h3>🛒 구매요청</h3><span className="sk-sub">{order.order_no} · {order.customer||'거래처 미등록'}{order.project?` · ${order.project}`:''} — 요청자 {userName||'나'}</span><button type="button" className="sk-x" aria-label="닫기" onClick={onClose} disabled={busy}>✕</button></div>
+ return <div className="sk sk-ov" role="presentation" onClick={()=>!busy&&onClose()}><div className="sk-pop is-wide" role="dialog" aria-modal="true" aria-label={word} onClick={e=>e.stopPropagation()}>
+  <div className="sk-pop-h"><h3>{make?'🏭':'🛒'} {word}</h3><span className="sk-sub">{order.order_no} · {order.customer||'거래처 미등록'}{order.project?` · ${order.project}`:''} — 요청자 {userName||'나'}</span><button type="button" className="sk-x" aria-label="닫기" onClick={onClose} disabled={busy}>✕</button></div>
   <div className="sk-pop-b">
-   <div className="sk-table"><table><thead><tr><th>No</th><th>품목명 · 규격</th><th className="num">주문 수량</th><th className="num">요청 수량</th><th>단위</th><th>필요일</th><th>재고관리</th></tr></thead><tbody>
+   <div className="pr-kind"><div className="sk-seg" role="group" aria-label="구분"><button type="button" className={make?'':'on'} aria-pressed={!make} onClick={()=>setKind('buy')}>🛒 구매</button><button type="button" className={make?'on':''} aria-pressed={make} onClick={()=>setKind('make')}>🏭 제작외주</button></div>
+    <span className="pr-hint">{make?'업체에 제작을 맡깁니다. 재고로 잡지 않고 발주서·작업지시서에 "외주"로 표시됩니다.':'완제품·자재를 삽니다.'}</span></div>
+   <div className="sk-table"><table><thead><tr><th>No</th><th>품목명 · 규격</th><th className="num">주문 수량</th><th className="num">요청 수량</th><th>단위</th><th>{make?'입고 예정일':'필요일'}</th>{!make&&<th>재고관리</th>}</tr></thead><tbody>
     {lines.map(l=>{const s=stock[l.line_no];const r=rows[l.id];const dup=(existing[l.id]||[]).filter(isOpen).reduce((t,x)=>t+x.qty-x.received_qty,0);
      return <tr key={l.id}><td className="sk-sub">{l.line_no}</td><td><b>{l.item_name}</b> <span className="sk-sub">{l.spec||''}</span>{dup>0&&<span className="pr-dup" title="이미 올린 구매요청(요청됨·주문함) 중 아직 안 들어온 양">이미 요청 {fmt(dup)}</span>}</td>
       <td className="num sk-sub">{fmt(l.order_qty)}</td>
       <td className="num"><input className={'pr-in'+(Number(r.qty)>0?'':' sk-use is-bad')} type="number" min="0" step="any" inputMode="decimal" aria-label={`${l.line_no}번 요청 수량`} value={r.qty} onChange={e=>setRows(p=>({...p,[l.id]:{...p[l.id],qty:e.target.value}}))}/></td>
       <td>{l.order_unit||''}</td>
       <td><input className="pr-date" type="date" aria-label={`${l.line_no}번 필요일`} value={r.need} onChange={e=>setRows(p=>({...p,[l.id]:{...p[l.id],need:e.target.value}}))}/></td>
-      <td>{s?<span className="pr-lk" title="입고 때 이 재고 품목에 구매 입고로 기록할 수 있습니다">재고 품목 · 현재고 {fmt(s.on_hand)}</span>:<span className="pr-lk no" title="품목관리에서 재고 사용을 켜면 입고 때 재고로 잡을 수 있습니다">재고 품목 없음</span>}</td></tr>;})}
+      {!make&&<td>{s?<span className="pr-lk" title="입고 때 이 재고 품목에 구매 입고로 기록할 수 있습니다">재고 품목 · 현재고 {fmt(s.on_hand)}</span>:<span className="pr-lk no" title="품목관리에서 재고 사용을 켜면 입고 때 재고로 잡을 수 있습니다">재고 품목 없음</span>}</td>}</tr>;})}
    </tbody></table></div>
-   <label style={{display:'flex',flexDirection:'column',gap:5,fontWeight:700,fontSize:12.5,margin:0}}>메모 <span className="pr-hint" style={{fontWeight:500}}>구매 담당에게 전할 말(업체, 색상, 급한 이유 등)</span><textarea className="pr-memo-in" maxLength={500} value={memo} placeholder="예) 아연도금 제품으로, 금요일 오전까지 필요" onChange={e=>setMemo(e.target.value)}/></label>
-   <p className="pr-hint">· 요청 수량 처음 값 = 주문 수량 − 지금 재고(재고가 없으면 주문 수량). 필요일 처음 값 = 납기일자 3일 전. 줄마다 고칠 수 있어요.<br/>· 같은 품목을 이미 요청해 둔 게 있으면 "이미 요청 N"이 보입니다(막지는 않음). 이카운트로는 보내지 않습니다.</p>
+   {make&&<label className="pr-maker">맡길 업체 <span className="pr-hint" style={{fontWeight:500}}>몰라도 됩니다(구매발주서를 보낼 때 정해져요)</span><input className="pr-in" list="pr-maker-list" maxLength={100} value={maker} placeholder="업체 이름을 고르거나 적으세요" onChange={e=>setMaker(e.target.value)}/><datalist id="pr-maker-list">{vnames.map(n=><option key={n} value={n}/>)}</datalist></label>}
+   <label style={{display:'flex',flexDirection:'column',gap:5,fontWeight:700,fontSize:12.5,margin:0}}>메모 <span className="pr-hint" style={{fontWeight:500}}>구매 담당에게 전할 말(업체, 색상, 급한 이유 등)</span><textarea className="pr-memo-in" maxLength={500} value={memo} placeholder={make?'예) 도면 보낸 대로, 모서리 용접':'예) 아연도금 제품으로, 금요일 오전까지 필요'} onChange={e=>setMemo(e.target.value)}/></label>
+   <p className="pr-hint">· 요청 수량 처음 값 = 주문 수량 − 지금 재고(재고가 없으면 주문 수량). {make?'입고 예정일':'필요일'} 처음 값 = 납기일자 3일 전. 줄마다 고칠 수 있어요.<br/>· 같은 품목을 이미 요청해 둔 게 있으면 "이미 요청 N"이 보입니다(막지는 않음). 이카운트로는 보내지 않습니다.</p>
    {err&&<p className="sk-warn" role="alert">{err}</p>}
   </div>
-  <div className="sk-pop-f"><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onClose} disabled={busy}>취소</button><button type="button" className="sk-btn pr-org" disabled={busy||!lines.length} onClick={()=>void submit()}>{busy?'저장 중…':`구매요청 ${lines.length}품목`}</button></div>
+  <div className="sk-pop-f"><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onClose} disabled={busy}>취소</button><button type="button" className={'sk-btn '+(make?'pr-teal':'pr-org')} disabled={busy||!lines.length} onClick={()=>void submit()}>{busy?'저장 중…':`${word} ${lines.length}품목`}</button></div>
  </div></div>;
 }
 
@@ -160,15 +194,15 @@ type Filter='all'|'requested'|'ordered'|'received'|'cancelled'|'late';
 // 구매 메뉴
 type Receipt={id:number;qty:number;over_qty:number;extra_qty:number;stocked_qty:number;reserved_qty:number;received_at:string;receiver:string};
 export type PurchaseView='req'|'po'|'vendor'|'stats';
-export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view0='req',start,onGo,onChanged}:{db:SupabaseClient;canManage:boolean;userId:string;onOpenOrder?:(orderId:string)=>void;view?:PurchaseView;start?:string;onGo?:(tab:string,view?:string)=>void;onChanged?:()=>void}){
- const view:PurchaseView=canManage?view0:'req';
+export default function PurchaseBoard({db,canManage,canVendor=canManage,canAsk=true,userId,onOpenOrder,view:view0='req',start,onGo,onChanged}:{db:SupabaseClient;canManage:boolean;canVendor?:boolean;canAsk?:boolean;userId:string;onOpenOrder?:(orderId:string)=>void;view?:PurchaseView;start?:string;onGo?:(tab:string,view?:string)=>void;onChanged?:()=>void}){
+ const view:PurchaseView=view0;/* 볼 수 있는 화면은 메뉴 권한에서 거름(main.tsx) */
  // 입고 기록(2026-12-23 시안 purchase-more 2번): 요청별 입고 횟수, 기록 창, 마지막 입고만 되돌리기
  const[rcCount,setRcCount]=useState<Record<string,number>>({});const[rcOpen,setRcOpen]=useState<PurchaseRow|null>(null);const[rcList,setRcList]=useState<Receipt[]|null>(null);
  const[stockReq,setStockReq]=useState(false);
  const[rows,setRows]=useState<PurchaseRow[]>([]);
  const[stock,setStock]=useState<Record<string,StockLite>>({});
  const[loading,setLoading]=useState(true);const[msg,setMsg]=useState('');const[busy,setBusy]=useState(false);
- const[filter,setFilter]=useState<Filter>('all');
+ const[filter,setFilter]=useState<Filter>('all');const[kindF,setKindF]=useState<'all'|'buy'|'make'>('all');
  // 검색줄(2026-12-23 사용자 선택 시안 A, docs/mockup/purchase-unify.html): 발주서 조회처럼 기간검색(요청일) + 발주번호·거래처·품목·구매처 칸
  const[qNo,setQNo]=useState('');const[qCust,setQCust]=useState('');const[qItem,setQItem]=useState('');const[qVendor,setQVendor]=useState('');
  const[from,setFrom]=useState('');const[to,setTo]=useState('');const[periodOpen,setPeriodOpen]=useState(false);const[sort,setSort]=useState<'req'|'need'>('req');const[mine,setMine]=useState(false);
@@ -181,13 +215,13 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
  const[poDetail,setPoDetail]=useState<string|null>(null);
  // 수정·삭제(2026-12-23 사용자 선택 시안 A, docs/mockup/purchase-edit.html): 모든 줄 체크 → 표 위 선택 바 [구매발주서 만들기][수정][삭제]
  //  요청됨: 다 고침·삭제(관리자·생산관리·요청한 사람) / 주문함: 필요일·메모, 입고 전이면 삭제(관리자·생산관리) / 입고됨: 메모만, 삭제는 입고 되돌리기 먼저 / 취소: 삭제
- type EditVal={item_name:string;spec:string;unit:string;qty:string;need_date:string;memo:string};
+ type EditVal={item_name:string;spec:string;unit:string;qty:string;need_date:string;memo:string;kind:'buy'|'make';make_vendor:string};
  const[edit,setEdit]=useState<Record<string,EditVal>|null>(null);const[delOpen,setDelOpen]=useState(false);
  const mine_=(r:PurchaseRow)=>r.requested_by===userId;
  const canEditRow=(r:PurchaseRow)=>r.status==='requested'?(canManage||mine_(r)):(r.status==='ordered'||r.status==='received')&&canManage;
  const canDelRow=(r:PurchaseRow)=>r.received_qty>0?false:r.status==='requested'||r.status==='cancelled'?(canManage||mine_(r)):r.status==='ordered'&&canManage;
  async function loadVendors(){const {data}=await db.rpc('list_mes_purchase_vendors');const l=(data as Vendor[])||[];setVendors(l);return l;}
- useEffect(()=>{if(!canManage)return;void loadVendors();void loadCompany(db).then(setCompany);},[db,canManage]);// eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(!canManage&&view==='req')return;void loadVendors();void loadCompany(db).then(setCompany);},[db,canManage,view]);// eslint-disable-line react-hooks/exhaustive-deps
  async function load(){
   setLoading(true);
   const [a,b]=await Promise.all([db.rpc('list_mes_purchase_requests',{p_order_id:null}),db.rpc('list_mes_stock')]);
@@ -205,12 +239,13 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
   if(error){setMsg('입고 기록을 불러오지 못했습니다: '+error.message+(/function|does not exist/i.test(error.message)?' (구매 추가 기능 DB가 아직 적용되지 않았을 수 있습니다)':''));setRcOpen(null);return;}
   setRcList(((data as Receipt[])||[]).map(x=>({...x,qty:Number(x.qty),extra_qty:Number(x.extra_qty),stocked_qty:Number(x.stocked_qty),reserved_qty:Number(x.reserved_qty)})));}
  useEffect(()=>{if(!rcOpen)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)setRcOpen(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[rcOpen,busy]);
- useEffect(()=>{setPage(0);},[filter,qNo,qCust,qItem,qVendor,from,to,sort,mine]);
+ useEffect(()=>{setPage(0);},[filter,kindF,qNo,qCust,qItem,qVendor,from,to,sort,mine]);
  useEffect(()=>{if(!recv)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)setRecv(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[recv,busy]);
  const cnt=(s:PurchaseRow['status'])=>rows.filter(r=>r.status===s).length;
  const has=(v:unknown[],q:string)=>!q.trim()||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
- const searched=useMemo(()=>rows.filter(r=>(!mine||r.requested_by===userId)&&has([r.order_no],qNo)&&has([r.customer,r.project],qCust)&&has([r.item_name,r.spec,r.memo],qItem)&&has([r.vendor_name,r.po_no],qVendor)
+ const found=useMemo(()=>rows.filter(r=>(!mine||r.requested_by===userId)&&has([r.order_no],qNo)&&has([r.customer,r.project],qCust)&&has([r.item_name,r.spec,r.memo],qItem)&&has([r.vendor_name,r.make_vendor,r.po_no],qVendor)
   &&(!from||String(r.requested_at).slice(0,10)>=from)&&(!to||String(r.requested_at).slice(0,10)<=to)),[rows,mine,userId,qNo,qCust,qItem,qVendor,from,to]);// eslint-disable-line react-hooks/exhaustive-deps
+ const searched=useMemo(()=>kindF==='all'?found:found.filter(r=>r.kind===kindF),[found,kindF]);
  const inTab=(r:PurchaseRow,k:Filter)=>k==='all'?r.status!=='cancelled':k==='late'?isLate(r):r.status===k;
  const list=useMemo(()=>{const f=searched.filter(r=>inTab(r,filter));
   return sort==='need'?[...f].sort((x,y)=>(x.need_date||'9999').localeCompare(y.need_date||'9999')):f;},[searched,filter,sort]);// eslint-disable-line react-hooks/exhaustive-deps
@@ -218,21 +253,21 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
  const pageRows=list.slice(pg*size,(pg+1)*size);
  const picked=rows.filter(r=>sel.has(r.id));const pickedReq=picked.filter(r=>r.status==='requested');
  const pickedEdit=picked.filter(canEditRow);const pickedDel=picked.filter(canDelRow);
- function openEdit(){setEdit(Object.fromEntries(pickedEdit.map(r=>[r.id,{item_name:r.item_name,spec:r.spec||'',unit:r.unit||'',qty:String(r.qty),need_date:r.need_date||'',memo:r.memo||''}])));}
+ function openEdit(){setEdit(Object.fromEntries(pickedEdit.map(r=>[r.id,{item_name:r.item_name,spec:r.spec||'',unit:r.unit||'',qty:String(r.qty),need_date:r.need_date||'',memo:r.memo||'',kind:r.kind,make_vendor:r.make_vendor}])));}
  const editRows=edit?rows.filter(r=>edit[r.id]):[];
  const editBad=editRows.filter(r=>r.status==='requested'&&(!edit![r.id].item_name.trim()||!(Number(edit![r.id].qty)>0)));
  async function saveEdit(){
   if(!edit||editBad.length)return;
-  const items=editRows.map(r=>{const v=edit[r.id];return r.status==='requested'?{id:r.id,item_name:v.item_name.trim(),spec:v.spec.trim(),unit:v.unit.trim(),qty:v.qty,need_date:v.need_date,memo:v.memo.trim()}:r.status==='ordered'?{id:r.id,need_date:v.need_date,memo:v.memo.trim()}:{id:r.id,memo:v.memo.trim()};});
+  const items=editRows.map(r=>{const v=edit[r.id];const k={kind:v.kind,make_vendor:v.make_vendor.trim()};return r.status==='requested'?{...k,id:r.id,item_name:v.item_name.trim(),spec:v.spec.trim(),unit:v.unit.trim(),qty:v.qty,need_date:v.need_date,memo:v.memo.trim()}:r.status==='ordered'?{...k,id:r.id,need_date:v.need_date,memo:v.memo.trim()}:{id:r.id,memo:v.memo.trim()};});
   setBusy(true);const {data,error}=await db.rpc('update_mes_purchase_requests',{p_items:items});setBusy(false);
   if(error){setMsg('수정 실패: '+error.message+(/function|does not exist/i.test(error.message)?' (구매 수정 DB가 아직 적용되지 않았을 수 있습니다)':''));return;}
-  setEdit(null);setMsg(`구매요청 ${Number(data)||items.length}개를 고쳤습니다.`);void load();
+  setEdit(null);setMsg(`구매요청 ${Number(data)||items.length}개를 고쳤습니다.`);void load();changed();
  }
  async function delPicked(){
   const ids=pickedDel.map(r=>r.id);if(!ids.length)return;
   setBusy(true);const {data,error}=await db.rpc('delete_mes_purchase_requests',{p_ids:ids});setBusy(false);
   if(error){setMsg('삭제 실패: '+error.message+(/function|does not exist/i.test(error.message)?' (구매 수정 DB가 아직 적용되지 않았을 수 있습니다)':''));return;}
-  setDelOpen(false);setSel(p=>new Set([...p].filter(id=>!ids.includes(id))));setMsg(`구매요청 ${Number(data)||ids.length}개를 지웠습니다.`);setPoKey(k=>k+1);void load();
+  setDelOpen(false);setSel(p=>new Set([...p].filter(id=>!ids.includes(id))));setMsg(`구매요청 ${Number(data)||ids.length}개를 지웠습니다.`);setPoKey(k=>k+1);void load();changed();
  }
  useEffect(()=>{if(!edit&&!delOpen)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy){setEdit(null);setDelOpen(false);}};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[edit,delOpen,busy]);
  async function act(r:PurchaseRow,action:'order'|'unorder'|'cancel'){
@@ -240,7 +275,7 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
   if(ask&&!window.confirm(ask))return;
   setBusy(true);const {error}=await db.rpc('set_mes_purchase_status',{p_id:r.id,p_action:action});setBusy(false);
   setMsg(error?'처리 실패: '+error.message:action==='order'?`${r.item_name} → 주문함`:action==='unorder'?`${r.item_name} → 요청됨으로 되돌림`:`${r.item_name} 구매요청을 취소했습니다.`);
-  void load();
+  void load();changed();
  }
  // 입고 되돌리기(2026-12-22 사용자 요청): 입고 전체 취소 → 주문함, 재고에 더한 양은 "구매 입고 취소"로 빼고 찜한 양도 풂
  async function unreceive(r:PurchaseRow){
@@ -255,7 +290,7 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
  }
  // 입고할 재고 품목: 요청 때 찾아 둔 것, 없으면 지금 다시 찾기(그사이 품목관리에서 재고 사용을 켰을 수 있음)
  const stockFor=(r:PurchaseRow)=>(r.stock_item_id?stock[r.stock_item_id]:undefined)||(matchStock(Object.values(stock) as unknown as StockItem[],r.item_code,r.item_name,r.spec,r.unit) as unknown as StockLite|undefined);
- function openRecv(r:PurchaseRow){const has=!!stockFor(r);setRecv({r,qty:String(Math.max(0,r.qty-r.received_qty)),toStock:has,reserve:has&&!!r.line_id,extra:true});}
+ function openRecv(r:PurchaseRow){const has=!!stockFor(r);const st=has&&!isMake(r);/* 외주품은 그 발주서로 바로 나가므로 재고 기록은 꺼 둔 채로 */setRecv({r,qty:String(Math.max(0,r.qty-r.received_qty)),toStock:st,reserve:st&&!!r.line_id,extra:true});}
  // 이번 입고 중 주문보다 더 온 양(앞서 이미 넘친 건 빼고)과 주문분
  const overOf=(r:PurchaseRow,n:number)=>Math.max(0,r.received_qty+n-r.qty)-Math.max(0,r.received_qty-r.qty);
  const STOCK_UNITS=['M','EA','SET'];
@@ -277,14 +312,14 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
  // 화면 틀(2026-12-23 사용자 선택 시안 A, docs/mockup/purchase-unify.html): 발주서 조회·작업지시서 조회와 같은 클래스(order-lookup·mes-lookup-*·shipment-*)를 그대로 쓴다.
  //  sk는 입고·수정·삭제·구매발주서 창(sk-pop) 모양 때문에 같이 둔다. 맨 끝 "처리" 칸(입고·주문함 표시·취소)은 그대로.
  return <section className="order-lookup mes-lookup-section sk pr pr-lookup">
-  <div className="row"><h2>{({req:'구매요청',po:'구매발주서',vendor:'구매처',stats:'구매 현황'} as const)[view]}</h2><span className="pr-title-acts">{view==='req'&&<button type="button" className="secondary pr-stock-btn" onClick={()=>setStockReq(true)}>🛒 재고 보충 요청</button>}<button type="button" className="secondary" onClick={()=>{void load();setPoKey(k=>k+1);void loadVendors();}}>새로고침</button></span></div>
+  <div className="row"><h2>{({req:'구매요청',po:'구매발주서',vendor:'구매처',stats:'구매 현황'} as const)[view]}</h2><span className="pr-title-acts">{view==='req'&&canAsk&&<button type="button" className="secondary pr-stock-btn" onClick={()=>setStockReq(true)}>🛒 재고 보충 요청</button>}<button type="button" className="secondary" onClick={()=>{void load();setPoKey(k=>k+1);void loadVendors();}}>새로고침</button></span></div>
   <p className="hint">{({req:'발주서 조회에서 올린 구매요청과 재고 보충 요청을 모아 봅니다. 요청을 골라 [구매발주서 만들기]로 구매처에 보내면 "주문함", 물건이 오면 [입고]를 누릅니다(재고관리에 구매 입고로 기록). 이카운트로는 보내지 않습니다.',
    po:'구매처에 보낸 구매발주서입니다. 납품 요청일이 지났는데 다 안 들어온 것은 "납품 지연"에 모입니다. 번호를 누르면 상세·다시 보내기.',
    vendor:'구매발주서를 보내는 구매처의 담당·팩스·이메일. 구매발주서를 보낸 적이 있는 곳은 지우지 않고 숨깁니다(지난 발주서는 그대로).',
    stats:'구매발주서 기준으로 품목별로 어디서 얼마에 샀는지, 달마다 얼마를 샀는지 봅니다. 엑셀(CSV)로 내보낼 수 있습니다. 이카운트로는 보내지 않습니다.'} as const)[view]}</p>
   {msg&&<p className="sk-msg" role="status">{msg}</p>}
   {view==='po'?<PurchaseOrderList db={db} canManage={canManage} company={company} setCompany={setCompany} refreshKey={poKey} onMsg={setMsg} onOpenPo={setPoDetail} start={start}/>
-  :view==='vendor'?<VendorBoard db={db} canManage={canManage} onMsg={m=>{setMsg(m);void loadVendors();}}/>
+  :view==='vendor'?<VendorBoard db={db} canManage={canVendor} onMsg={m=>{setMsg(m);void loadVendors();}}/>
   :view==='stats'?<PurchaseStats db={db} rows={rows} refreshKey={poKey}/>:<>
   <div className="mes-lookup-tools mes-lookup-multifilter">
    <div className="mes-lookup-period-filter">
@@ -307,6 +342,7 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
    <span>전체 {rows.length.toLocaleString()}건</span>
   </div>
   <div className="shipment-toolbar">
+   <div className="shipment-subtabs" role="group" aria-label="구분">{([['all','전체'],['buy','🛒 구매'],['make','🏭 제작외주']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(kindF===k?' active':'')} aria-pressed={kindF===k} onClick={()=>setKindF(k)}>{t} <span className="shipment-pill-count">{found.filter(r=>r.status!=='cancelled'&&(k==='all'||r.kind===k)).length}</span></button>)}</div>
    <div className="shipment-subtabs" role="group" aria-label="상태">{TABS.map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(filter===k?' active':'')+(k==='late'?' pr-late-pill':'')} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{t} <span className="shipment-pill-count">{searched.filter(r=>inTab(r,k)).length}</span></button>)}</div>
    <div className="mes-lookup-group-tools">
     <div className="mes-lookup-sort" role="group" aria-label="정렬 방법"><span>정렬</span><div className="shipment-subtabs">{([['req','요청일순'],['need','필요일순']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(sort===k?' active':'')} aria-pressed={sort===k} onClick={()=>setSort(k)}>{t}</button>)}</div></div>
@@ -315,8 +351,8 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
    <div className="shipment-bulk">
     <label><input type="checkbox" checked={list.length>0&&list.every(r=>sel.has(r.id))} disabled={!list.length} onChange={e=>setSel(e.target.checked?new Set([...sel,...list.map(r=>r.id)]):new Set())}/> 전체 선택 ({picked.length}/{list.length})</label>
     {canManage&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!pickedReq.length} title={pickedReq.length?'요청됨 줄로 구매발주서를 만듭니다':'요청됨 줄을 고르세요'} onClick={()=>setPoOpen(true)}>선택 {pickedReq.length}건 구매발주서 만들기</button>}
-    <button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!pickedEdit.length} title={pickedEdit.length?undefined:'고칠 수 있는 줄을 고르세요'} onClick={openEdit}>선택 {pickedEdit.length}건 수정</button>
-    <button type="button" className="shipment-status-pill shipment-bulk-pill mes-admin-delete" disabled={busy||!pickedDel.length} title={pickedDel.length?undefined:'지울 수 있는 줄을 고르세요(입고된 줄은 입고 되돌리기 먼저)'} onClick={()=>setDelOpen(true)}>선택 {pickedDel.length}건 삭제</button>
+    {(canManage||canAsk)&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!pickedEdit.length} title={pickedEdit.length?undefined:'고칠 수 있는 줄을 고르세요'} onClick={openEdit}>선택 {pickedEdit.length}건 수정</button>}
+    {(canManage||canAsk)&&<button type="button" className="shipment-status-pill shipment-bulk-pill mes-admin-delete" disabled={busy||!pickedDel.length} title={pickedDel.length?undefined:'지울 수 있는 줄을 고르세요(입고된 줄은 입고 되돌리기 먼저)'} onClick={()=>setDelOpen(true)}>선택 {pickedDel.length}건 삭제</button>}
    </div>
   </div>
   <div className="pr-resline"><div className="mes-lookup-result">조회 결과 <strong>{list.length.toLocaleString()}</strong>건 <span>· {sort==='need'?'필요일순':'요청일순'}</span></div>{!loading&&list.length>0&&<Pager top total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>}</div>
@@ -325,11 +361,11 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
    <tbody>{loading?<tr><td colSpan={9} className="mes-lookup-empty">불러오는 중…</td></tr>:!pageRows.length?<tr><td colSpan={9} className="mes-lookup-empty">{rows.length?'조건에 맞는 구매요청이 없습니다.':'아직 구매요청이 없습니다. 발주서 조회에서 발주서를 열고 품목 번호를 고른 뒤 [구매요청]을 누르세요.'}</td></tr>:pageRows.map((r,i)=>{const on=sel.has(r.id);const n0=pg*size+i+1;const pct=r.qty>0?Math.min(100,Math.round(r.received_qty/r.qty*100)):0;return <tr key={r.id} className={'mes-lookup-row'+(on?' is-selected':'')}>
     <td className="mes-lookup-select-cell"><button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n0}번 ${r.item_name} ${on?'선택 해제':'선택'}`} title={`${n0}번 구매요청 선택`} onClick={()=>setSel(p=>{const n=new Set(p);on?n.delete(r.id):n.add(r.id);return n;})}>{n0}</button></td>
     <td>{!r.order_id&&!r.order_no?<span className="pr-stocktag" title="발주서 없이 재고를 채우려고 올린 요청">재고 보충</span>:r.order_id&&onOpenOrder?<button type="button" className="mes-lookup-link" title="발주서 열기" onClick={()=>onOpenOrder(r.order_id!)}>{r.order_no}</button>:<b>{r.order_no}</b>}{r.line_no?<small className="pr-sub-i"> {r.line_no}번</small>:null}</td>
-    <td className="mes-lookup-progress-cell"><span className="mes-order-state-cell" title={[r.ordered_at&&`주문 ${r.orderer} ${md(r.ordered_at)}`,r.received_at&&`입고 ${r.receiver} ${md(r.received_at)}`,r.cancelled_at&&`취소 ${md(r.cancelled_at)}`].filter(Boolean).join(' · ')||undefined}><span className={'mes-order-state pr-'+r.status}>{PR_STATUS[r.status]}</span>{(r.status==='ordered'||r.status==='received')&&<small><span className={'mes-lookup-progress'+(r.received_qty>=r.qty?' pr-full':'')}><span className="mes-lookup-progress-track" role="progressbar" aria-label={`${r.item_name} 입고`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={{width:pct+'%'}}/></span><strong>{fmt(r.received_qty)}/{fmt(r.qty)}</strong></span>{(rcCount[r.id]||0)>1&&<span className="pr-rc-n">{rcCount[r.id]}번 입고</span>}</small>}</span></td>
+    <td className="mes-lookup-progress-cell"><span className="mes-order-state-cell" title={[r.ordered_at&&`주문 ${r.orderer} ${md(r.ordered_at)}`,r.received_at&&`입고 ${r.receiver} ${md(r.received_at)}`,r.cancelled_at&&`취소 ${md(r.cancelled_at)}`].filter(Boolean).join(' · ')||undefined}><span className={'mes-order-state pr-'+r.status+(isMake(r)?' is-make':'')}>{isMake(r)?'🏭 ':''}{stLabel(r)}</span>{(r.status==='ordered'||r.status==='received')&&<small><span className={'mes-lookup-progress'+(r.received_qty>=r.qty?' pr-full':'')}><span className="mes-lookup-progress-track" role="progressbar" aria-label={`${r.item_name} 입고`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={{width:pct+'%'}}/></span><strong>{fmt(r.received_qty)}/{fmt(r.qty)}</strong></span>{(rcCount[r.id]||0)>1&&<span className="pr-rc-n">{rcCount[r.id]}번 입고</span>}</small>}</span></td>
     <td className="mes-lookup-customer">{r.customer}{r.project&&<small className="pr-sub">{r.project}</small>}</td>
     <td><b>{r.item_name}</b>{r.spec&&<small className="pr-sub-i"> {r.spec}</small>}<small className="pr-sub pr-memo" title={r.memo||undefined}>{[md(r.requested_at),r.requester,r.memo].filter(Boolean).join(' · ')}</small></td>
     <td className="mes-lookup-num"><b>{fmt(r.qty)}</b> <small>{r.unit}</small>{(r.extra_qty||0)>0&&<small className="pr-sub"><span className="pr-extra">+{fmt(r.extra_qty!)} 재고</span></small>}</td>
-    <td>{r.po_id&&r.po_no?<><button type="button" className="pr-po" title="구매발주서 상세 열기" onClick={()=>setPoDetail(r.po_id)}>{r.po_no}</button>{r.vendor_name&&<small className="pr-sub">{r.vendor_name}</small>}</>:r.status==='requested'&&r.last_vendor_id&&vendors.find(v=>v.id===r.last_vendor_id)?<small className="pr-sub" title="이 품목을 마지막으로 산 구매처">최근 {vendors.find(v=>v.id===r.last_vendor_id)!.name}</small>:null}</td>
+    <td>{r.po_id&&r.po_no?<><button type="button" className="pr-po" title="구매발주서 상세 열기" onClick={()=>setPoDetail(r.po_id)}>{r.po_no}</button>{r.vendor_name&&<small className="pr-sub">{r.vendor_name}</small>}</>:isMake(r)&&r.make_vendor?<small className="pr-sub" title="요청할 때 적은 맡길 업체">맡길 업체 {r.make_vendor}</small>:r.status==='requested'&&r.last_vendor_id&&vendors.find(v=>v.id===r.last_vendor_id)?<small className="pr-sub" title="이 품목을 마지막으로 산 구매처">최근 {vendors.find(v=>v.id===r.last_vendor_id)!.name}</small>:null}</td>
     <td className="mes-lookup-due">{need(r)}</td>
     <td><span className="sk-acts" style={{justifyContent:'flex-start',flexWrap:'wrap'}}>
      {r.status==='requested'&&canManage&&<button type="button" className="sk-btn sm pr-vio" disabled={busy} onClick={()=>void act(r,'order')}>주문함 표시</button>}
@@ -355,7 +391,7 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
   {edit&&<div className="sk-ov" role="presentation" onClick={()=>!busy&&setEdit(null)}><div className="sk-pop is-form pr-edit" role="dialog" aria-modal="true" aria-label="구매요청 수정" onClick={e=>e.stopPropagation()}>
    <div className="sk-pop-h"><h3>✏️ 구매요청 {editRows.length}개 수정</h3><button type="button" className="sk-x" aria-label="닫기" onClick={()=>!busy&&setEdit(null)}>✕</button></div>
    <div className="sk-pop-b">
-    <table className="pr-edit-t"><thead><tr><th>발주번호</th><th>품목명</th><th>규격</th><th className="num">수량</th><th>단위</th><th>필요일</th><th>메모</th></tr></thead><tbody>
+    <table className="pr-edit-t"><thead><tr><th>발주번호</th><th>품목명</th><th>규격</th><th className="num">수량</th><th>단위</th><th>필요일</th><th>구분</th><th>메모</th></tr></thead><tbody>
      {editRows.map(r=>{const v=edit[r.id];const set=(k:keyof EditVal,x:string)=>setEdit(p=>p&&({...p,[r.id]:{...p[r.id],[k]:x}}));const all=r.status==='requested';const nd=r.status!=='received';
       const bad=all&&(!v.item_name.trim()||!(Number(v.qty)>0));
       return <tr key={r.id} className={bad?'is-bad':''}><td className="sk-sub">{r.order_no}{r.line_no?` ${r.line_no}번`:''}<span className={'pr-st '+r.status} style={{marginLeft:6}}>{PR_STATUS[r.status]}</span></td>
@@ -364,9 +400,10 @@ export default function PurchaseBoard({db,canManage,userId,onOpenOrder,view:view
        <td className="num">{all?<input className="pr-in is-num" aria-label="수량" type="number" min="0" step="any" inputMode="decimal" value={v.qty} onChange={e=>set('qty',e.target.value)}/>:fmt(r.qty)}</td>
        <td>{all?<input className="pr-in is-unit" aria-label="단위" value={v.unit} onChange={e=>set('unit',e.target.value)}/>:r.unit}</td>
        <td>{nd?<input className="pr-in" aria-label="필요일" type="date" value={v.need_date} onChange={e=>set('need_date',e.target.value)}/>:<span className="sk-sub">{r.need_date?md(r.need_date):''}</span>}</td>
+       <td>{nd&&r.order_id?<><select className="pr-in" aria-label="구분" value={v.kind} onChange={e=>set('kind',e.target.value)}><option value="buy">구매</option><option value="make">제작외주</option></select>{v.kind==='make'&&<input className="pr-in pr-mk-in" aria-label="맡길 업체" placeholder="맡길 업체" maxLength={100} value={v.make_vendor} onChange={e=>set('make_vendor',e.target.value)}/>}</>:<span className="sk-sub">{isMake(r)?'제작외주':'구매'}</span>}</td>
        <td><input className="pr-in" aria-label="메모" value={v.memo} maxLength={500} onChange={e=>set('memo',e.target.value)}/></td></tr>;})}
     </tbody></table>
-    <p className="sk-sub pr-edit-note">주문함은 구매처에 이미 보내서 필요일·메모만, 입고됨은 메모만 고칩니다.{pickedEdit.length<picked.length?` 고른 줄 중 ${picked.length-pickedEdit.length}개는 고칠 수 없어 뺐습니다(취소된 줄이거나 권한 없음).`:''}</p>
+    <p className="sk-sub pr-edit-note">주문함은 구매처에 이미 보내서 필요일·구분·메모만, 입고됨은 메모만 고칩니다.{pickedEdit.length<picked.length?` 고른 줄 중 ${picked.length-pickedEdit.length}개는 고칠 수 없어 뺐습니다(취소된 줄이거나 권한 없음).`:''}</p>
    </div>
    <div className="sk-pop-f">{editBad.length>0&&<span className="pr-edit-warn">품목명과 수량(0보다 크게)을 확인하세요</span>}<span className="sk-fill"/><button type="button" className="sk-btn" disabled={busy} onClick={()=>setEdit(null)}>닫기</button><button type="button" className="sk-btn pri" disabled={busy||editBad.length>0} onClick={()=>void saveEdit()}>{busy?'저장 중…':'저장'}</button></div>
   </div></div>}

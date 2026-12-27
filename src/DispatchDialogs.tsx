@@ -176,15 +176,15 @@ export function PhotoPanel({db,id,photos,canAdd,isAdmin,onChanged}:{db:SupabaseC
 }
 
 // 1. 인쇄
-export function PrintDialog({db,docs,onClose}:{db:SupabaseClient;docs:PrintDoc[];onClose:()=>void}){
- const[kind,setKind]=useState<'inv'|'load'>('inv');const[money,setMoney]=useState(true);const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
+export function PrintDialog({db,docs,canInvoice,onClose}:{db:SupabaseClient;canInvoice:boolean;docs:PrintDoc[];onClose:()=>void}){
+ const[kind,setKind]=useState<'inv'|'load'>(canInvoice?'inv':'load');const[money,setMoney]=useState(true);const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
  const[data,setData]=useState<{company:Awaited<ReturnType<typeof loadCompany>>;prices:Awaited<ReturnType<typeof fetchPrices>>}|null>(null);
  useEffect(()=>{let live=true;void Promise.all([loadCompany(db),fetchPrices(db,[...new Set(docs.flatMap(x=>x.lines.map(l=>l.line_id)))])]).then(([company,prices])=>{if(live)setData({company,prices});});return()=>{live=false;};},[db]);// eslint-disable-line react-hooks/exhaustive-deps
  const has=!!data&&Object.values(data.prices).some(p=>p.unit_price||p.amount);
  function print(){if(!data)return;setBusy(true);const w=openPrintWindow();const body=docs.map(x=>kind==='inv'?invoiceHtml(x,data.company,money&&has?data.prices:null):loadSheetHtml(x)).join('');
   if(!writeDispatchPrint(w,(kind==='inv'?'거래명세서 ':'상차표 ')+titleOf(docs[0].lines),body)){setErr('인쇄 창이 막혔습니다. 브라우저에서 팝업을 허용해 주세요.');setBusy(false);return;}onClose();}
  return <Pop title="🖨 인쇄" sub={docs.length>1?`출고요청 ${docs.length}건`:titleOf(docs[0].lines)} onClose={onClose} busy={busy} foot={<><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onClose}>취소</button><button type="button" className="sk-btn pri" disabled={!data||busy} onClick={print}>{data?'인쇄':'불러오는 중…'}</button></>}>
-  <div className="dsp-pick" role="group" aria-label="무엇을 인쇄할까요">{([['inv','거래명세서','거래처에 주는 종이 · 서명 칸'],['load','상차표','실을 때 보는 종이 · 큰 글씨']] as const).map(([k,t,s])=><button key={k} type="button" className={kind===k?'on':''} aria-pressed={kind===k} onClick={()=>setKind(k)}><b>{t}</b><small>{s}</small></button>)}</div>
+  <div className="dsp-pick" role="group" aria-label="무엇을 인쇄할까요">{([['inv','거래명세서','거래처에 주는 종이 · 서명 칸'],['load','상차표','실을 때 보는 종이 · 큰 글씨']] as const).filter(x=>canInvoice||x[0]!=='inv').map(([k,t,s])=><button key={k} type="button" className={kind===k?'on':''} aria-pressed={kind===k} onClick={()=>setKind(k)}><b>{t}</b><small>{s}</small></button>)}</div>
   {kind==='inv'&&<div className="dsp-chips" role="group" aria-label="금액"><button type="button" className={'shipment-status-pill'+(money&&has?' active':'')} aria-pressed={money&&has} disabled={!has} onClick={()=>setMoney(true)}>금액 넣기</button><button type="button" className={'shipment-status-pill'+(!money||!has?' active':'')} aria-pressed={!money||!has} onClick={()=>setMoney(false)}>금액 빼기</button>{data&&!has&&<small className="sk-sub">등록된 단가가 없거나 단가를 볼 권한이 없습니다.</small>}</div>}
   {kind==='inv'&&data&&!data.company.name&&<p className="sk-warn">우리 회사 정보가 비어 있습니다. 구매 → 구매발주서의 [회사 정보]에서 한 번 넣으세요.</p>}
   {err&&<p className="sk-warn" role="alert">{err}</p>}

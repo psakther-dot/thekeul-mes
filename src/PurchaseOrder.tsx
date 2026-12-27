@@ -103,8 +103,12 @@ export const priceKey=(r:{item_code:string|null;item_name:string;spec:string;uni
 export function lastPriceOf(all:PurchaseRow[],r:PurchaseRow){
  const k=priceKey(r);return all.filter(x=>x.id!==r.id&&x.po_id&&x.unit_price!=null&&x.status!=='cancelled'&&priceKey(x)===k).sort((a,b)=>String(b.ordered_at||'').localeCompare(String(a.ordered_at||'')))[0];
 }
+const sameName=(a:string,b:string)=>a.replace(/\s/g,'').toLowerCase()===b.replace(/\s/g,'').toLowerCase();
+const vlistHas=(l:Vendor[],n:string)=>l.some(x=>sameName(x.name,n));
 export function PurchaseOrderDialog({db,picked,vendors,company,onVendorsChanged,onClose,onDone,all=[]}:{db:SupabaseClient;picked:PurchaseRow[];vendors:Vendor[];company:Company;onVendorsChanged:()=>Promise<Vendor[]>;onClose:()=>void;onDone:(msg:string)=>void;all?:PurchaseRow[]}){
- const guess=useMemo(()=>{const c=new Map<string,number>();for(const r of picked)if(r.last_vendor_id)c.set(r.last_vendor_id,(c.get(r.last_vendor_id)||0)+1);return [...c.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';},[picked]);
+ // 제작외주는 요청 때 적은 맡길 업체를 구매처로 먼저 고른다
+ const makers=[...new Set(picked.map(r=>r.make_vendor).filter(Boolean))];const missMaker=makers.filter(n=>!vlistHas(vendors,n));
+ const guess=useMemo(()=>{const mv=vendors.find(x=>x.active!==false&&picked.some(r=>r.make_vendor&&sameName(r.make_vendor,x.name)));if(mv)return mv.id;if(picked.some(r=>r.make_vendor))return '';/* 맡길 업체가 구매처에 없으면 다른 곳을 미리 고르지 않음 */const c=new Map<string,number>();for(const r of picked)if(r.last_vendor_id)c.set(r.last_vendor_id,(c.get(r.last_vendor_id)||0)+1);return [...c.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';},[picked,vendors]);
  const[vendorId,setVendorId]=useState(guess&&vendors.some(v=>v.id===guess)?guess:'');
  const[vlist,setVlist]=useState(vendors);
  const[edit,setEdit]=useState<null|'new'|'edit'>(vendors.length?null:'new');
@@ -145,9 +149,10 @@ export function PurchaseOrderDialog({db,picked,vendors,company,onVendorsChanged,
     <div className="po-f"><label>구매처</label>
      {edit?<VendorForm db={db} initial={edit==='edit'?v:null} onCancel={()=>setEdit(null)} onSaved={async id=>{const l=await onVendorsChanged();setVlist(l);setVendorId(id);setEdit(null);}}/>
      :<><select value={vendorId} onChange={e=>{if(e.target.value==='__new'){setEdit('new');return;}setVendorId(e.target.value);}}>
-       <option value="">구매처 고르기…</option>{vlist.filter(x=>x.active!==false||x.id===vendorId).map(x=><option key={x.id} value={x.id}>{x.name}{x.id===guess?' (최근에 산 곳)':''}</option>)}<option value="__new">+ 새 구매처 등록</option></select>
+       <option value="">구매처 고르기…</option>{vlist.filter(x=>x.active!==false||x.id===vendorId).map(x=><option key={x.id} value={x.id}>{x.name}{makers.some(n=>sameName(n,x.name))?' (맡길 업체)':x.id===guess?' (최근에 산 곳)':''}</option>)}<option value="__new">+ 새 구매처 등록</option></select>
       {v&&<div className="po-vcard"><button type="button" className="po-link" onClick={()=>setEdit('edit')}>고치기</button><b>{v.name}</b>{v.cust_cd&&<small className="sk-sub"> (이카운트 {v.cust_cd})</small>}<br/>{[v.contact&&`담당 ${v.contact}`,v.phone&&`☎ ${v.phone}`].filter(Boolean).join(' · ')||<small className="sk-sub">담당자·전화 없음</small>}<br/>{v.fax?`📠 ${v.fax}`:<small className="sk-sub">팩스 없음</small>} · {v.email?`✉ ${v.email}`:<small className="sk-sub">이메일 없음</small>}</div>}</>}
     </div>
+    {missMaker.length>0&&<small className="sk-sub">요청에 적힌 맡길 업체 "{missMaker.join(', ')}"은(는) 구매처에 없습니다. "+ 새 구매처 등록"으로 넣을 수 있어요.</small>}
     <div className="po-row"><div className="po-f"><label>납품 요청일</label><input type="date" value={deliver} onChange={e=>setDeliver(e.target.value)}/></div>
      <div className="po-f"><label>납품 장소</label><select value={placeKind} onChange={e=>setPlaceKind(e.target.value as 'factory'|'site'|'etc')}><option value="factory">당사 공장</option>{sites.length>0&&<option value="site">현장 직송</option>}<option value="etc">직접 입력</option></select></div></div>
     {placeKind==='site'&&<small className="sk-sub">{sites[0]}{sites.length>1?` 외 ${sites.length-1}곳(여러 현장이면 직접 입력 추천)`:''}</small>}

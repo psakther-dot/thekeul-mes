@@ -2,10 +2,11 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import './fieldWorkOrder.css';
 import './workOrderList.css';
 import {useBackLayer} from './backNav';
+import ManagerPills,{managerLabel,managerMatch,type ManagerFilter} from './ManagerPills';
 import {isShipCode} from './shipCode';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {useOrderStock,StockCell,shareStock,shareLabel} from './orderStock';
-import {PurchaseTags,type PurchaseRow} from './Purchase';
+import {PurchaseTags,MakeNotInDialog,isMake,makeNotIn,type MakeWarn,type PurchaseRow} from './Purchase';
 
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;special_note?:string;order_remark?:string;customer_contact?:string;our_contact?:string;freight_terms?:string;site_address?:string};
 type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;thickness:string;treatment:string;order_qty:number;order_unit:string;production_unit:string;factor:number;item_note?:string};
@@ -44,6 +45,9 @@ type Props={
  onDelete?:(orderIds:string[])=>Promise<boolean>;
  // 작업지시 취소(작업지시 전으로 되돌리기): 작업지시 권한 계정만, 완료 체크한 품목이 하나도 없는 작업지시서만
  onReturn?:(orderIds:string[])=>Promise<boolean>;
+ canPrint?:boolean;
+ /** 담당자별로 보기(발주서 조회와 같은 값, 2026-12-27) */
+ managers?:ManagerFilter;
  // 2026-12-14 공정 등록 폐지: 완료 체크 모드. 공정·실적 대신 품목 완료 여부(출하팀·관리자만 체크)를 보여준다. 화면 양식은 그대로.
  doneMode?:{ready:Record<string,{at:string;name:string}>;canCheck:boolean;setReady:(lineIds:string[],ready:boolean)=>Promise<void>};
 };
@@ -75,7 +79,7 @@ type Sort=keyof typeof sorts;
 const groupKey='mes-workorder-group-customer';
 
 export default function FieldWorkOrder(props:Props){
- const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage,workNotes,noneReasons,onDelete,onReturn,doneMode,stockUse,db,linePurchases}=props;
+ const {orders,lines,matchingLines,stages,names,corrections,search,onSearch,assignedStage,worker,done,remaining,record,correct,refresh,initialOrderId,initialStage,workNotes,noneReasons,onDelete,onReturn,doneMode,stockUse,db,linePurchases,canPrint=true,managers}=props;
  const stockOf=(line:Line)=>Number(stockUse?.[line.id]||0);
  const makeQty=(line:Line)=>(Number(line.order_qty)-stockOf(line))/Number(line.factor);
  const dm=!!doneMode;
@@ -213,7 +217,7 @@ export default function FieldWorkOrder(props:Props){
   return {completed,pending,state,percent:group.length?Math.floor(completed/group.length*100):0};
  };
  const summary=summarize(items);
- const baseRows=orders.flatMap(item=>{
+ const everyRows=orders.flatMap(item=>{
   const group=groups.get(item.id);
   if(!group?.some(line=>matchingIds.has(line.id)))return [];
   if((from&&(!item.due_date||item.due_date<from))||(to&&(!item.due_date||item.due_date>to)))return [];
@@ -222,6 +226,7 @@ export default function FieldWorkOrder(props:Props){
   if(qItem.trim()&&!group.some(line=>has(line.item_name+' '+(line.spec||''),qItem)))return [];
   return [{order:item,count:group.filter(line=>!isSkip(line)).length,...summarize(group)}];
  });
+ const baseRows=everyRows.filter(row=>managerMatch(managers,row.order.our_contact));
  // 거래처 선택 목록(현재 공정·검색 조건 기준, 가나다순)
  const customerCounts=new Map<string,number>();
  for(const row of baseRows)customerCounts.set(row.order.customer,(customerCounts.get(row.order.customer)??0)+1);
@@ -261,11 +266,15 @@ export default function FieldWorkOrder(props:Props){
   try{if(await onDelete(delRows.map(row=>row.order.id)))setDelPicked(new Set());}
   finally{lock.current=false;setBusy(false);}
  }
- async function markReady(ids:string[],on:boolean,label:string){
-  if(!doneMode||!ids.length||lock.current)return;
+ // 아직 다 안 들어온 제작외주를 완료 체크하면 한 번 물어봄(막지는 않음, 2026-12-27 시안 outsource ④)
+ const[makeAsk,setMakeAsk]=useState<{rows:MakeWarn[];answer:(ok:boolean)=>void}|null>(null);
+ async function markReady(ids:string[],on:boolean,label:string):Promise<boolean>{
+  if(!doneMode||!ids.length||lock.current)return false;
+  if(on){const warn=ids.flatMap(id=>{const l=lines.find(x=>x.id===id),list=makeNotIn(linePurchases?.[id]);return l&&list.length?[{line_no:l.line_no,item_name:l.item_name,list}]:[];});
+   if(warn.length){const go=await new Promise<boolean>(answer=>setMakeAsk({rows:warn,answer}));setMakeAsk(null);if(!go)return false;}}
   lock.current=true;setBusy(true);
-  try{await doneMode.setReady(ids,on);setStatus(`${ids.length}품목 ${label}했습니다.`);setPicked(new Set());}
-  catch(e){setStatus('완료 체크를 저장하지 못했습니다: '+(e instanceof Error?e.message:String(e)));}
+  try{await doneMode.setReady(ids,on);setStatus(`${ids.length}품목 ${label}했습니다.`);setPicked(new Set());return true;}
+  catch(e){setStatus('완료 체크를 저장하지 못했습니다: '+(e instanceof Error?e.message:String(e)));return false;}
   finally{lock.current=false;setBusy(false);}
  }
  async function returnPicked(){
@@ -277,7 +286,7 @@ export default function FieldWorkOrder(props:Props){
  function openOrdersComplete(){
   const ids=completeRows.map(row=>row.order.id);
   if(!ids.length)return;
-  if(dm){const lineIds=ids.flatMap(id=>completable(id).map(line=>line.id));if(window.confirm(`작업지시서 ${ids.length}건의 남은 품목 ${lineIds.length}개를 모두 완료로 체크할까요?\n\n${completeRows.map(r=>'- '+r.order.order_no+' '+r.order.customer).join('\n')}`))void markReady(lineIds,true,'완료 체크').then(()=>setPickedOrders(new Set()));return;}
+  if(dm){const lineIds=ids.flatMap(id=>completable(id).map(line=>line.id));if(window.confirm(`작업지시서 ${ids.length}건의 남은 품목 ${lineIds.length}개를 모두 완료로 체크할까요?\n\n${completeRows.map(r=>'- '+r.order.order_no+' '+r.order.customer).join('\n')}`))void markReady(lineIds,true,'완료 체크').then(ok=>{if(ok)setPickedOrders(new Set());});return;}
   open({kind:'orders',orderId:'',stage,orderIds:ids,entries:ids.flatMap(id=>completable(id).map(line=>({line,quantity:left(line)})))});
  }
  async function submitOrders(action:Action){
@@ -353,7 +362,7 @@ export default function FieldWorkOrder(props:Props){
   const stockCol=dm||list.some(hasStock);
   const head=all?['No.','품목명','두께','규격','단위','수량',...(stockCol?['재고']:[]),...cols.map(code=>names[code])]:['No.','품목명','두께','규격','단위','수량',...(stockCol?['재고']:[]),'적요'];
   const body=list.map(line=>{
-   const base='<td class="c">'+line.line_no+'</td><td><b>'+esc(line.item_name)+'</b>'+(noneReasons?.[line.id]?' ['+esc(noneReasons[line.id])+']':'')+(line.treatment?'<br><small>'+esc(line.treatment)+'</small>':'')+noteOf(line)+'</td><td class="c">'+esc(line.thickness||'')+'</td><td>'+esc(line.spec||'')+'</td><td class="c">'+esc(line.production_unit||'')+'</td><td class="c q">'+qtyOf(line)+'</td>'+(stockCol?'<td class="c">'+(hasStock(line)?'<span class="stk">'+(dm?shareLabel(stockShare[line.line_no])||'재고있음':'재고있음')+'</span>':'')+'</td>':'');
+   const base='<td class="c">'+line.line_no+'</td><td><b>'+esc(line.item_name)+'</b>'+(linePurchases?.[line.id]?.some(isMake)?' <span class="stk">외주</span>':'')+(noneReasons?.[line.id]?' ['+esc(noneReasons[line.id])+']':'')+(line.treatment?'<br><small>'+esc(line.treatment)+'</small>':'')+noteOf(line)+'</td><td class="c">'+esc(line.thickness||'')+'</td><td>'+esc(line.spec||'')+'</td><td class="c">'+esc(line.production_unit||'')+'</td><td class="c q">'+qtyOf(line)+'</td>'+(stockCol?'<td class="c">'+(hasStock(line)?'<span class="stk">'+(dm?shareLabel(stockShare[line.line_no])||'재고있음':'재고있음')+'</span>':'')+'</td>':'');
    if(all)return '<tr>'+base+cols.map(code=>{if(!stagesOf(line).includes(code))return '<td class="c none">—</td>';const d=round(done(line.id,code));return doneAt(line,code)?'<td class="c ok">완료</td>':'<td class="r">'+(d>0?esc(format(d)):'')+'</td>';}).join('')+'</tr>';
    return '<tr>'+base+'<td>'+esc(line.item_note||'')+'</td></tr>';
   }).join('');
@@ -479,6 +488,7 @@ export default function FieldWorkOrder(props:Props){
    <div className="fw-toolbar">
     <div className="fw-toolbar-main" role="group" aria-label="공정 상태">
     <span className="fw-state-tabs">{(Object.keys(states) as (keyof typeof states)[]).map(key=><button key={key} type="button" className={listState===key?'':'secondary'} aria-pressed={listState===key} onClick={()=>setListState(key)}>{stateLabel[key]} <span className="fw-filter-count">{counts[key]}</span></button>)}</span>
+    {managers&&<ManagerPills look="work" filter={managers} contacts={everyRows.filter(row=>listState==='all'||row.state===listState).map(row=>row.order.our_contact)}/>}
     <div className="fw-sortbar">
     <div className="fw-sort" role="group" aria-label="정렬 방법"><span className="fw-sort-label">정렬</span>
      <span className="fw-sort-tabs">{(Object.keys(sorts) as Sort[]).map(key=><button key={key} type="button" className={sort===key?'':'secondary'} aria-pressed={sort===key} onClick={()=>setSort(key)}>{sorts[key]}</button>)}</span><label className="fw-group-check" title="거래처별로 묶어서 보기(납기순과 함께 쓸 수 있음)"><input type="checkbox" checked={byCustomer} onChange={e=>setByCustomer(e.target.checked)}/> 거래처별</label>
@@ -504,7 +514,7 @@ export default function FieldWorkOrder(props:Props){
     </div>}
     </div>}
    </div>
-   <div className="fw-list-result">조회 결과 <strong>{listRows.length.toLocaleString()}</strong>건 <span>· {byCustomer?'거래처별 · ':''}{sorts[sort]}</span></div>
+   <div className="fw-list-result">조회 결과 <strong>{listRows.length.toLocaleString()}</strong>건 <span>· {managerLabel(managers)}{byCustomer?'거래처별 · ':''}{sorts[sort]}</span></div>
    <div className="fw-scroll fw-list" ref={listRef}>
     {/* 2026-12-22 사용자 요청: 발주서 조회 목록과 같은 칸 순서·모양(시안 docs/mockup/workorder-list.html). 선택·진행도·거래처명·프로젝트명·품목명(요약)·납기일자 */}
     <table className="mes-lookup-table fw-list-v2" aria-label="작업지시서 목록"><colgroup>{['62px','118px','118px','180px','26%','','118px'].map((w,i)=><col key={i} style={w?{width:w}:undefined}/>)}</colgroup>
@@ -557,7 +567,7 @@ export default function FieldWorkOrder(props:Props){
    <button type="button" className="fw-modal-close" aria-label="작업지시서 상세 닫기" title="닫기" disabled={busy} onClick={()=>setOrderId('')}>✕</button>
    {!dm&&workerBar}
   <div className="fw-paper">
-   <div className="fw-paper-nav"><button type="button" className={'secondary fw-full-toggle'+(full?' is-on':'')} aria-pressed={full} onClick={()=>setFullMode(!full)}>{full?'전체화면 끄기':'⛶ 전체화면'}</button><button type="button" className="secondary fw-print" onClick={printOrder} title={dm?'작업지시서를 인쇄합니다':'지금 보고 있는 공정 기준으로 작업지시서를 인쇄합니다'}>🖨 인쇄</button></div>
+   <div className="fw-paper-nav"><button type="button" className={'secondary fw-full-toggle'+(full?' is-on':'')} aria-pressed={full} onClick={()=>setFullMode(!full)}>{full?'전체화면 끄기':'⛶ 전체화면'}</button>{canPrint&&<button type="button" className="secondary fw-print" onClick={printOrder} title={dm?'작업지시서를 인쇄합니다':'지금 보고 있는 공정 기준으로 작업지시서를 인쇄합니다'}>🖨 인쇄</button>}</div>
    <div className="fw-title"><span><b>TK</b> 더클이엔지</span><strong>작업지시서</strong><span>{order.order_no}</span></div>
    {/* 위쪽 표(2026-12-21 사용자 선택 시안 1, docs/mockup/workorder-detail.html): 펼치기 없이 담당자·현장주소·운임을 바로, 납기는 늦으면 빨강+N일 지남, 특이사항 줄은 노랗게 */}
    {(()=>{const dd=order.due_date?Math.round((new Date(order.due_date+'T00:00:00').getTime()-new Date(new Date().toDateString()).getTime())/86400000):null;return <table className="fw-paper-meta"><colgroup><col style={{width:'12%'}}/><col style={{width:'38%'}}/><col style={{width:'12%'}}/><col/></colgroup><tbody>
@@ -632,5 +642,6 @@ export default function FieldWorkOrder(props:Props){
   </div>
   <p role="status">{status}</p>
   </section></div>}
+  {makeAsk&&<MakeNotInDialog rows={makeAsk.rows} onAnswer={makeAsk.answer}/>}
  </>;
 }

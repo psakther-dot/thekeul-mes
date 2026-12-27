@@ -261,3 +261,23 @@
 /* 구매 현황·출고 현황: 막대 그림자 없애고 합계 줄 여백을 위 줄과 같게 */
 .order-lookup:not(#_).pr-lookup .pr-bars .pr-bar{box-shadow:none!important}
 .order-lookup:not(#_).pr-lookup .pr-mt-sum td{padding:9px 7px 9px 9px}
+
+/* 제작외주(2026-12-27 사용자 선택 시안 A, docs/mockup/outsource.html): 청록 = 외주 */
+.mes-purchase-tags .mes-purchase-tag.is-make{display:inline-block;white-space:normal;word-break:keep-all;max-width:100%}/* 좁은 칸에서는 두 줄로 */
+.mes-purchase-tag.is-make{background:#ccfbf1;color:#0f766e;border-color:#5eead4}
+.mes-purchase-tag.is-make.requested{background:#fff;border-style:dashed}
+.mes-purchase-tag.is-make.received{background:#e8f7ee;color:#15803d;border-color:#bfe8cd}
+.mes-purchase-tag.is-make.is-late{background:#fde3e3;color:#c22b2b;border-color:#f5b5b5;border-style:solid}
+.order-lookup:not(#_).pr-lookup .mes-order-state.is-make.pr-ordered{background:#ccfbf1;color:#0f766e}
+.sk:not(#_) .pr-kind{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.sk:not(#_) .pr-kind .sk-seg button{font-size:13px;padding:8px 16px}
+.sk:not(#_) .pr-maker{display:flex;flex-direction:column;gap:5px;font-weight:700;font-size:12.5px;margin:0}
+.sk:not(#_) .pr-maker .pr-in{width:100%;max-width:360px;text-align:left}
+.sk:not(#_) .sk-btn.pr-teal{background:#0d9488;border-color:#0d9488;color:#fff}
+.sk:not(#_) .sk-btn.pr-teal:disabled{opacity:.5}
+.sk:not(#_) .pr-mk-in{margin-top:4px}
+.sk:not(#_) .sk-pop.is-form.pr-mk-ask{width:min(460px,94vw)}
+.sk:not(#_) .pr-mk-l{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:40vh;overflow:auto;font-size:14px}
+.sk:not(#_) .pr-mk-q{margin:10px 0 0;font-size:14px}
+.sk:not(#_) .pr-edit-t th{white-space:nowrap}
+.sk:not(#_) .pr-edit-t select.pr-in,.sk:not(#_) .pr-edit-t .pr-mk-in{text-align:left;width:100%;min-width:110px}

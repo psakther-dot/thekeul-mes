@@ -214,3 +214,8 @@
 .field-work:not(#_):has(>.fw-list) .fw-scroll.fw-list{margin-top:0!important}
 .field-work:not(#_) .fw-list .fw-list-v2 thead th{height:42px;padding-top:0!important;padding-bottom:0!important;vertical-align:middle}
 .field-work:not(#_):has(>.fw-list) .fw-lookup-filters{margin-top:15px!important}
+
+/* 담당자별로 보기(2026-12-27 시안 my-orders B): 발주서 조회와 같은 줄 */
+.field-work:not(#_):has(>.fw-list) .mes-manager-row{flex:1 0 100%;display:flex;align-items:center;gap:8px;min-width:0}
+.field-work:not(#_):has(>.fw-list) .mes-manager-label{flex:none;font-size:12px;font-weight:650;color:var(--wl-sub)}
+.field-work:not(#_):has(>.fw-list) .fw-toolbar-main .mes-manager-row .fw-state-tabs{flex-wrap:wrap;height:auto;min-height:40px}

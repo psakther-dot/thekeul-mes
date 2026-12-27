@@ -244,8 +244,8 @@ export function StockInstructDialog({db,targets,skipped,onCancel,onConfirm}:{db:
   if(live){setStock(list);setData(ds);setUse(init);if(st.error)setErr('재고 정보를 불러오지 못해 재고 사용 없이 작업지시합니다.');}
  })();return()=>{live=false;};},[db,targets]);
  const find=(l:DItem)=>matchStock(stock,l.code,l.name,l.spec,l.unit);
- // 가용 넘침 검사(같은 재고 품목을 여러 줄에서 쓰는 경우 합계로)
- const over=useMemo(()=>{const sum=new Map<string,number>();for(const d of data||[])d.lines.forEach((l,i)=>{const x=find(l);const n=Number(use[d.id]?.[i]||0);if(x&&n>0)sum.set(x.id,(sum.get(x.id)||0)+n);});return stock.filter(x=>(sum.get(x.id)||0)>x.on_hand-x.reserved+1e-9).map(x=>x.item_name+(x.spec?' '+x.spec:''));},[data,use,stock]);
+ // 가용 넘침 검사(같은 재고 품목을 여러 줄에서 쓰는 경우 합계로). 이번에 쓰는 품목만 본다 — 이미 가용이 마이너스인 다른 품목 때문에 작업지시가 막히던 것 고침(2026-12-27)
+ const over=useMemo(()=>{const sum=new Map<string,number>();for(const d of data||[])d.lines.forEach((l,i)=>{const x=find(l);const n=Number(use[d.id]?.[i]||0);if(x&&n>0)sum.set(x.id,(sum.get(x.id)||0)+n);});return stock.filter(x=>sum.has(x.id)&&sum.get(x.id)!>x.on_hand-x.reserved+1e-9).map(x=>x.item_name+(x.spec?' '+x.spec:''));},[data,use,stock]);
  const bad=(data||[]).some(d=>d.lines.some((l,i)=>{const n=Number(use[d.id]?.[i]||0);return !Number.isFinite(n)||n<0||n>Number(l.qty);}));
  const stockLines=(data||[]).reduce((n,d)=>n+d.lines.filter((l,i)=>Number(use[d.id]?.[i]||0)>0).length,0);
  return <div className="sk sk-ov" role="presentation" onClick={onCancel}><div className="sk-pop is-wide" role="dialog" aria-modal="true" aria-label="작업지시 확인" onClick={e=>e.stopPropagation()}>

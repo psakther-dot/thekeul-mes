@@ -3,6 +3,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import './orderImport.css';
 import {emptyHeader,emptyLine,type ImportHeader,type ImportLine} from './ecountPaste';
 import {applyMatch,type Cand} from './ecountMatch';
+import {won} from './orderPrices';
 import {readEcountPdf,sameEcountOrder} from './ecountPdf';
 
 // 발주서 등록: 이카운트 주문서를 인쇄 → "PDF로 저장"한 파일을 넣으면 읽어서 MES 발주서로 등록한다(2026-12-13부터 PDF만, 붙여넣기·캡처 글자 인식은 뺌).
@@ -12,7 +13,7 @@ import {readEcountPdf,sameEcountOrder} from './ecountPdf';
 // DB: supabase/migrations/20261210090000_ecount_order_import.sql (import_ecount_sales_order)
 
 const headFields:[keyof ImportHeader,string,boolean?][]=[
- ['number','이카운트 주문NO',true],['po','발주번호',true],['date','일자'],['due','납기일자'],
+ ['number','이카운트 주문NO',true],['po','발주번호',true],['date','일자'],['slipNo','전표 번호(일자 뒤 숫자)'],['due','납기일자'],
  ['customer','거래처명',true],['customerCode','거래처코드'],['project','프로젝트'],['projectCode','프로젝트코드'],
  ['ourContact','거래처담당자(삼인)'],['customerContact','주문담당자(매출처)'],['purchase','발주서등록'],['warehouse','출하창고'],
  ['freight','운임부담여부'],['remark','비고'],['address','현장주소'],['special','특이사항'],
@@ -32,7 +33,11 @@ type Ord={
  warn:string;                    // 중복 등 등록을 막는 문제
  done:string;                    // 등록된 MES 발주번호
  fail:string;                    // 등록 실패 사유
+ price?:PriceFill;               // 이미 등록된 주문이면 단가만 넣을 수 있는지(2026-12-27)
 };
+// DB: supabase/migrations/20261227230000_order_price_fill.sql (fill_mes_order_prices)
+type PriceFill={order_no:string;total:number;fill:number;change:number;same:number;blank:number;slip:boolean;applied?:boolean;diffs:{side:'pdf'|'mes';no:number;name:string;spec:string;qty:string}[]};
+const canFill=(x:Ord)=>!!x.price&&!x.price.applied&&x.price.fill+x.price.change>0;
 let seq=0;
 const newOrd=(src:string,header:ImportHeader=emptyHeader(),lines:ImportLine[]=[emptyLine()]):Ord=>({key:'o'+(++seq),src,header,lines,checks:lines.map(()=>[]),fixes:lines.map(()=>({fixed:[],was:{}})),cands:lines.map(()=>[]),note:'',warn:'',done:'',fail:''});
 const usedLines=(o:Ord)=>o.lines.filter(l=>Object.values(l).some(v=>v.trim()));
@@ -88,6 +93,20 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
   }catch{/* 등록할 때 DB에서 다시 확인한다 */}
   return '';
  }
+ // 이미 등록된 주문이면 PDF의 단가를 MES 품목과 맞춰 본다(넣지는 않음)
+ async function priceCheck(x:Ord):Promise<PriceFill|undefined>{
+  if(!db||!x.warn||!x.header.number||!usedLines(x).length)return undefined;
+  const {data,error}=await db.rpc('fill_mes_order_prices',{p_header:x.header,p_lines:usedLines(x),p_apply:false});
+  return error?undefined:data as PriceFill;
+ }
+ async function fillPrices(list:Ord[]){
+  if(!db||busy||!list.length)return;
+  if(!window.confirm(`이미 등록한 발주서 ${list.length}건에 단가만 넣을까요?\n\n`+list.map(x=>`· ${x.price!.order_no} ${x.header.customer}: 새로 ${x.price!.fill}줄`+(x.price!.change?`, 바꿈 ${x.price!.change}줄`:'')+(x.price!.diffs.length?` (안 맞는 줄은 빼고)`:'')).join('\n')+'\n\n수량·납기·작업지시는 바뀌지 않습니다.'))return;
+  setBusy(true);let ok=0;const bad:string[]=[];
+  for(const x of list){const {data,error}=await db.rpc('fill_mes_order_prices',{p_header:x.header,p_lines:usedLines(x),p_apply:true});
+   if(error)bad.push(`${x.header.po}: ${error.message}`);else{ok++;upd(x.key,y=>({...y,price:{...(data as PriceFill),applied:true}}));}}
+  setBusy(false);setNotice((ok?`${ok}건에 단가를 넣었습니다.`:'')+(bad.length?` 실패 ${bad.length}건: ${bad.join(' / ')}`:''));
+ }
  async function recheck(key:string,h:ImportHeader){const w=await duplicateOf(h);upd(key,x=>({...x,warn:w}));}
 
  // 주문서 PDF 읽기(여러 파일, 파일 하나에 주문서 여러 개 가능). 인쇄 양식에 품목코드·주문NO가 없으면 품목코드는 품목명으로 찾고(못 정하면 노란 칸), 주문NO는 직접 입력.
@@ -132,6 +151,7 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
      if(nc)notes.push(`노란 칸 ${nc}개는 품목코드를 품목 목록에서 하나로 못 정한 칸입니다(칸을 눌러 후보 선택).`);
      ord.note=notes.join(' ');
      ord.warn=await duplicateOf(ord.header);
+     ord.price=await priceCheck(ord);
      const same=(x:Ord)=>!x.done&&sameEcountOrder(x.header,ord.header);
      const dupAdded=added.findIndex(same);
      if(dupAdded>=0){added[dupAdded]=ord;msgs.push(`${src}: 같은 주문이 두 번 들어 있어 나중 것만 남겼습니다.`);continue;}
@@ -208,7 +228,7 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
   setNotice((ok?`${ok}건 ${draft?'임시저장으로 ':''}등록 완료. 발주서 조회에서 ${draft?'스펙이 확정되면 "임시저장 해제" 후 ':''}선택해서 "작업지시"하면 됩니다.`:'')+(bad.length?` 등록 실패 ${bad.length}건: ${bad.join(' / ')}`:''));
  }
 
- const status=(x:Ord)=>x.done?{t:'등록 완료',c:'is-done'}:x.warn?{t:'중복',c:'is-bad'}:x.fail?{t:'등록 실패',c:'is-bad'}:problemsOf(x).length?{t:'입력 필요',c:'is-need'}:nChecks(x)?{t:`확인 ${nChecks(x)}칸`,c:'is-need'}:{t:'등록 가능',c:'is-ok'};
+ const status=(x:Ord)=>x.done?{t:'등록 완료',c:'is-done'}:x.price?.applied?{t:'단가 넣음',c:'is-done'}:canFill(x)?{t:`단가 ${x.price!.fill+x.price!.change}줄 넣기 가능`,c:'is-ok'}:x.warn?{t:'중복',c:'is-bad'}:x.fail?{t:'등록 실패',c:'is-bad'}:problemsOf(x).length?{t:'입력 필요',c:'is-need'}:nChecks(x)?{t:`확인 ${nChecks(x)}칸`,c:'is-need'}:{t:'등록 가능',c:'is-ok'};
  const problems=o?problemsOf(o):[];
  const anyDone=orders.some(x=>x.done);
 
@@ -224,7 +244,7 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
    {miss&&<em>꼭 채워 주세요</em>}
   </label>;};
  const extraFilled=o?(['customerCode','projectCode','purchase','warehouse'] as (keyof ImportHeader)[]).filter(k=>o.header[k].trim()).length:0;
- const footMsg=o&&!o.done?(o.warn?o.warn:problems.length?(o.header.po||'이 발주서')+': '+problems.join(', ')+' 확인 필요':nChecks(o)?`노란 칸 ${nChecks(o)}개 확인 필요`:''):'';
+ const footMsg=o&&!o.done&&!o.price?(o.warn?o.warn:problems.length?(o.header.po||'이 발주서')+': '+problems.join(', ')+' 확인 필요':nChecks(o)?`노란 칸 ${nChecks(o)}개 확인 필요`:''):'';
 
  return <section className="oi" aria-label="발주서 등록">
   <div className="oi-panel">
@@ -250,6 +270,7 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
      <td>{!x.done&&<button type="button" className="oi-del" aria-label={`${i+1}번 발주서 목록에서 빼기`} disabled={busy} onClick={e=>{e.stopPropagation();removeOrd(x.key);}}>✕</button>}</td>
     </tr>;})}</tbody></table></div>
    <div className="oi-actions oi-list-act">
+    {orders.some(canFill)&&<button type="button" className="oi-btn oi-save" disabled={busy} title="이미 등록한 발주서에 PDF의 단가만 넣습니다" onClick={()=>void fillPrices(orders.filter(canFill))}>단가만 모두 넣기 ({orders.filter(canFill).length}건)</button>}
     <button type="button" className="oi-btn oi-draft" disabled={busy||!ready.length} title="스펙(규격·수량 등)이 아직 확정되지 않은 발주서 — 등록하되 작업지시되지 않게 임시저장으로 표시" onClick={()=>void save(ready,true)}>{busy?'처리 중…':`모두 임시저장 (${ready.length}건)`}</button>
    </div>
   </div>}
@@ -258,14 +279,20 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
    {o.note&&<p className="oi-notice">{o.note}</p>}
    {o.done&&<p className="oi-notice is-ok">MES 발주번호 {o.done}로 등록되었습니다.</p>}
    {o.fail&&<p className="oi-warn" role="alert">등록 실패: {o.fail}</p>}
-   {o.warn&&<p className="oi-warn" role="alert">{o.warn}</p>}
-   <fieldset className="oi-fs" disabled={busy||!!o.done}>
+   {o.warn&&!o.price&&<p className="oi-warn" role="alert">{o.warn}</p>}
+   {o.price&&(()=>{const p=o.price,sum=usedLines(o).reduce((t,l)=>t+Math.round(Number(l.price||0)*Number(l.qty||0)),0);return <div className="oi-pricebox">
+    <b>{p.applied?'✓ 단가를 넣었습니다':'이미 등록된 발주서입니다 — 단가만 넣을 수 있습니다'} <small>MES 발주번호 {p.order_no}</small></b>
+    <p>{p.fill+p.change+p.same===0?'이 PDF에는 단가가 없습니다. 이카운트에 단가를 넣고, 단가 칸이 있는 양식으로 다시 저장하세요.':[`MES 품목 ${p.total}줄`,p.fill&&`새로 채움 ${p.fill}줄`,p.change&&`단가 바꿈 ${p.change}줄`,p.same&&`이미 같음 ${p.same}줄`,p.blank&&`PDF에 단가 없음 ${p.blank}줄`,`PDF 공급가액 ${won(sum)}원`].filter(Boolean).join(' · ')}{p.slip&&!p.applied&&p.fill+p.change>0?' · 주문서 전표 번호도 같이 저장':''}</p>
+    {p.diffs.length>0&&<><p className="oi-pricebad">품목·규격·수량이 달라 넣지 않는 줄 {p.diffs.length}개</p><ul>{p.diffs.slice(0,20).map((d,i)=><li key={i}><i>{d.side==='pdf'?'PDF에만':'MES에만'}</i> {d.no}번 {d.name} {d.spec} · {d.qty}</li>)}{p.diffs.length>20&&<li>외 {p.diffs.length-20}줄</li>}</ul></>}
+    {!p.applied&&<button type="button" className="oi-btn oi-save" disabled={busy||!canFill(o)} onClick={()=>void fillPrices([o])}>단가만 넣기 ({p.fill+p.change}줄)</button>}
+   </div>;})()}
+   <fieldset className="oi-fs" disabled={busy||!!o.done||!!o.price}>
    <div className="oi-cards">
     <div className="oi-card"><h4>🏢 거래처 · 프로젝트</h4>{F('customer')}{F('project')}</div>
     <div className="oi-card"><h4>📅 일정</h4><div className="oi-row2">{F('date')}{F('due')}</div>{F('po')}</div>
     <div className="oi-card"><h4>👤 담당자</h4>{F('ourContact','거래처 담당자(삼인)')}{F('customerContact','주문 담당자(매출처)')}</div>
     <div className="oi-card is-two"><h4>📍 현장 · 운임</h4><div className="oi-row2">{F('address')}{F('freight','운임부담')}</div></div>
-    <div className="oi-card"><h4>🔢 이카운트 정보</h4>{F('number')}<details className="oi-more"><summary>코드·창고 더 보기 ({extraFilled}/4)</summary>{F('customerCode')}{F('projectCode')}{F('purchase')}{F('warehouse')}</details></div>
+    <div className="oi-card"><h4>🔢 이카운트 정보</h4>{F('number')}{F('slipNo')}<details className="oi-more"><summary>코드·창고 더 보기 ({extraFilled}/4)</summary>{F('customerCode')}{F('projectCode')}{F('purchase')}{F('warehouse')}</details></div>
     <div className="oi-card is-note"><h4>📝 비고</h4>{F('remark')}</div>
     <div className="oi-card is-two is-special is-note"><h4>⚠️ 특이사항</h4>{F('special')}</div>
    </div>
@@ -284,7 +311,7 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
   {orders.length>0&&<div className="oi-foot">
    <span className={'oi-foot-msg'+(footMsg?'':' is-ok')}>{footMsg?'⚠ '+footMsg:o?.done?'✓ 등록된 발주서입니다':ready.length?`✓ 등록 가능한 발주서 ${ready.length}건`:''}</span>
    <div className="oi-foot-act">
-    {o&&!o.done&&<><button type="button" className="oi-btn oi-draft" disabled={busy||problems.length>0||!!o.warn} title="스펙(규격·수량 등)이 아직 확정되지 않은 발주서 — 등록하되 작업지시되지 않게 임시저장으로 표시" onClick={()=>void save([o],true)}>{busy?'처리 중…':'임시저장'}</button>
+    {o&&!o.done&&!o.price&&<><button type="button" className="oi-btn oi-draft" disabled={busy||problems.length>0||!!o.warn} title="스펙(규격·수량 등)이 아직 확정되지 않은 발주서 — 등록하되 작업지시되지 않게 임시저장으로 표시" onClick={()=>void save([o],true)}>{busy?'처리 중…':'임시저장'}</button>
      <button type="button" className="oi-btn oi-ghost" disabled={busy||problems.length>0||!!o.warn} onClick={()=>void save([o])}>{busy?'처리 중…':'이 발주서만 등록'}</button></>}
     <button type="button" className="oi-btn oi-save" disabled={busy||!ready.length} onClick={()=>void save(ready)}>{busy?'처리 중…':`등록 가능한 발주서 모두 등록 (${ready.length}건)`}</button>
     {anyDone&&<button type="button" className="oi-btn oi-sub" onClick={onDone}>발주서 조회로 이동</button>}

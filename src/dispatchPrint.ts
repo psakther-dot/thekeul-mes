@@ -17,8 +17,9 @@ const uniq=(l:string[])=>[...new Set(l.filter(Boolean))];
 // 나눠 나가면 그만큼만: 발주 금액 × (이번 수량 / 발주 수량). 금액이 없으면 단가 × 수량, 단가도 없으면 빈칸(null)
 export function lineAmount(l:Pick<PrintLine,'qty'|'order_qty'>,p?:LinePrice){
  if(!p||(!p.unit_price&&!p.amount))return null;
- if(p.amount&&l.order_qty>0)return Math.round(p.amount*l.qty/l.order_qty);
- return Math.round(p.unit_price*l.qty);
+ // 단가가 먼저: 등록한 뒤 발주 수량을 고치면 저장된 금액(amount)은 옛 수량 그대로라서
+ if(p.unit_price)return Math.round(p.unit_price*l.qty);
+ return l.order_qty>0?Math.round(p.amount*l.qty/l.order_qty):null;
 }
 
 export async function fetchPrices(db:SupabaseClient,ids:string[]){
