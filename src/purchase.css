@@ -170,8 +170,6 @@
 .mes-side-nav button .mes-nav-badge{order:5;margin-left:auto;font-style:normal;font-size:11px;font-weight:800;line-height:18px;min-width:20px;text-align:center;border-radius:9px;padding:0 6px;background:#fde3e3;color:#c22b2b}
 .mes-sidebar-collapsed .mes-side-nav button{position:relative}
 .mes-sidebar-collapsed .mes-side-nav button .mes-nav-badge{position:absolute;top:3px;right:6px;margin:0;min-width:16px;line-height:15px;padding:0 4px;font-size:10px}
-.mes-side-nav button.mes-nav-group.is-in{color:#173f94;font-weight:800}
-.mes-sidebar-collapsed .mes-side-nav button.mes-nav-group{display:none!important}
 /* 대시보드 "구매 납품 지연" 카드 */
 .ib-card.ib-pdelay{display:flex;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;border:1px solid #f5c2c2!important;background:#fff7f7!important;padding:14px 18px!important;font:inherit;color:inherit}
 .ib-card.ib-pdelay:hover{background:#fff0f0!important}
@@ -255,9 +253,6 @@
 .order-lookup:not(#_).pr-lookup .pr-st-filters select{min-height:38px;border:1px solid #dfe5ee;border-radius:9px;padding:0 10px;background:#fff;font:inherit}
 .order-lookup:not(#_).pr-lookup .pr-mt-table th:first-child,.order-lookup:not(#_).pr-lookup .pr-mt-table td:first-child{text-align:left}
 .order-lookup:not(#_).pr-lookup .pr-mt-table th.mes-lookup-num,.order-lookup:not(#_).pr-lookup .pr-mt-table td.mes-lookup-num{text-align:right;padding-right:12px}
-.mes-side-nav button.mes-nav-group>span:last-child{display:inline-flex;align-items:center;gap:6px}
-.mes-side-nav button.mes-nav-group .mes-nav-chev{color:#8a96ab;transition:transform .18s ease;transform:rotate(-90deg)}
-.mes-side-nav button.mes-nav-group.is-open .mes-nav-chev{transform:rotate(0)}
 /* 구매 현황·출고 현황: 막대 그림자 없애고 합계 줄 여백을 위 줄과 같게 */
 .order-lookup:not(#_).pr-lookup .pr-bars .pr-bar{box-shadow:none!important}
 .order-lookup:not(#_).pr-lookup .pr-mt-sum td{padding:9px 7px 9px 9px}

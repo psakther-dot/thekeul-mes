@@ -1,0 +1,34 @@
+/* 왼쪽 메뉴 묶음(2026-12-27 시안 A+B 2번, docs/mockup/side-menu.html) */
+.mes-nav-sec{display:flex;flex-direction:column;gap:1px}
+.mes-side-nav button.mes-nav-group.is-in{color:#173f94}
+.mes-side-nav button.mes-nav-group .mes-nav-chev{order:6;flex:none;margin-left:auto;color:#8a96ab;transition:transform .18s ease;transform:rotate(-90deg)}
+.mes-side-nav button.mes-nav-group .mes-nav-badge~.mes-nav-chev{margin-left:-4px}
+.mes-side-nav button.mes-nav-group.is-open .mes-nav-chev{transform:rotate(0)}
+/* 아이콘만 보이는 메뉴(접었을 때·좁은 화면): 제목 줄은 숨기고 모든 메뉴를 아이콘으로, 묶음 사이에 얇은 선. 펼치기 버튼이 첫 아이콘을 가리지 않게 높이도 줄임 */
+.mes-shell.mes-sidebar-collapsed:not(.mes-sidebar-overlay) .mes-side-nav button.mes-nav-group{display:none!important}
+.mes-shell.mes-sidebar-collapsed:not(.mes-sidebar-overlay) .mes-nav-sec{border-top:1px solid #e6ebf2;padding-top:4px}
+.mes-shell.mes-sidebar-collapsed:not(.mes-sidebar-overlay):not(#_) .mes-sidebar-toggle{min-height:25px;padding:0}
+@media(max-width:850px){
+ .mes-shell:not(.mes-sidebar-overlay) .mes-side-nav button.mes-nav-group{display:none!important}
+ .mes-shell:not(.mes-sidebar-overlay) .mes-nav-sec{border-top:1px solid #e6ebf2;padding-top:4px}
+ .mes-shell:not(.mes-sidebar-overlay):not(#_) .mes-sidebar-toggle{min-height:25px;padding:0}
+ .mes-shell:not(.mes-sidebar-overlay):not(#_) .mes-side-nav button{position:relative}
+ .mes-shell:not(.mes-sidebar-overlay):not(#_) .mes-side-nav button .mes-nav-badge{position:absolute;top:3px;right:4px;margin:0;min-width:16px;line-height:15px;padding:0 4px;font-size:10px}
+}
+/* 펼친 메뉴: 제목에만 아이콘, 안의 메뉴는 글자만 들여 쓴다 */
+@media(min-width:851px){
+ .mes-shell:not(.mes-sidebar-collapsed):not(#_) .mes-side-nav{gap:3px}
+ .mes-shell:not(.mes-sidebar-collapsed):not(#_) .mes-side-nav button{min-height:36px;padding:4px 12px}
+ .mes-shell:not(.mes-sidebar-collapsed):not(#_) .mes-side-nav button.mes-nav-group,.mes-shell:not(.mes-sidebar-collapsed):not(#_) .mes-side-nav button.mes-nav-top{font-size:14px;font-weight:600;color:#4c5c72}
+ .mes-shell:not(.mes-sidebar-collapsed):not(#_) .mes-side-nav button.mes-nav-group.is-in,.mes-shell:not(.mes-sidebar-collapsed):not(#_) .mes-side-nav button.mes-nav-top.mes-nav-active{color:#176ad4}
+ .mes-shell:not(.mes-sidebar-collapsed):not(#_) .mes-side-nav button.mes-nav-item{width:auto;margin-left:38px;padding:4px 11px;min-height:32px;font-size:13px;font-weight:600}
+ .mes-shell:not(.mes-sidebar-collapsed):not(#_) .mes-side-nav button.mes-nav-item .mes-nav-icon{display:none}
+ .mes-shell:not(.mes-sidebar-collapsed):not(#_) .mes-nav-sec.is-closed button.mes-nav-item{display:none}
+}
+.mes-shell.mes-sidebar-overlay:not(#_) .mes-side-nav button.mes-nav-item{width:auto;margin-left:38px;min-height:36px}
+.mes-shell.mes-sidebar-overlay:not(#_) .mes-side-nav button.mes-nav-item .mes-nav-icon{display:none}
+.mes-shell.mes-sidebar-overlay:not(#_) .mes-nav-sec.is-closed button.mes-nav-item{display:none!important}
+/* 메뉴 순서 창: 묶음 제목 줄 */
+.mes-nav-order-modal li.is-group{background:#f5f8fc}
+.mes-nav-order-modal li.is-item{padding-left:34px}
+.mes-nav-order-modal li.is-item .mes-nav-order-name{font-weight:500}
