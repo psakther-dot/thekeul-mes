@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {Pager,savedPageSize} from './StockBoard';
 import {addDays,goDay,isOpenDispatch,lateDays,ymdIso,ymdOf,type DispatchRequest} from './dispatchTypes';
@@ -10,7 +10,7 @@ import './purchase.css';
 import './stockBoard.css';
 import './dispatchMore.css';
 
-// 출고관리(2026-12-23 사용자 선택: 전부 A, docs/mockup/dispatch-more.html). 발주서 조회 틀 + [표]/[날짜 칸] 바꾸기, 하위 메뉴 출고요청·출고 현황
+// 출고관리(2026-12-23 사용자 선택: 전부 A, docs/mockup/dispatch-more.html). 발주서 조회 틀 + [표]/[날짜 칸] 바꾸기, 하위 메뉴 출고관리(2026-12-27 출고요청에서 이름 바꿈)·출고 현황
 // 접수 확인·출고완료·반려·반려 취소·요청 취소·삭제는 예전 main.tsx에 있던 것을 그대로 옮김(같은 DB 함수)
 type Order={id:string;order_no:string;customer:string;project:string};
 type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;order_qty:number;order_unit:string};
@@ -36,6 +36,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
  const[openId,setOpenId]=useState<string|null>(null);const[dlg,setDlg]=useState<Dlg>(null);
  const[rejecting,setRejecting]=useState(false);const[reason,setReason]=useState('');const[busy,setBusy]=useState<string|null>(null);const[msg,setMsgRaw]=useState('');
  const[detail,setDetail]=useState<Detail|null>(null);const[detailErr,setDetailErr]=useState('');const[detailKey,setDetailKey]=useState(0);const[photoN,setPhotoN]=useState<Record<string,number>>({});
+ const rejectNext=useRef(false); // 목록의 [반려]로 상세를 열면 사유 칸을 바로 펼침
  const setMsg=(m:string)=>{onMessage('');setMsgRaw(m);};
  const canNote=canProcess||canRequest,isAdmin=role==='admin';
  const lineById=useMemo(()=>new Map(lines.map(l=>[l.id,l])),[lines]),orderById=useMemo(()=>new Map(orders.map(o=>[o.id,o])),[orders]);
@@ -46,7 +47,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
 
  const loadPhotos=()=>void db.rpc('count_mes_dispatch_photos').then(({data,error})=>{if(!error)setPhotoN((data||{}) as Record<string,number>);});
  useEffect(()=>{loadPhotos();},[db]);// eslint-disable-line react-hooks/exhaustive-deps
- useEffect(()=>{setRejecting(false);setReason('');setDetail(null);},[openId]);
+ useEffect(()=>{setRejecting(rejectNext.current);rejectNext.current=false;setReason('');setDetail(null);},[openId]);
  useEffect(()=>{if(!openId)return;let live=true;void db.rpc('get_mes_dispatch_detail',{p_id:openId}).then(({data,error})=>{if(!live)return;setDetailErr(error?dbErr(error.message):'');setDetail(error?null:data as Detail);});return()=>{live=false;};},[db,openId,detailKey]);
  useEffect(()=>{if(!openId)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)setOpenId(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[openId,busy]);
  useBackLayer(!!openId,()=>setOpenId(null));useBackLayer(!!dlg,()=>setDlg(null));useBackLayer(rejecting,()=>{setRejecting(false);setReason('');});
@@ -71,9 +72,14 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
  async function process(d:DispatchRequest,action:'confirm'|'dispatched'|'reject'|'undo_reject'){
   if(busy||!canProcess)return;const label={confirm:'출고팀 확인',dispatched:'출고완료',undo_reject:'반려 취소',reject:'반려'}[action];
   if(action==='reject'&&reason.trim().length<2){setMsg('반려 사유를 2자 이상 입력하세요.');return;}
-  if(!window.confirm(`${label} 처리할까요?${action==='dispatched'?'\n※ 실제 출고가 완료된 경우에만 처리하세요.':''}`))return;
+  // 출고팀 확인은 [되돌리기]가 있어 묻지 않는다(구매요청 [주문함 표시]와 같음)
+  if(action!=='confirm'&&!window.confirm(`${label} 처리할까요?${action==='dispatched'?'\n※ 실제 출고가 완료된 경우에만 처리하세요.':''}`))return;
   setBusy(d.id);const {error}=await db.rpc('process_dispatch_request',{p_request_id:d.id,p_action:action,p_reason:action==='reject'?reason.trim():null});
   if(error)setMsg('출고 처리 실패: '+error.message);else{setRejecting(false);setReason('');await after(`출고요청 ${label} 처리되었습니다.`);}setBusy(null);
+ }
+ async function unconfirm(d:DispatchRequest){
+  if(busy||!canProcess)return;if(!window.confirm('이 요청을 다시 "출고요청"으로 되돌릴까요?'))return;
+  setBusy(d.id);const {error}=await db.rpc('unconfirm_mes_dispatch',{p_id:d.id});if(error)setMsg('되돌리기 실패: '+dbErr(error.message));else await after('출고요청 상태로 되돌렸습니다.');setBusy(null);
  }
  async function bulk(action:'confirm'|'dispatched'){
   const label=action==='confirm'?'출고팀 확인':'출고완료';const base=action==='confirm'?pReq:pIng;const t=base.filter(r=>action==='confirm'||!r.d.edit_unseen);const unseen=base.length-t.length,skip=picked.length-base.length;
@@ -105,6 +111,19 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
  const maxOf=(id:string)=>(lineId:string,cur:number)=>Math.max(cur,Number(lineById.get(lineId)?.order_qty||0)-dispatches.filter(d=>d.id!==id&&!['cancelled','rejected'].includes(d.status)).flatMap(d=>d.dispatch_request_items||[]).filter(i=>i.line_id===lineId).reduce((n,i)=>n+Number(i.qty),0));
 
  const stTag=(s:string)=><span className={'dl-st '+(S[s]?.[1]||'can')}>{S[s]?.[0]||s}</span>;
+ // 진행도 칸(구매요청과 같은 모양): 상태 알약 + 나간 품목 막대
+ const progCell=(r:Row)=>{const d=r.d,n=r.ls.length,done=d.status==='dispatched',bar=(done||d.status==='confirmed')&&n>0;
+  return <span className="mes-order-state-cell" title={[`요청 ${when(d.created_at)}`,d.confirmed_at&&`확인 ${when(d.confirmed_at)}`,d.dispatched_at&&`출고 ${when(d.dispatched_at)}`,d.status==='rejected'&&`반려 ${d.rejection_reason||''}`].filter(Boolean).join(' · ')}><span className={'mes-order-state '+(({requested:'pr-requested',confirmed:'pr-ordered',dispatched:'pr-received',rejected:'dsp-rejected'} as Record<string,string>)[d.status]||'pr-cancelled')}>{S[d.status]?.[0]||d.status}</span>{bar&&<small><span className={'mes-lookup-progress'+(done?' pr-full':'')}><span className="mes-lookup-progress-track" role="progressbar" aria-label="출고한 품목" aria-valuemin={0} aria-valuemax={n} aria-valuenow={done?n:0}><span style={{width:done?'100%':'0%'}}/></span><strong>{done?n:0}/{n}품목</strong></span></small>}{d.edit_unseen&&<span className="dsp-edited" title="출고팀이 확인한 뒤에 요청 내용이 바뀌었습니다">수정됨</span>}</span>;};
+ // 처리 칸: 목록에서 바로 상태 바꾸기(구매요청과 같은 방식). 바뀐 요청은 상세에서 확인부터
+ const actCell=(d:DispatchRequest)=><span className="sk-acts dsp-acts">
+  {d.status==='requested'&&canProcess&&<button type="button" className="sk-btn sm pr-vio" disabled={!!busy} onClick={()=>void process(d,'confirm')}>출고팀 확인</button>}
+  {d.status==='requested'&&canRequest&&<button type="button" className="sk-btn sm" disabled={!!busy} onClick={()=>void manage(d,'cancel')}>취소</button>}
+  {d.status==='confirmed'&&canProcess&&(d.edit_unseen?<button type="button" className="sk-btn sm org" onClick={()=>setOpenId(d.id)}>바뀐 것 보기</button>:<button type="button" className="sk-btn sm pr-grn" disabled={!!busy} onClick={()=>void process(d,'dispatched')}>출고완료</button>)}
+  {d.status==='confirmed'&&canProcess&&<button type="button" className="sk-btn sm ghost" disabled={!!busy} title="출고요청 상태로 되돌리기" onClick={()=>void unconfirm(d)}>되돌리기</button>}
+  {isOpenDispatch(d)&&canProcess&&<button type="button" className="sk-btn sm dsp-rejbtn" disabled={!!busy} title="사유를 적고 반려합니다" onClick={()=>{rejectNext.current=true;setOpenId(d.id);}}>반려</button>}
+  {canUndo(d)&&<button type="button" className="sk-btn sm ghost" disabled={!!busy} title="출고완료 되돌리기" onClick={()=>setDlg({k:'undo',id:d.id})}>되돌리기</button>}
+  {d.status==='rejected'&&canProcess&&<button type="button" className="sk-btn sm" disabled={!!busy} onClick={()=>void process(d,'undo_reject')}>반려 취소</button>}
+ </span>;
  const methodTag=(d:DispatchRequest)=>{const t=d.method==='vehicle'?'배차출고':d.parcel_type||'택배·화물';return <span className={'dl-method '+(d.method==='vehicle'?'is-vehicle':/화물/.test(t)?'is-freight':'is-parcel')}>{t}</span>;};
  const utTag=(d:DispatchRequest)=>d.unload_type?<span className={'dl-ut '+(d.unload_type==='야상'?'is-night':'')}>{d.unload_type}</span>:null;
  const summary=(r:Row)=>r.ls.length?r.ls[0].item_name+(r.ls.length>1?` 외 ${r.ls.length-1}건`:''):'품목 없음';
@@ -121,8 +140,8 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
  const dayCols=(()=>{const l=list.filter(r=>!['rejected','cancelled'].includes(r.d.status));return [['하차일 지남',l.filter(r=>r.late),'is-late'],['오늘 '+dayName(today),l.filter(r=>!r.late&&r.go===today),''],['내일 '+dayName(tomorrow),l.filter(r=>!r.late&&r.go===tomorrow),''],['그 뒤',l.filter(r=>!r.late&&r.go>tomorrow),'']] as [string,Row[],string][];})();
  let last='';
  return <section className="order-lookup mes-lookup-section sk pr-lookup dl dsp">
-  <div className="row"><h2>{view==='stats'?'출고 현황':'출고요청'}</h2><span className="pr-title-acts"><button type="button" className="secondary" onClick={()=>{void refresh();loadPhotos();setDetailKey(k=>k+1);}}>새로고침</button></span></div>
-  <p className="hint">{view==='stats'?'출고완료한 요청을 달마다 거래처별·차량별로 모아 봅니다. 운임은 [차량·송장]에 적은 금액입니다. 이카운트로는 보내지 않습니다.':'발주서 조회에서 올린 배차·택배·화물 출고요청을 확인하고 처리합니다. 줄을 누르면 상세가 열리고, 번호 칸은 선택입니다.'}</p>
+  <div className="row"><h2>{view==='stats'?'출고 현황':'출고관리'}</h2><span className="pr-title-acts"><button type="button" className="secondary" onClick={()=>{void refresh();loadPhotos();setDetailKey(k=>k+1);}}>새로고침</button></span></div>
+  <p className="hint">{view==='stats'?'출고완료한 요청을 달마다 거래처별·차량별로 모아 봅니다. 운임은 [차량·송장]에 적은 금액입니다. 이카운트로는 보내지 않습니다.':'발주서 조회에서 올린 배차·택배·화물 출고요청을 모아 봅니다. "처리" 칸에서 바로 상태를 바꾸고, 줄을 누르면 상세가 열립니다.'}</p>
   {msg&&<p className="sk-msg" role="status">{msg}</p>}
   {view==='stats'?<DispatchStats rows={all}/>:<>
   <div className="mes-lookup-tools mes-lookup-multifilter dsp-filters">
@@ -164,18 +183,20 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
    <div className="dsp-cols">{dayCols.map(([t,l,c])=><div key={t} className={'dsp-col'+(c&&l.length?' '+c:'')}><h4>{t}<b>{l.length}</b></h4>{l.map(r=><button key={r.d.id} type="button" className="dsp-card" onClick={()=>setOpenId(r.d.id)}><span className="dsp-card-h"><b>{r.cust||'거래처 미등록'}</b>{stTag(r.d.status)}</span><span>{r.no} · {summary(r)}</span><span>{r.d.method==='vehicle'?<>{utTag(r.d)}{when(r.d.unload_at)} · {r.d.car_no||<em>차량 없음</em>}</>:<>{r.d.parcel_type}{r.d.tracking_no?' · '+r.d.tracking_no:''}</>}</span>{(r.late>0||r.d.edit_unseen||photoN[r.d.id])&&<span className="dsp-card-t">{lateTag(r)}{r.d.edit_unseen&&<span className="dsp-edited">수정됨</span>}{!!photoN[r.d.id]&&<small>📷 {photoN[r.d.id]}</small>}</span>}</button>)}{!l.length&&<p>없음</p>}</div>)}</div>
   </>:<>
   <div className="pr-resline"><div className="mes-lookup-result">조회 결과 <strong>{list.length.toLocaleString()}</strong>건 <span>· {sort==='go'?'나가는 날순':'요청일순'}</span></div>{list.length>0&&<Pager top total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>}</div>
-  <div className="mes-lookup-scroll"><table className="mes-lookup-table dsp-table" aria-label="출고요청 목록"><colgroup>{Array.from({length:8},(_,i)=><col key={i}/>)}</colgroup>
-   <thead><tr><th className="mes-lookup-col-check">선택</th><th>발주번호</th><th>거래처명</th><th>품목(요약)</th><th>출고방식</th><th>차량 · 송장</th><th>하차일시</th><th>상태</th></tr></thead>
-   <tbody>{!rows.length?<tr><td colSpan={8} className="mes-lookup-empty">{all.length?'조건에 맞는 출고요청이 없습니다.':'등록된 출고요청이 없습니다. 발주서 조회에서 품목을 고르고 [출고요청]을 누르세요.'}</td></tr>:rows.map((r,i)=>{const d=r.d,on=sel.has(d.id),n=pg*size+i+1,g=groupOf(r),head=g!==last;last=g;return <React.Fragment key={d.id}>
-    {head&&<tr className={'dsp-day'+(sort==='go'&&r.late?' is-late':'')}><td colSpan={8}>{g}<small>{groupN.get(g)}건</small></td></tr>}
+  <div className="mes-lookup-scroll"><table className="mes-lookup-table dsp-table" aria-label="출고요청 목록"><colgroup>{Array.from({length:10},(_,i)=><col key={i}/>)}</colgroup>
+   <thead><tr><th className="mes-lookup-col-check">선택</th><th>발주번호</th><th>진행도</th><th>거래처명</th><th>품목(요약)</th><th>출고방식</th><th>차량 · 송장</th><th>하차일시</th><th>처리</th><th>인쇄</th></tr></thead>
+   <tbody>{!rows.length?<tr><td colSpan={10} className="mes-lookup-empty">{all.length?'조건에 맞는 출고요청이 없습니다.':'등록된 출고요청이 없습니다. 발주서 조회에서 품목을 고르고 [출고요청]을 누르세요.'}</td></tr>:rows.map((r,i)=>{const d=r.d,on=sel.has(d.id),n=pg*size+i+1,g=groupOf(r),head=g!==last;last=g;return <React.Fragment key={d.id}>
+    {head&&<tr className={'dsp-day'+(sort==='go'&&r.late?' is-late':'')}><td colSpan={10}>{g}<small>{groupN.get(g)}건</small></td></tr>}
     <tr className={'mes-lookup-row'+(on?' is-selected':'')} onClick={()=>setOpenId(d.id)} title="상세 보기">
      <td className="mes-lookup-select-cell" onClick={e=>e.stopPropagation()}><button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n}번 출고요청 ${on?'선택 해제':'선택'}`} onClick={()=>setSel(p=>{const s=new Set(p);on?s.delete(d.id):s.add(d.id);return s;})}>{n}</button></td>
      <td><b>{r.no}</b><small className="pr-sub">요청 {ymdIso(d.created_at).slice(5)}</small></td>
+     <td className="mes-lookup-progress-cell">{progCell(r)}</td>
      <td className="mes-lookup-customer">{r.cust||'거래처 미등록'}{r.proj&&<small className="pr-sub">{r.proj}</small>}</td>
      <td title={r.ls.map(l=>[l.item_name,l.spec].filter(Boolean).join(' ')).join(' / ')}>{summary(r)}{!!photoN[d.id]&&<small className="dsp-cam-n" title="출고 사진"> 📷 {photoN[d.id]}</small>}</td>
      <td>{methodTag(d)}</td><td>{shipCell(r)}</td>
      <td className="mes-lookup-due">{d.method==='vehicle'?<>{utTag(d)}{when(d.unload_at)||'미정'}{lateTag(r)}</>:''}</td>
-     <td>{stTag(d.status)}{d.edit_unseen&&<span className="dsp-edited" title="출고팀이 확인한 뒤에 요청 내용이 바뀌었습니다">수정됨</span>}</td>
+     <td className="dsp-act-cell" title="" onClick={e=>e.stopPropagation()}>{actCell(d)}</td>
+     <td className="dsp-act-cell" title="" onClick={e=>e.stopPropagation()}>{!['rejected','cancelled'].includes(d.status)&&r.ls.length>0&&<button type="button" className="sk-btn sm dsp-print" title={canInvoice?'거래명세서·상차표 인쇄':'상차표 인쇄'} onClick={()=>setDlg({k:'print',ids:[d.id]})}>🖨 {canInvoice?'명세서 인쇄':'상차표 인쇄'}</button>}</td>
     </tr></React.Fragment>;})}</tbody></table></div>
   <Pager total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>
   </>}
@@ -219,6 +240,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
      <span className="dl-fill"/>
      {canRequest&&d.status==='requested'&&<button type="button" className="secondary" disabled={!!busy} onClick={()=>void manage(d,'cancel')}>요청 취소</button>}
      {canProcess&&isOpenDispatch(d)&&<button type="button" className="secondary dl-red-btn" disabled={!!busy} onClick={()=>{setRejecting(v=>!v);setReason('');}}>반려</button>}
+     {canProcess&&d.status==='confirmed'&&<button type="button" className="secondary" disabled={!!busy} title="출고요청 상태로 되돌리기" onClick={()=>void unconfirm(d)}>↩ 확인 되돌리기</button>}
      {canProcess&&d.status==='rejected'&&<button type="button" className="secondary" disabled={!!busy} onClick={()=>void process(d,'undo_reject')}>반려 취소</button>}
      {canUndo(d)&&<button type="button" className="secondary dl-red-btn" disabled={!!busy} onClick={()=>setDlg({k:'undo',id:d.id})}>↩ 출고완료 되돌리기</button>}
      {canProcess&&d.status==='requested'&&<button type="button" disabled={!!busy} onClick={()=>void process(d,'confirm')}>출고팀 확인</button>}

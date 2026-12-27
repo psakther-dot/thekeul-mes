@@ -9,11 +9,29 @@ type Tok={s:string;x0:number;x1:number;y:number;h?:number};  // y: 글자 아래
 export type HLines=(x0:number,x1:number)=>number[];
 const mid=(t:Tok)=>t.y-(t.h??10)/2;
 // 한 칸 안의 글자들: 같은 높이끼리는 띄어 붙이고, 칸 안에서 줄이 꺾인 것은 붙여 쓴다("CDFVEOC4*1GP1." + "6", "(GI+주" + "황)")
-function joinCell(ts:Tok[]):string{
+// 줄이 꺾인 자리가 띄어쓰기였으면 되살린다("2HOLE SINGLE" + "BRACKET", 2026-12-27 "최대한짧게"):
+//  * 영문·숫자끼리: 칸보다 긴 낱말만 중간에서 잘린다 → 앞줄에 이미 띄어쓰기가 있거나 칸에 자리가 남았으면 띄어쓰기
+//  * 한글이 낀 자리: 글자 사이 어디서나 꺾이므로 자리가 남았을 때만 띄어쓰기. 자리가 없으면 같은 PDF의 다른 곳(near)에 띄어 쓴 표기가 있을 때만
+//  * 괄호·하이픈·점 앞뒤에서 꺾인 것은 그대로 붙인다
+export function lineGap(a:string,b:string,room:number,size:number,near=''):string{
+ const x=a.slice(-1),y=b[0]??'',latin=/[A-Za-z0-9]/,word=/[A-Za-z0-9가-힣]/;
+ if(!word.test(x)||!word.test(y))return '';
+ if(latin.test(x)&&latin.test(y))return /\s/.test(a)||room>size?' ':'';
+ if(room>size*1.4)return ' ';
+ return near.includes(`${a.split(/\s+/).pop()} ${b.split(/\s+/)[0]}`)?' ':'';
+}
+function joinCell(ts:Tok[],right=0,near=''):string{
  const rows:Tok[][]=[];
  for(const t of [...ts].sort((a,b)=>a.y-b.y||a.x0-b.x0)){const r=rows.find(r=>Math.abs(r[0].y-t.y)<=3);if(r)r.push(t);else rows.push([t]);}
  // 이카운트 PDF 글꼴 탓에 O·Y 같은 글자 뒤에 가짜 띄어쓰기가 붙어 "(5Y )"처럼 닫는 괄호 앞에 빈칸이 생긴다 → 그 빈칸만 뺀다
- return rows.map(r=>r.sort((a,b)=>a.x0-b.x0).map(t=>t.s.trim()).join(' ')).join('').replace(/\s+\)/g,')').trim();
+ let out='',prev='',end=0,size=10;
+ for(const r of rows){
+  const text=r.sort((a,b)=>a.x0-b.x0).map(t=>t.s.trim()).join(' ');
+  if(!text)continue;
+  out+=(prev?lineGap(prev,text,right-end,size,near):'')+text;
+  prev=text;end=Math.max(...r.map(t=>t.x1));size=r[0].h??10;
+ }
+ return out.replace(/\s+\)/g,')').trim();
 }
 const squash=(s:string)=>s.replace(/\s+/g,'');
 
@@ -29,13 +47,20 @@ const lineHeads:[string,keyof ImportLine|null][]=[
  ['납기일자','due'],['적요','note'],['순번',null],['공급가액',null],['부가세',null],['합계금액',null],['합계',null],
 ];
 
-// "12/10(목)"처럼 연도가 없으면 오늘과 가장 가까운 연도로
-export function pdfDate(v:string,today=new Date()):string{
+// "12/10(목)"처럼 연도가 없으면: 발주일(orderDate)을 알면 발주일 두 달 전부터 열 달 뒤 사이의 연도로, 모르면 오늘과 가장 가까운 연도로
+// (2026-12-27: 오래된 발주서 2026-06-08의 납기 "06/19"가 오늘과 가까운 2027년으로 읽히던 것)
+export function pdfDate(v:string,today=new Date(),orderDate=''):string{
  const full=/(\d{4})\s*[-/.년]\s*(\d{1,2})\s*[-/.월]\s*(\d{1,2})/.exec(v);
  if(full)return `${full[1]}-${full[2].padStart(2,'0')}-${full[3].padStart(2,'0')}`;
  const md=/(\d{1,2})\s*[/.월]\s*(\d{1,2})/.exec(v);
  if(!md)return '';
  const m=Number(md[1]),d=Number(md[2]);if(m<1||m>12||d<1||d>31)return '';
+ const base=/^(\d{4})-(\d{2})-(\d{2})$/.exec(orderDate);
+ if(base){
+  const from=new Date(Number(base[1]),Number(base[2])-1,Number(base[3])-60);
+  const y=new Date(from.getFullYear(),m-1,d)<from?from.getFullYear()+1:from.getFullYear();
+  return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+ }
  const y0=today.getFullYear();
  const best=[y0-1,y0,y0+1].map(y=>({y,diff:Math.abs(new Date(y,m-1,d).getTime()-today.getTime())})).sort((a,b)=>a.diff-b.diff)[0].y;
  return `${best}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
@@ -43,6 +68,7 @@ export function pdfDate(v:string,today=new Date()):string{
 
 // 글자 목록 → 머리 정보
 export function pdfHeader(toks:Tok[],pageWidth:number,hlines?:HLines):{header:ImportHeader;found:string[]}{
+ let dueRaw='';
  const header=emptyHeader();const found:string[]=[];
  const isLabel=(t:Tok)=>headLabels.some(([l])=>squash(t.s)===squash(l));
  const labels=toks.filter(isLabel);
@@ -93,15 +119,16 @@ export function pdfHeader(toks:Tok[],pageWidth:number,hlines?:HLines):{header:Im
   if(!v)continue;
   const k:keyof ImportHeader=key==='ourOrCustomerContact'?(L.x0>pageWidth/2||/\d{2,3}-\d{3,4}-\d{4}/.test(v)&&!header.ourContact?'ourContact':'customerContact'):key;
   if(header[k])continue;
-  if(k==='due'||k==='date'){const d=pdfDate(v);if(!d)continue;header[k]=d;}
+  if(k==='due'||k==='date'){const d=pdfDate(v);if(!d)continue;header[k]=d;if(k==='due')dueRaw=v;}
   else header[k]=v;
   found.push(k);
  }
+ if(dueRaw&&header.date)header.due=pdfDate(dueRaw,undefined,header.date); // 발주일은 납기보다 뒤에 읽힐 수 있어 다 읽고 나서
  return {header,found};
 }
 
 // 글자 목록 + 칸 경계(세로 선 x) → 품목
-export function pdfLines(toks:Tok[],vlines:(y:number)=>number[],hlines?:HLines):ImportLine[]{
+export function pdfLines(toks:Tok[],vlines:(y:number)=>number[],hlines?:HLines,orderDate='',near=''):ImportLine[]{
  const out:ImportLine[]=[];
  // 칸 이름 줄: 품목 칸 이름이 3개 이상 같은 높이에 있는 줄
  const heads=toks.filter(t=>lineHeads.some(([h])=>squash(t.s)===h));
@@ -135,15 +162,34 @@ export function pdfLines(toks:Tok[],vlines:(y:number)=>number[],hlines?:HLines):
    const l=emptyLine();
    for(const c of cols){
     if(!c.field)continue;
-    const v=joinCell(row.filter(t=>{const cx=(t.x0+t.x1)/2;return cx>c.l&&cx<c.r;}));
+    const v=joinCell(row.filter(t=>{const cx=(t.x0+t.x1)/2;return cx>c.l&&cx<c.r;}),c.r,near);
     if(v)l[c.field]=v;
    }
+   // 길이 표시 앞은 붙여 쓴다: "MEGA TEC TRAY -L600(GI+N9.0)" → "MEGA TEC TRAY-L600(GI+N9.0)"(2026-12-27 사용자 확인)
+   l.name=l.name.replace(/\s+-(?=L\d)/g,'-');
+   l.code=l.code.replace(/\s+/g,'');
    l.qty=l.qty.replace(/[,\s]/g,'');l.price=l.price.replace(/[,\s]/g,'');l.weight=l.weight.replace(/[,\s]/g,'');
-   l.unit=l.unit.trim().toUpperCase();l.due=l.due?pdfDate(l.due):'';
+   l.unit=l.unit.trim().toUpperCase();l.due=l.due?pdfDate(l.due,undefined,orderDate):'';
    if(l.name.trim()||l.code.trim())out.push(l);
   }
  }
  return out;
+}
+
+// 가짜 띄어쓰기 없애기(2026-12-27 사용자 지적 "HO R TEE", "JO INER"): 이카운트 PDF는 글자를 하나씩 놓아서, 폭이 넓은 O·W·Y 뒤의 간격을
+// pdf.js가 띄어쓰기로 잘못 본다. 진짜 띄어쓰기는 PDF에 빈칸 글자가 따로 있으므로(raw = 그려진 글자를 순서대로 이은 것), 그 빈칸만 남긴다.
+// raw에서 같은 글자를 못 찾으면 읽은 그대로 둔다.
+export function realSpaces(strs:string[],raw:string):string[]{
+ const at:number[]=[];let flat='';
+ for(let i=0;i<raw.length;i++)if(!/\s/.test(raw[i])){at.push(i);flat+=raw[i];}
+ let pos=0;
+ return strs.map(s=>{
+  const q=s.replace(/\s+/g,'');if(!q)return s;
+  const k=flat.startsWith(q,pos)?pos:flat.indexOf(q,pos);
+  if(k<0)return s;
+  pos=k+q.length;
+  return raw.slice(at[k],at[pos-1]+1).replace(/\s+/g,' ');
+ });
 }
 
 // ── 브라우저: PDF 파일 → 글자·세로 선 ──
@@ -163,14 +209,21 @@ export async function readEcountPdf(file:Blob):Promise<PdfOrder[]>{
  pdfjs.GlobalWorkerOptions.workerSrc=(await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
  const doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
  const orders:PdfOrder[]=[];
+ let near=''; // 지금까지 읽은 쪽의 글(칸에서 꺾인 띄어쓰기 확인용)
  for(let p=1;p<=doc.numPages;p++){
   const page=await doc.getPage(p);
   const vp=page.getViewport({scale:1});
   const tc=await page.getTextContent();
-  const toks:Tok[]=(tc.items as {str?:string;transform?:number[];width?:number}[])
+  // 그려진 글자를 순서대로 이어 진짜 빈칸만 확인한다(실패하면 읽은 그대로)
+  let raw='';
+  try{const ol=await page.getOperatorList();ol.fnArray.forEach((f:number,i:number)=>{if(f===pdfjs.OPS.showText)for(const g of ol.argsArray[i][0])if(g&&typeof g==='object')raw+=g.unicode??'';});}catch{raw='';}
+  const items=tc.items as {str?:string;transform?:number[];width?:number}[];
+  const fixed=realSpaces(items.map(i=>i.str??''),raw);
+  const toks:Tok[]=items.map((i,n)=>({...i,str:fixed[n]}))
    .filter(i=>i.str&&i.str.trim()&&i.transform)
    .map(i=>({s:i.str!,x0:i.transform![4],x1:i.transform![4]+(i.width??0),y:vp.height-i.transform![5],h:(i as {height?:number}).height||Math.abs(i.transform![3])||10}));
   if(!toks.length)continue;
+  near+='\n'+toks.map(t=>t.s).join('\n');
   // 칸·줄 경계 찾기용으로 쪽을 2배로 그린다
   const k=2,v2=page.getViewport({scale:k}),cv=document.createElement('canvas');cv.width=Math.ceil(v2.width);cv.height=Math.ceil(v2.height);
   const cx=cv.getContext('2d',{willReadFrequently:true})!;cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
@@ -190,7 +243,7 @@ export async function readEcountPdf(file:Blob):Promise<PdfOrder[]>{
    const out:number[]=[];for(const y of ys)if(!out.length||y-out[out.length-1]>2)out.push(y);else out[out.length-1]=(out[out.length-1]+y)/2;
    return out;
   }:undefined;
-  const h=pdfHeader(toks,vp.width,hlines),ls=pdfLines(toks,vlines,hlines);
+  const h=pdfHeader(toks,vp.width,hlines),ls=pdfLines(toks,vlines,hlines,h.header.date||orders[orders.length-1]?.header.date||'',near);
   const last=orders[orders.length-1];
   const isNew=!last||(!!(h.header.po||h.header.number)&&!sameEcountOrder(h.header,last.header));
   if(isNew)orders.push({header:h.found.length?h.header:emptyHeader(),found:h.found,lines:ls,pages:[p]});

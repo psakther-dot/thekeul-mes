@@ -157,7 +157,7 @@ export default function OutsourceBoard({db,orders,lines,stages,done,actors,canWr
    {tab==='proc'&&<><button type="button" disabled={busy||!pickedRows.length} onClick={()=>void run('receive')}>{busy?'처리 중…':`선택 입고 ${pickedRows.length}`}</button>
     <button type="button" className="secondary" disabled={busy||!pickedRows.length} onClick={()=>void run('cancel')}>선택 반출 취소</button></>}
   </div>}
-  {tab==='in'&&onOpenDispatch&&<div className="os-actions"><button type="button" className="secondary" onClick={onOpenDispatch}>출고요청 화면으로</button><small>입고 취소는 작업지시서에서 {names[cur]} 실적 "수정"으로 합니다.</small></div>}
+  {tab==='in'&&onOpenDispatch&&<div className="os-actions"><button type="button" className="secondary" onClick={onOpenDispatch}>출고관리 화면으로</button><small>입고 취소는 작업지시서에서 {names[cur]} 실적 "수정"으로 합니다.</small></div>}
   <p className="os-msg" role="status">{msg}</p>
   <details className="os-history"><summary>{names[cur]} 반출 기록 (최근 {history.length}건)</summary>
    <ul>{history.map(m=>{const l=lineOf.get(m.line_id);const o=l&&orderOf.get(l.order_id);return <li key={m.id}>

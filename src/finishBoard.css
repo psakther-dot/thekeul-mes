@@ -49,17 +49,8 @@ body:has(.fb-overlay){overflow:hidden}
 .fb:not(#_) .fb-undo-small{display:block;width:auto;min-height:28px;margin:4px 0 0 auto;padding:0 9px;font-size:12px}
 @media(max-width:700px){.fb:not(#_){padding:14px 12px}.fb:not(#_) .fb-bar>input{max-width:none;flex-basis:100%}}
 @media(max-width:1000px){.fb-table th,.fb-table td{padding-left:6px;padding-right:6px}.fb-table{font-size:13px}.fb-item{min-width:130px}.fb-table .n small{display:block}.fb .mes-due-tag{display:block;width:fit-content;margin:4px 0 0}}
-/* 발주번호별 묶음 머리줄 */
-.fb-table .fb-group td{padding:0;background:#f8fafd;border-bottom:1px solid #dfe5ee;cursor:pointer}.fb-table .fb-group:hover td{background:#eff4fc}.fb-table .fb-group.is-open td{background:#eaf0f9}.fb-table .fb-group.is-picked td{background:#e3ecff}
-.fb-group td>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;min-height:50px;padding:6px 10px;box-sizing:border-box}
-.fb-gpick{display:flex;padding:8px;margin:-8px;cursor:pointer}.fb:not(#_) .fb-gpick input{width:22px;height:22px;margin:0;accent-color:#2f6bff}
-.fb:not(#_) .fb-toggle{width:30px;min-width:0;height:30px;min-height:0;padding:0;border:0;background:none;color:#475569;font-size:22px;line-height:1;box-shadow:none}
-.fb-gname{min-width:0;overflow-wrap:anywhere}.fb-gtags{display:inline-flex;flex-wrap:wrap;gap:5px}.fb-gcount{color:#475569;font-size:13px;white-space:nowrap}
-.fb-gright{margin-left:auto;display:inline-flex;align-items:center;white-space:nowrap;font-size:13px}.fb .fb-gright .mes-due-tag{display:inline-block;margin:0 0 0 8px}
+.fb-gtags{display:inline-flex;flex-wrap:wrap;gap:5px}
 /* 2026-12-27 시안 finish-gaps B: 발주서 조회 틀 + 단계 버튼·모자란 이유·출고요청 알림 */
-.fb-views{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
-.fb:not(#_) .fb-views button{min-height:38px;padding:0 16px;border:1px solid #cfd6e0;border-radius:9px;background:#fff;color:#29466a;font-size:13.5px;font-weight:700;box-shadow:none}
-.fb:not(#_) .fb-views button.on{background:#173f94;border-color:#173f94;color:#fff}.fb-views i{font-style:normal;margin-left:6px;opacity:.75}
 .fb:not(#_) .fb-vendor{width:auto;height:38px;margin:0;padding:0 10px;border:1px solid #dfe5ee;border-radius:9px;background-color:#fff}
 .order-lookup:not(#_).fb .shipment-bulk .shipment-bulk-pill.fb-sub-pill{background:#fff!important;color:#334155!important;border:1px solid #dfe5ee!important;box-shadow:none}
 .fb .mes-lookup-result{margin:14px 0 8px}
@@ -70,3 +61,17 @@ body:has(.fb-overlay){overflow:hidden}
 .fb-warn{margin-bottom:10px;padding:11px 14px;border-radius:10px;background:#fef2f2;color:#7f1d1d;font-size:13.5px;line-height:1.6}.fb-warn ul{max-height:26vh;margin:4px 0 0;padding-left:18px;overflow:auto}
 .fb-foot{flex-wrap:wrap}
 .order-lookup:not(#_).fb .fb-table .mes-order-number-select{width:32px;min-width:0;height:32px;min-height:0;padding:0;font-size:12px}
+/* 2026-12-27 발주서 조회·작업지시서와 같은 7칸 표 + 품목 팝업 */
+.order-lookup:not(#_).pr-lookup.fb .fb-filters{grid-template-columns:minmax(90px,auto) minmax(120px,1fr) minmax(120px,1fr) minmax(150px,1.3fr) minmax(140px,1.2fr) auto}
+.fb-sum{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fb-list .fb-gtags{margin-top:5px}
+.order-lookup:not(#_).fb .fb-list .mes-order-number-select.is-part{border-color:#2f6bff!important;color:#2f6bff!important;background:#eaf1ff!important}
+.order-lookup:not(#_).fb .fb-list .mes-order-number-select:disabled{opacity:.55;cursor:default}
+.order-lookup:not(#_).fb .fb-vendor-pick{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:12px;font-weight:650;color:#64748b}
+.fb-pop-due{font-size:13px;font-weight:600;white-space:nowrap}.fb-pop-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.fb .fb-pop .fb-error,.fb .fb-pop .fb-notice{margin:0}.fb-pop .sk-pop-b>*{flex-shrink:0}
+@media(max-width:1050px){.order-lookup:not(#_).pr-lookup.fb .fb-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.order-lookup:not(#_).fb .shipment-toolbar .shipment-bulk{flex:1 0 100%;margin-left:0;justify-content:flex-start}
+.order-lookup:not(#_).fb .fb-list .mes-due-tag{margin-left:0}
+.order-lookup:not(#_).fb .fb-pop-due .mes-due-tag{display:inline-block;margin:0 0 0 8px}
+.order-lookup:not(#_).fb .fb-table .mes-order-number-select.is-selected{background:#2f6bff!important;border-color:#2f6bff!important;color:#fff!important}
+@media(max-width:900px){.order-lookup:not(#_).fb .mes-lookup-scroll{overflow-x:auto}.mes-app-root .order-lookup:not(#_).fb .mes-lookup-table.fb-list{min-width:860px!important}}

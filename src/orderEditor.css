@@ -22,8 +22,10 @@
 .oe-lines tr.is-new td{background:#f3fbf6}
 .oe-lines tr.is-deleted td{background:#fbf1f1}
 .oe-lines tr.is-deleted input,.oe-lines tr.is-deleted select{text-decoration:line-through}
-.oe-stages{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-.oe .oe-stages button{min-height:34px;min-width:0;padding:0 4px;border:1px solid transparent!important;border-radius:999px!important;background:#edf3fc!important;color:#627797!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important;cursor:pointer}
+.oe-stages{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.oe-stage-label{margin-right:2px;font-size:13px;font-weight:650;color:#627797}
+.order-lookup:not(#_) .oe-lines td{padding:7px 5px;background:transparent}.order-lookup:not(#_) .oe-lines .oe-stage-row td{padding:2px 5px 10px;border-top:0}
+.order-lookup:not(#_) .oe-lines th{padding:9px 6px 9px 8px}.order-lookup:not(#_) .oe-lines tr.is-new td{background:#f3fbf6}.order-lookup:not(#_) .oe-lines tr.is-deleted td{background:#fbf1f1}
+.oe .oe-stages button{min-height:32px;min-width:56px;padding:0 12px;border:1px solid transparent!important;border-radius:999px!important;background:#edf3fc!important;color:#627797!important;font-size:13px!important;font-weight:650!important;box-shadow:none!important;cursor:pointer}
 .oe .oe-stages button[aria-pressed=true]{background:#173f94!important;border-color:#173f94!important;color:#fff!important}
 .oe .oe-stages button.is-locked{background:#1f5f3f!important;border-color:#1f5f3f!important;opacity:1;cursor:not-allowed}
 .oe .oe-stages button:disabled:not(.is-locked){opacity:.5}
@@ -31,7 +33,7 @@
 .oe .oe-undo{border-color:#c9d4e2!important;color:#21354e!important}
 .oe .oe-remove:disabled{opacity:.35;cursor:not-allowed}
 .oe .oe-add{margin-top:10px;min-height:44px;padding:0 18px;border:1px dashed #7c9cc9!important;border-radius:10px!important;background:#f5f8fd!important;color:#173f94!important;font-size:15px!important;font-weight:700!important;box-shadow:none!important}
-.oe-tools{position:sticky;bottom:-18px;display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:14px -22px -18px;padding:12px 22px;background:#f7faff;border-top:1px solid #d7e0eb}
+.oe-tools{position:sticky;bottom:-22px;z-index:1;display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:14px -24px -22px;padding:12px 24px;background:#f7faff;border-top:1px solid #d7e0eb}
 .oe-error{flex:1;margin:0;color:#b3261e;font-weight:700;font-size:15px}
 .oe .oe-tools button{min-height:50px;min-width:120px;padding:0 22px;border-radius:10px!important;font-size:17px!important;font-weight:800!important;box-shadow:none!important}
 .oe .oe-cancel{border:0!important;background:#e5ebf2!important;color:#21354e!important}
@@ -42,3 +44,10 @@
 @media(min-width:1100px){
  .mes-app-root .mes-lookup-edit-btn{display:inline-flex!important;align-items:center;min-height:40px;padding:0 18px;border:0!important;border-radius:999px!important;background:#173f94!important;color:#fff!important;font-size:15px!important;font-weight:700!important;box-shadow:none!important;cursor:pointer}
 }
+.order-lookup:not(#_) .oe-lines.has-stages tbody tr:not(.oe-stage-row)>td:not(.oe-no){border-bottom:0}.oe .oe-undo{padding:0 2px;font-size:13px!important;letter-spacing:-.4px;white-space:nowrap}
+/* 품목 찾기 팝업(발주서 팝업보다 위) */
+.sk.sk-ov.oe-pick-ov:not(#_){z-index:4000}
+.sk:not(#_) .oe-pick{width:min(860px,100%)}
+.sk:not(#_) .oe-pick tr.is-at td{background:#eaf1ff}
+.sk:not(#_) .oe-pick .is-old{opacity:.5}
+.sk:not(#_) .oe-pick .sk-esearch-list{max-height:min(460px,56vh)}

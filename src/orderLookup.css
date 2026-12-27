@@ -333,7 +333,7 @@
 .order-lookup:not(#_) .mes-stock-cell small{font-weight:500;color:#64748b}
 .order-lookup:not(#_) .mes-stock-cell.is-none{visibility:hidden} /* 재고 안 쓰는 품목도 빈칸(재고 0을 빈칸으로 바꾸면서 맞춤) */
 /* 발주서 조회 팝업 금액(2026-12-21 시안 C): "₩ 금액 보기"를 눌러야 단가·공급가액·부가세 칸과 합계 줄이 펼쳐짐 */
-.order-lookup:not(#_) .mes-lookup-money-btn{margin-left:10px;height:30px;padding:0 13px;border-radius:999px;border:1.5px solid #c9d9ff;background:#fff;color:#2f6bff;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+.order-lookup:not(#_) .mes-lookup-money-btn{margin-left:10px;height:30px;min-height:30px;padding:0 13px;border-radius:999px;border:1.5px solid #c9d9ff;background:#fff;color:#2f6bff;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap}
 .order-lookup:not(#_) .mes-lookup-money-btn:hover{background:#f0f5ff}
 .order-lookup:not(#_) .mes-lookup-money-btn.is-on{background:#2f6bff;border-color:#2f6bff;color:#fff}
 .order-lookup:not(#_) .mes-ecount-details.is-tidy.show-money .mes-lookup-line>span:nth-child(11),
@@ -345,6 +345,12 @@
 @media(max-width:900px){.order-lookup:not(#_) .mes-ecount-details.is-tidy.show-money:not(.mes-field-details):not(.mes-unissued-details) .mes-lookup-line{min-width:1010px}}
 .order-lookup:not(#_) .mes-lookup-money-total{background:#f3f7ff;font-weight:800;border-top:2px solid #c9d9ff}
 .order-lookup:not(#_) .mes-lookup-money-total .mes-money-sum{color:#1e40af;white-space:nowrap}
+/* 작업지시 전 발주서 팝업 금액(2026-12-27): 금액 3칸은 뒤에 있고 순서만 재고 다음으로 옮긴다 */
+.order-lookup:not(#_) .mes-ecount-details.mes-unissued-details.show-money:not(.mes-field-details) .mes-lookup-line{grid-template-columns:52px minmax(150px,2fr) minmax(105px,1.4fr) 58px 58px 48px 70px 88px 84px 100px 84px 91px minmax(80px,1fr)}
+.order-lookup:not(#_) .mes-ecount-details.mes-unissued-details.show-money:not(.mes-field-details) .mes-lookup-line>span:nth-child(n+9){order:2}
+.order-lookup:not(#_) .mes-ecount-details.mes-unissued-details.show-money:not(.mes-field-details) .mes-lookup-line>span:nth-child(n+11){order:1;display:flex!important;justify-content:flex-end;font-variant-numeric:tabular-nums}
+.order-lookup:not(#_) .mes-ecount-details.mes-unissued-details.show-money:not(.mes-field-details) .mes-lookup-line>span.mes-money-sum{font-weight:800;overflow:visible}
+@media(max-width:900px){.order-lookup:not(#_) .mes-ecount-details.mes-unissued-details.show-money:not(.mes-field-details) .mes-lookup-line{min-width:980px}}
 /* 재고 칸: 같은 품목 여러 줄 나눠 쓰기(2026-12-22 시안 A) — 일부 부족(주황)·재고부족(빨강) */
 .order-lookup:not(#_) .mes-stock-cell b.mes-stock-tag.is-lack{background:#fff1d6;color:#b45309}
 .order-lookup:not(#_) .mes-stock-cell b.mes-stock-tag.is-short{background:#fee2e2;color:#b91c1c}
