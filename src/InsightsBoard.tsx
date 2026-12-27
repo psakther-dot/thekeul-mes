@@ -2,7 +2,7 @@ import {addDays,goDay,lateDays} from './dispatchTypes';
 import './dispatchMore.css';
 import React,{useEffect,useMemo,useState} from 'react';
 import {isShipCode} from './shipCode';
-import {autoFinish} from './finish';
+import {finishDue,type FinishKind,type FinishSent} from './finish';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {CheckCircle2,ClipboardList,Clock,Factory,ListChecks,PackageCheck,PackageOpen,RefreshCw,Send,Truck} from 'lucide-react';
 import './insightsBoard.css';
@@ -36,7 +36,7 @@ const ACTIVE=['requested','confirmed'];
 
 // 후처리 현황(2026-12-17 사용자 요청): 후처리 관리(list_mes_finish)와 같은 기준. 도금·도장 따로 보낼 품목 / 진행중(업체에 가 있음) / 최근 7일 입고, 업체별 진행중 표
 type FinShip={id:string;line_id:string;kind:'plate'|'paint';vendor:string;qty:number;got:number;sent_on:string;last_on:string|null;receipts:{qty:number;received_on:string}[]};
-type FinData={kinds:Record<string,string>;sent:{line_id:string;kind:string;qty:number}[];shipments:FinShip[]};
+type FinData={kinds:Record<string,FinishKind>;sent:FinishSent[];shipments:FinShip[]};
 const KIND_NAME:Record<string,string>={plate:'도금',paint:'도장'};
 
 export default function InsightsBoard({db,orders,lines,dispatches,ready,isShipped,onGo,onOpenOrder,onRefresh,purchaseLate}:Props){
@@ -94,12 +94,9 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,isShippe
  const f=useMemo(()=>{
   if(!fin)return null;
   const orderById=new Map(orders.map(o=>[o.id,o])),lineById=new Map(lines.map(l=>[l.id,l]));
-  const sent=new Map(fin.sent.map(x=>[x.line_id+':'+x.kind,Number(x.qty)]));
-  // 보낼 품목: 완료 체크·출고완료·택배 코드·취소(목록에 없음) 제외, 그 후처리로 아직 안 보낸 수량이 남은 것
+  // 보낼 품목: 출고완료·택배 코드·취소(목록에 없음) 제외, 아직 보내야 할 수량이 있는 것(후처리 관리와 같은 finishDue). 완료 체크해도 안 보냈으면 센다(2026-12-27)
   const toSend={plate:0,paint:0};
-  for(const l of lines){const o=orderById.get(l.order_id);if(!o||ready[l.id]||isShipCode(l.item_name)||(isShipped&&isShipped(o,l)))continue;
-   const k=fin.kinds[l.id]||autoFinish(l.item_name,l.treatment).kind;if(k!=='plate'&&k!=='paint')continue;
-   if(Number(l.order_qty)-(sent.get(l.id+':'+k)||0)>0.0005)toSend[k]++;}
+  for(const x of finishDue(fin,lines.filter(l=>{const o=orderById.get(l.order_id);return !!o&&!isShipCode(l.item_name)&&!(isShipped&&isShipped(o,l));})))toSend[x.kind]++;
   const away=fin.shipments.filter(s=>Number(s.qty)-Number(s.got)>0.0005);
   // 업체별 묶음: 품목 수, 발주서 수, 가장 오래 나가 있는 날
   const byVendor=new Map<string,{vendor:string;kind:string;items:number;orders:Set<string>;oldest:string}>();
@@ -112,7 +109,7 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,isShippe
    return {k,name:KIND_NAME[k],send:toSend[k],away:a.length,oldest:a.reduce((m,s)=>!m||s.sent_on<m?s.sent_on:m,''),
     back:fin.shipments.filter(s=>s.kind===k&&(s.receipts||[]).some(r=>r.received_on>=weekAgo)).length};});
   return {kinds,vendors:vendors.sort((a,b)=>(a.kind===b.kind?0:a.kind==='plate'?-1:1))};
- },[fin,orders,lines,ready,isShipped]);
+ },[fin,orders,lines,isShipped]);
  const daysOut=(d:string)=>{const n=Math.round((new Date(today+'T00:00:00').getTime()-new Date(d.slice(0,10)+'T00:00:00').getTime())/86400000);return Number.isFinite(n)?n:0;};
  const outTag=(d:string)=>{const n=daysOut(d);return <span className={'ib-tag '+(n>=7?'late':n>=3?'soon':'done')}>{n<=0?'오늘 보냄':n+'일째'}</span>;};
 

@@ -27,6 +27,7 @@ import OutsourceBoard from './OutsourceBoard';
 import ProductionStatus from './ProductionStatus';
 import InsightsBoard from './InsightsBoard';
 import FinishBoard from './FinishBoard';
+import FinishShipWarning,{finishShipIssues,type FinishShipIssue} from './FinishShipWarning';
 import './orderLookup.css';
 import './navOrder.css';
 import './dispatchList.css';
@@ -206,7 +207,10 @@ function App(){
  const chosenLines=lineChosen.length?lineChosen:lines.filter(l=>shipmentSelected[l.order_id]&&availableQty(l)>0);
  const chosenCount=chosenLines.length;
  // 출고요청 창 열기(목록 위 버튼·발주서 상세 팝업 버튼 공통). 완료 안 된 품목이 있으면 한 번 더 묻는다.
- const openDispatchRequest=()=>{const notReady=chosenLines.filter(l=>!shipState(l).ready);if(notReady.length&&!window.confirm(`${STAGE_MODE?'준비되지':'완료되지'} 않은 품목이 ${notReady.length}개 있습니다.\n\n${notReady.slice(0,8).map(l=>`- ${l.line_no}번 ${l.item_name}: ${shipState(l).text}`).join('\n')}${notReady.length>8?`\n외 ${notReady.length-8}개`:''}\n\n그래도 출고요청할까요?`))return;{const addr=[...new Set(chosenLines.map(l=>(allOrders.find(o=>o.id===l.order_id)?.site_address||'').trim()).filter(Boolean))];setDispatchAddress(addr.join(' / '));setDispatchAddressFrom(addr.length?(addr.length>1?'발주서 현장 주소 '+addr.length+'곳을 불러왔습니다':'발주서 현장 주소를 불러왔습니다'):'발주서에 현장 주소가 없습니다');}setDispatchModal(true)};
+ const openDispatchModal=(ls:Line[])=>{const addr=[...new Set(ls.map(l=>(allOrders.find(o=>o.id===l.order_id)?.site_address||'').trim()).filter(Boolean))];setDispatchAddress(addr.join(' / '));setDispatchAddressFrom(addr.length?(addr.length>1?'발주서 현장 주소 '+addr.length+'곳을 불러왔습니다':'발주서 현장 주소를 불러왔습니다'):'발주서에 현장 주소가 없습니다');setDispatchModal(true)};
+ // 후처리 업체에 나가 있거나 안 보낸 품목은 막지 않고 알려 준다(2026-12-27 시안 finish-gaps)
+ const[finishWarn,setFinishWarn]=useState<FinishShipIssue<Line>[]|null>(null);const finishAsking=useRef(false);
+ const openDispatchRequest=async()=>{const notReady=chosenLines.filter(l=>!shipState(l).ready);if(notReady.length&&!window.confirm(`${STAGE_MODE?'준비되지':'완료되지'} 않은 품목이 ${notReady.length}개 있습니다.\n\n${notReady.slice(0,8).map(l=>`- ${l.line_no}번 ${l.item_name}: ${shipState(l).text}`).join('\n')}${notReady.length>8?`\n외 ${notReady.length-8}개`:''}\n\n그래도 출고요청할까요?`))return;if(!db||finishAsking.current)return;finishAsking.current=true;try{const {data,error}=await db.rpc('list_mes_finish');const issues=error?[]:finishShipIssues(data,chosenLines,l=>requestedQty(l.id)+Number(dispatchQty[l.id]??availableQty(l)));if(error)setMessage('후처리 상태를 확인하지 못했습니다. 업체에 나가 있는 품목이 없는지 직접 확인하세요.');if(issues.length)setFinishWarn(issues);else openDispatchModal(chosenLines);}finally{finishAsking.current=false;}};
  function setOrderDispatchSelected(o:Order,checked:boolean){setDispatchSelected(prev=>({...prev,...Object.fromEntries(lines.filter(l=>l.order_id===o.id).map(l=>[l.id,checked&&availableQty(l)>0]))}));}
  async function sendDispatchRequest(){
   if(!db||!canChangeShipment||dispatchSaving)return;
@@ -1104,6 +1108,7 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
  </section>}
  {activeTab==='calendar'&&<CalendarPage orders={orders} lines={lines} onRefresh={refresh} onOpenOrder={(o)=>{setLookupOrderNo(o.order_no);setLookupOpen(o.id);setTab('lookup')}}/>}
  {(activeTab==='dispatch'||activeTab==='dispatch_stats')&&db&&<DispatchBoard key={dispatchStart} view={activeTab==='dispatch_stats'?'stats':'list'} start={dispatchStart} db={db} dispatches={dispatches} orders={allOrders} lines={allLines} cancellations={cancellations} role={profile.role} userId={profile.user_id} canProcess={canProcessDispatch} canRequest={canChangeShipment} refresh={refresh} onMessage={setMessage}/>}
+ {finishWarn&&<FinishShipWarning issues={finishWarn} total={chosenCount} orderNo={l=>allOrders.find(o=>o.id===l.order_id)?.order_no||''} onClose={()=>setFinishWarn(null)} onAll={()=>{setFinishWarn(null);openDispatchModal(chosenLines);}} onRest={()=>{const off=new Set(finishWarn.map(x=>x.l.id)),rest=chosenLines.filter(l=>!off.has(l.id));setDispatchSelected(Object.fromEntries(rest.map(l=>[l.id,true])));setFinishWarn(null);openDispatchModal(rest);}}/>}
  {dispatchModal&&(()=>{
   // 출고요청 등록 창(2026-12-17 사용자 요청: 출고관리 새 모양과 같게, 배차는 당착/야상 먼저 고르고 하차 날짜·시간(분까지), 주소는 발주서 현장 주소를 기본으로)
   const unloadDate=dispatchUnload.slice(0,10),unloadTime=dispatchUnload.slice(11,16);
