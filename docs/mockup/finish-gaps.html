@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>후처리 관리 — 급한 5개 고치기 시안 (미리보기 전용)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#dfe4ec;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.01em;color:#1d2433;font-size:13px}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+.bar{background:#1d2433;color:#fff;padding:10px 18px;font-weight:700}
+.guide{position:sticky;top:0;z-index:9;background:#fff8e1;border-bottom:1px solid #f3d98b;padding:10px 18px;line-height:1.7;color:#5b4a14}
+.guide .r{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.guide .r button{border:1px solid #e2c56d;background:#fff;border-radius:9px;padding:6px 12px;font-weight:700}
+.guide .r button.on{background:#5b4a14;border-color:#5b4a14;color:#fff}
+#say{margin-top:7px;font-size:13.5px}
+.wrap{padding:20px;max-width:1500px;margin:0 auto;display:grid;gap:20px}
+.page{background:#fff;border-radius:18px;box-shadow:0 8px 30px rgba(15,23,42,.10);padding:26px 24px 22px}
+.row{display:flex;justify-content:space-between;align-items:center}.row h2{font-size:20px;font-weight:800}
+.btn2{border:1px solid #cfd6e0;background:#fff;border-radius:10px;padding:9px 14px;font-weight:700;font-size:13.5px}
+.hint{color:#5b6b82;margin:14px 0}
+.views{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.views button{border:1px solid #cfd6e0;background:#fff;border-radius:10px;padding:8px 16px;font-weight:700;font-size:13.5px;color:#29466a}
+.views button.on{background:#173f94;border-color:#173f94;color:#fff}.views i{font-style:normal;opacity:.75;margin-left:4px}
+.tools{display:grid;grid-template-columns:90px 1fr 1fr 1fr auto;gap:9px;align-items:end}
+.period span{display:block;font-size:12.5px;font-weight:700;color:#29466a;margin-bottom:6px}
+.period i{display:grid;place-items:center;width:42px;height:42px;border:1px solid #cfd6e0;border-radius:10px;font-style:normal}
+.tools input{min-width:0;height:42px;border:1px solid #cfd6e0;border-radius:10px;padding:0 12px}
+.tools>span{white-space:nowrap;color:#5b6b82;padding-bottom:12px}
+.pills{display:inline-flex;flex-wrap:wrap;gap:2px;background:#eef2f7;border-radius:12px;padding:4px;margin-top:14px}
+.pills button{border:0;background:transparent;border-radius:9px;padding:8px 13px;font-weight:700;color:#4b5b72}
+.pills button.on{background:#fff;color:#173f94;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.pills i{font-style:normal;background:#dfe5ee;border-radius:9px;padding:0 7px;font-size:11.5px;margin-left:5px}
+.pills button.on i{background:#2f6bff;color:#fff}.pills .red i{background:#fde3e3!important;color:#c22b2b!important}
+.bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;min-height:34px}
+.bulk label{display:inline-flex;gap:6px;align-items:center;font-weight:700;margin-right:4px}.bulk label input{width:18px;height:18px}
+.bp{border:1px solid #173f94;border-radius:999px;padding:7px 14px;font-weight:700;background:#173f94;color:#fff}
+.bp.sub{background:#fff;color:#29466a;border-color:#cfd6e0}.bp:disabled{border-color:#d7dde6;color:#9aa6b6;background:#fff;cursor:default}
+.res{margin:14px 0 8px;color:#5b6b82;font-size:12.5px}.res b{color:#1d2433}
+.tbl{border:1px solid #e3e8f0;border-radius:14px;overflow-x:auto}
+table{width:100%;min-width:820px;border-collapse:collapse}
+th{font-size:12.5px;color:#5b6b82;text-align:left;font-weight:600;padding:12px 10px;border-bottom:1px solid #e3e8f0;background:#f8fafc;white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid #eef1f5;vertical-align:middle}
+tr.g td{background:#f4f7fc;font-weight:700}tr.pick td{background:#eef4ff}
+.num{text-align:right;white-space:nowrap}
+.sel{width:28px;height:28px;border:1px solid #cfd6e0;border-radius:6px;color:#64748b;font-size:12px;background:#fff}
+.pick .sel{background:#2f6bff;border-color:#2f6bff;color:#fff}
+small{color:#64748b;font-size:12px;font-weight:500}.ln{display:block;margin-top:3px}
+.t{display:inline-block;padding:2px 9px;border-radius:11px;font-size:12px;font-weight:700;white-space:nowrap;margin:1px 2px 1px 0}
+.plate{background:#e2e8f0;color:#334155}.paint{background:#ede4ff;color:#6127c4}.late{background:#fde3e3;color:#c22b2b}.soon{background:#fff0cf;color:#8f5400}.ok{background:#dcfce7;color:#15803d}.new{background:#e6eeff;color:#1e4fd0}.off{background:#f1f5f9;color:#94a3b8}
+td select{height:32px;border:1px solid #cfd6e0;border-radius:9px;padding:0 6px;font-weight:700;background:#fff}
+.empty{padding:34px;text-align:center;color:#64748b}
+.ov{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(15,30,50,.5)}.ov.on{display:flex}
+.dlg{width:min(720px,100%);max-height:92vh;overflow:auto;background:#fff;border-radius:16px;padding:22px 24px}
+.dlg h3{font-size:19px;margin-bottom:4px}.dlg p{color:#5b6b82;line-height:1.6;margin-bottom:12px}
+.li{border-top:1px solid #eef1f6;padding:12px 0}.li .h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.q{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-weight:700}.q input{width:78px;height:38px;border:1px solid #cfd8e5;border-radius:8px;text-align:right;padding:0 9px;font-weight:700;margin:0 4px}
+.why{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff8e1}.why b{display:block;margin-bottom:7px}
+.ch{display:flex;flex-wrap:wrap;gap:6px}.ch button{border:1.5px solid #cfd8e5;border-radius:9px;background:#fff;padding:8px 12px;font-weight:700}.ch button.on{border-color:#2f6bff;background:#eaf1ff;color:#1e4fd0}
+.warn{border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fef2f2;color:#991b1b;line-height:1.6}
+.ft{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px}.err{color:#b91c1c;font-weight:700;margin-top:10px}
+.msg{margin-top:12px;padding:10px 14px;border-radius:9px;background:#ecfdf3;color:#15803d;font-weight:700}
+.note{background:#fff;border-radius:12px;padding:14px 18px;line-height:1.85;color:#475569}.note b{color:#1d2433}.note li{margin-left:18px}
+@media(max-width:700px){.wrap{padding:10px}.page{padding:16px 12px}.tools{grid-template-columns:1fr}.guide{position:static}}
+</style>
+</head>
+<body>
+<div class="bar">후처리 관리 — 급한 5개 고치기 시안 (가짜 데이터, 눌러 봐도 저장되지 않음)</div>
+<div class="guide">
+ <div class="r" id="sc"></div>
+ <div id="say"></div>
+ <div class="r" id="ab" style="margin-top:6px"></div>
+</div>
+<div class="wrap">
+ <div class="page" id="page"></div>
+ <div class="note">
+  <b>이 시안에서 바뀌는 것</b>
+  <ul>
+   <li><b>불량</b>은 "보낼 품목"에 <span class="t late">불량 재작업</span> 표시로 돌아와 다시 보낼 수 있습니다.</li>
+   <li><b>도금 + 도장</b>을 고를 수 있고, 도금이 돌아온 수량만큼 도장 보낼 품목으로 저절로 넘어갑니다.</li>
+   <li><b>분실·폐기</b>를 적으면 "진행중"에서 끝나고, 새로 만들어 보낼 수량으로 넘어갑니다. 채우지 않기로 하면 [안 보내도 됨]을 누릅니다.</li>
+   <li><b>출고요청</b> 때 업체에 나가 있거나 안 보낸 품목을 알려 줍니다. 막지는 않습니다.</li>
+   <li><b>완료 체크</b>한 품목도 후처리를 안 보냈으면 빨간 표시로 남습니다. 재고처럼 이미 처리된 것은 [안 보내도 됨]으로 뺍니다.</li>
+   <li>화면 틀은 발주서 조회와 같게 맞췄습니다. 그래서 "진행중"에도 납기가 보입니다.</li>
+  </ul>
+ </div>
+</div>
+<div class="ov" id="ov"><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
+<script>
+const KN={plate:'도금',paint:'도장'},V={plate:['가나도금','다라금속','마바도금'],paint:['도장사업부']};
+const I={
+ a:{no:'261210-105',cu:'(주)가나전기',pj:'가나산단 증설',due:'12-29',d:'2일 남음',dc:'soon',n:'CABLE TRAY(H.D.G)',s:'W600*H100',u:'M',q:48},
+ b:{no:'261210-105',cu:'(주)가나전기',pj:'가나산단 증설',due:'12-29',d:'2일 남음',dc:'soon',n:'브라켓(H.D.G)',s:'40*40*L350',u:'EA',q:30},
+ c:{no:'261211-117',cu:'자차산업',pj:'자차 물류센터',due:'12-26',d:'1일 지연',dc:'late',n:'C-CHANNEL(H.D.G+5Y)',s:'41*41*2.6T',u:'EA',q:20,both:1},
+ d:{no:'261211-117',cu:'자차산업',pj:'자차 물류센터',due:'12-26',d:'1일 지연',dc:'late',n:'C/T COVER(아이보리)',s:'W300',u:'EA',q:60},
+ e:{no:'261214-008',cu:'(주)마바전관',pj:'사아 신청사',due:'01-05',d:'9일 남음',dc:'ok',n:'CABLE TRAY(H.D.G)',s:'W300*H100',u:'M',q:60},
+ f:{no:'261214-008',cu:'(주)마바전관',pj:'사아 신청사',due:'01-05',d:'9일 남음',dc:'ok',n:'파이프 스텐션(H.D.G)',s:'L=1000',u:'EA',q:12}};
+let S,seq,tab,pill,pk,msg,opt='B',dlg=null,cur=0,find={no:'',cu:'',it:''};
+function base(){seq=1;S={send:[],away:[],back:[]};tab='send';pill='all';pk={};msg='';dlg=null;find={no:'',cu:'',it:''};
+ add('send',{i:'a',k:'plate',q:48});add('send',{i:'d',k:'paint',q:60});add('send',{i:'e',k:'plate',q:60,done:1});add('send',{i:'f',k:'plate',q:12});
+ add('away',{i:'b',k:'plate',v:'가나도금',q:30,on:'12-22',days:5});add('away',{i:'c',k:'plate',v:'다라금속',q:20,on:'12-24',days:3});}
+function add(l,o){o.id=seq++;S[l].push(o);return o.id}
+const T=[
+ ['1 불량 다시 보내기','받은 30개 중 2개가 불량인 상황입니다. <b>정상 수량을 28</b>로 고치고 "불량, 다시 보냄"을 고른 뒤 [입고]를 누르세요. 불량 2개가 "보낼 품목"으로 돌아갑니다.',()=>{tab='away';pk={5:1};openRecv()}],
+ ['2 도금 다음 도장','C-CHANNEL은 도금하고 도장도 해야 합니다. 그대로 <b>[입고]</b>를 누르면 도장 보낼 품목으로 저절로 넘어갑니다.',()=>{tab='away';pk={6:1};openRecv()}],
+ ['3 분실·폐기','30개를 보냈는데 28개만 온 상황입니다. <b>정상 수량을 28</b>로 고치고 "분실·폐기"를 고른 뒤 [입고]를 누르세요. "진행중"에 남지 않습니다.',()=>{tab='away';pk={5:1};openRecv()}],
+ ['4 나가 있는데 출고','발주서 조회에서 <b>출고요청을 누른 순간</b>입니다. 업체에 있거나 안 보낸 품목을 알려 줍니다.',()=>openShip()],
+ ['5 완료인데 안 보냄','완료 체크는 됐는데 도금을 안 보낸 품목입니다. 이제 사라지지 않고 빨갛게 남습니다. 보내거나 <b>[안 보내도 됨]</b>으로 뺍니다.',()=>{pill='done';pk={3:1}}],
+ ['처음부터 자유롭게','아무 품목이나 골라 보내고 받아 보세요.',()=>{}]];
+function scene(n){cur=n;base();T[n][2]();draw()}
+const it=x=>I[x.i],esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const kt=k=>`<span class="t ${k}">${KN[k]}</span>`,name=x=>`<b>${it(x).n}</b> <small>${it(x).s}</small>`;
+const PI={send:[['all','전체',()=>1],['plate','도금',x=>x.k=='plate'],['paint','도장',x=>x.k=='paint'],['redo','다시 보낼 것',x=>x.w=='bad'||x.w=='lost'],['done','완료인데 안 보냄',x=>x.done,1]],
+ away:[['all','전체',()=>1],['plate','도금',x=>x.k=='plate'],['paint','도장',x=>x.k=='paint'],['late','납기 지남',x=>it(x).dc=='late',1]],
+ back:[['all','전체',()=>1],['plate','도금',x=>x.k=='plate'],['paint','도장',x=>x.k=='paint'],['bad','불량·분실 있음',x=>x.bad||x.lost]]};
+const list=()=>S[tab].filter(PI[tab].find(p=>p[0]==pill)[2]).filter(x=>it(x).no.includes(find.no)&&(it(x).cu+it(x).pj).includes(find.cu)&&(it(x).n+it(x).s).toUpperCase().includes(find.it.toUpperCase()));
+const picked=()=>list().filter(x=>pk[x.id]);
+function draw(){
+ sc.innerHTML='<b>눌러 보세요</b>'+T.map((t,n)=>`<button class="${n==cur?'on':''}" onclick="scene(${n})">${t[0]}</button>`).join('');
+ say.innerHTML=T[cur][1];
+ ab.innerHTML=cur==0||cur==1||cur==2||cur==5?`<b>입고 창 모양</b><button class="${opt=='A'?'on':''}" onclick="setOpt('A')">A · 칸 3개에 적기</button><button class="${opt=='B'?'on':''}" onclick="setOpt('B')">B · 모자랄 때만 이유 묻기 (추천)</button>`:'';
+ const L=list(),P=picked(),nm={send:'보낼 품목',away:'진행중',back:'입고 완료'};
+ let h=`<div class="row"><h2>후처리 관리</h2><button class="btn2" onclick="scene(cur)">새로고침</button></div><p class="hint">도금·도장 보낼 품목을 고르고, 나가 있는 품목과 돌아온 품목을 봅니다.</p>
+ <div class="views">${Object.keys(nm).map(t=>`<button class="${t==tab?'on':''}" onclick="go('${t}')">${nm[t]}<i>${S[t].length}</i></button>`).join('')}</div>
+ <div class="tools"><div class="period"><span>기간검색</span><i>📅</i></div>${[['no','발주번호 검색'],['cu','거래처 검색'],['it','품목 검색']].map(f=>`<input id="f_${f[0]}" placeholder="${f[1]}" aria-label="${f[1]}" value="${esc(find[f[0]])}" oninput="seek('${f[0]}',this)">`).join('')}<span>전체 ${S[tab].length}건</span></div>
+ <div class="pills">${PI[tab].map(p=>`<button class="${p[0]==pill?'on':''} ${p[3]?'red':''}" onclick="pill='${p[0]}';pk={};draw()">${p[1]}<i>${S[tab].filter(p[2]).length}</i></button>`).join('')}</div>`;
+ if(tab!='back')h+=`<div class="bulk"><label><input type="checkbox" ${L.length&&P.length==L.length?'checked':''} onchange="pickAll(this.checked)"> 전체 선택 (${P.length}/${L.length})</label>`+(tab=='send'
+  ?`<button class="bp" ${P.length?'':'disabled'} onclick="openSend()">선택 ${P.length}건 후처리 보내기</button><button class="bp sub" ${P.length?'':'disabled'} onclick="skip()">안 보내도 됨</button>`
+  :`<button class="bp" ${P.length?'':'disabled'} onclick="openRecv();draw()">선택 ${P.length}건 입고</button><button class="bp sub" ${P.length?'':'disabled'} onclick="undo()">보내기 취소</button>`)+'</div>';
+ if(msg)h+=`<div class="msg" role="status">${msg}</div>`;
+ h+=`<div class="res">조회 결과 <b>${L.length}</b>건 · 납기일순</div>`;
+ if(!L.length)h+='<div class="tbl"><div class="empty">해당하는 품목이 없습니다.</div></div>';
+ else{const H={send:['선택','품목','후처리','보낼 수량','표시'],away:['선택','품목','후처리 · 업체','남은 수량','나간 지'],back:['받은 날','품목','후처리 · 업체','정상 입고','불량 · 분실']}[tab];
+  h+=`<div class="tbl"><table><thead><tr>${H.map((x,n)=>`<th class="${n==3?'num':''}">${x}</th>`).join('')}<th>납기</th></tr></thead><tbody>`;
+  const G={};L.forEach(x=>(G[it(x).no]=G[it(x).no]||[]).push(x));
+  Object.values(G).sort((p,q)=>{const k=x=>(it(x[0]).due<'06'?'2':'1')+it(x[0]).due;return k(p).localeCompare(k(q))}).forEach(g=>{const o=it(g[0]);
+   h+=`<tr class="g"><td></td><td colspan="4">${o.no} · ${o.cu} <small>${o.pj} · ${g.length}품목</small></td><td>${o.due} <span class="t ${o.dc}">${o.d}</span></td></tr>`;
+   g.forEach((x,n)=>{const u=it(x).u;h+=`<tr class="${pk[x.id]?'pick':''}"><td>${tab=='back'?x.on:`<button class="sel" aria-label="${it(x).n} 선택" aria-pressed="${!!pk[x.id]}" onclick="tog(${x.id})">${n+1}</button>`}</td><td>${name(x)}</td>`;
+    if(tab=='send')h+=`<td>${x.w=='next'?'<span class="t off">도금 ✓</span>→ '+kt('paint'):x.w?kt(x.k):`<select aria-label="${it(x).n} 후처리" onchange="kind(${x.id},this.value)">${[['plate','도금'],['paint','도장'],['both','도금 + 도장'],['none','없음']].map(k=>`<option value="${k[0]}" ${(it(x).both?'both':x.k)==k[0]?'selected':''}>${k[1]}</option>`).join('')}</select>`}</td><td class="num"><b>${x.q}</b> ${u}</td><td>${x.w=='bad'?'<span class="t late">불량 재작업</span>':x.w=='lost'?'<span class="t late">분실분 · 새로 제작</span>':x.w=='next'?'<span class="t new">도금 끝 · 도장 차례</span>':''}${x.done?'<span class="t late">완료 체크됨 · 안 보냄</span>':''}</td>`;
+    if(tab=='away')h+=`<td>${kt(x.k)}${it(x).both&&x.k=='plate'?'<small>→ 다음 도장</small> ':''} <b>${x.v}</b></td><td class="num"><b>${x.q}</b> ${u}</td><td><span class="t ${x.days>4?'late':x.days>1?'soon':'new'}">${x.days?x.days+'일째':'오늘'}</span> <small>${x.on} 보냄</small></td>`;
+    if(tab=='back')h+=`<td>${kt(x.k)} <b>${x.v}</b></td><td class="num"><b>${x.ok}</b> ${u}</td><td>${x.bad?`<span class="t late">불량 ${x.bad}</span>`:''}${x.lost?`<span class="t late">분실·폐기 ${x.lost}</span>`:''}${!x.bad&&!x.lost?'<small>없음</small>':''}</td>`;
+    h+='<td></td></tr>'});});h+='</tbody></table></div>';}
+ page.innerHTML=h;ov.className='ov'+(dlg?' on':'');if(dlg)drawDlg();
+}
+function seek(k,e){find[k]=e.value;const p=e.selectionStart;draw();const n=document.getElementById('f_'+k);n.focus();n.setSelectionRange(p,p)}
+function go(t){tab=t;pill='all';pk={};msg='';draw()}
+function tog(id){pk[id]=!pk[id];draw()}function pickAll(on){pk={};if(on)list().forEach(x=>pk[x.id]=1);draw()}
+function kind(id,k){const x=S.send.find(y=>y.id==id);it(x).both=k=='both';if(k=='none'){S.send=S.send.filter(y=>y!=x);msg='후처리 없음으로 바꿨습니다.'}else x.k=k=='both'?'plate':k;draw()}
+function skip(){const P=picked();S.send=S.send.filter(x=>!P.includes(x));pk={};msg=P.length+'건을 "보낼 품목"에서 뺐습니다.';draw()}
+function undo(){const P=picked();P.forEach(x=>add('send',{i:x.i,k:x.k,q:x.q,w:x.w}));S.away=S.away.filter(x=>!P.includes(x));pk={};msg='보내기를 취소했습니다.';draw()}
+function setOpt(o){opt=o;if(dlg&&dlg.m=='recv')openRecv();draw()}
+function openSend(){dlg={m:'send',L:picked().map(x=>({x,q:x.q})),v:'',e:''};draw()}
+function openRecv(){dlg={m:'recv',L:picked().map(x=>({x,ok:x.q,bad:0,lost:0,why:''})),e:''}}
+function openShip(){dlg={m:'ship'}}
+function shut(){dlg=null;draw()}
+const X='<button class="btn2" onclick="shut()">취소</button>';
+function drawDlg(){let h='';
+ if(dlg.m=='send'){const pl=dlg.L.some(l=>l.x.k=='plate');h=`<h3>후처리 보내기</h3><p>일부만 보내도 됩니다.</p>`+dlg.L.map((l,n)=>`<div class="li h"><span>${name(l.x)} ${kt(l.x.k)}</span><span class="q"><label>수량<input type="number" value="${l.q}" oninput="dlg.L[${n}].q=+this.value"></label>/ ${l.x.q} ${it(l.x).u}</span></div>`).join('')+(pl?`<div class="li"><b>도금 업체</b><div class="ch" style="margin-top:7px">${V.plate.map(v=>`<button class="${dlg.v==v?'on':''}" onclick="dlg.v='${v}';drawDlg()">${v}</button>`).join('')}</div></div>`:'')+(dlg.L.some(l=>l.x.k=='paint')?`<div class="li"><b>도장</b> · ${V.paint[0]}</div>`:'')+(dlg.e?`<div class="err" role="alert">${dlg.e}</div>`:'')+`<div class="ft">${X}<button class="bp" onclick="doSend()">보내기</button></div>`}
+ if(dlg.m=='recv'){h=`<h3>입고</h3><p>${opt=='A'?'정상·불량·분실 수량을 각각 적습니다. 안 적고 남은 수량은 업체에 있는 것으로 둡니다.':'정상으로 받은 수량만 적습니다. 모자라면 이유를 고릅니다.'}</p>`+dlg.L.map((l,n)=>{const i=(k,t)=>`<label>${t}<input id="q_${k}${n}" type="number" min="0" value="${l[k]}" oninput="dlg.L[${n}].${k}=+this.value;rest(${n})"></label>`;
+  return `<div class="li"><div class="h"><span>${name(l.x)}<small class="ln">${l.x.v} · ${KN[l.x.k]} · 보낸 수량 ${l.x.q} ${it(l.x).u}</small></span><span class="q">${opt=='A'?i('ok','정상')+i('bad','불량')+i('lost','분실·폐기'):i('ok','정상 수량')}</span></div><div id="w${n}">${restHtml(n)}</div></div>`}).join('')+(dlg.e?`<div class="err" role="alert">${dlg.e}</div>`:'')+`<div class="ft">${X}<button class="bp" onclick="doRecv()">입고</button></div>`}
+ if(dlg.m=='ship')h=`<h3>아직 후처리가 안 끝난 품목이 있습니다</h3><p>발주서 조회 → 출고요청 · 선택한 품목 5개</p><div class="warn"><b>업체에 나가 있음</b><br>· 261210-105 브라켓(H.D.G) — 가나도금에 30 EA (5일째)<br>· 261211-117 C-CHANNEL(H.D.G+5Y) — 다라금속에 20 EA (3일째)</div><div class="warn"><b>아직 안 보냄</b><br>· 261214-008 CABLE TRAY(H.D.G) — 도금 60 M (완료 체크됨)</div><div class="ft">${X}<button class="btn2" onclick="ship(5)">그래도 모두 요청</button><button class="bp" onclick="ship(2)">이 3개 빼고 2개만 요청</button></div>`;
+ document.getElementById('dlg').innerHTML=h}
+function restHtml(n){const l=dlg.L[n],u=it(l.x).u,r=l.x.q-l.ok-l.bad-l.lost;
+ if(r<0)return '<div class="err">보낸 수량보다 많습니다.</div>';if(!r)return '';
+ return opt=='A'?`<small class="ln">남은 ${r} ${u}는 "진행중"에 그대로 둡니다.</small>`:`<div class="why"><b>${r} ${u}가 모자랍니다. 어떻게 됐나요?</b><div class="ch">${[['wait','아직 업체에 있음'],['bad','불량, 다시 보냄'],['lost','분실·폐기']].map(w=>`<button class="${l.why==w[0]?'on':''}" onclick="dlg.L[${n}].why='${w[0]}';rest(${n})">${w[1]}</button>`).join('')}</div></div>`}
+function rest(n){document.getElementById('w'+n).innerHTML=restHtml(n)}
+function doSend(){if(dlg.L.some(l=>!(l.q>0)||l.q>l.x.q)){dlg.e='수량을 확인하세요.';return drawDlg()}if(dlg.L.some(l=>l.x.k=='plate')&&!dlg.v){dlg.e='도금 업체를 고르세요.';return drawDlg()}
+ dlg.L.forEach(({x,q})=>{add('away',{i:x.i,k:x.k,v:x.k=='plate'?dlg.v:V.paint[0],q,w:x.w,on:'12-27',days:0});x.q-=q});S.send=S.send.filter(x=>x.q>0);const n=dlg.L.length;dlg=null;go('away');msg=n+'건을 보냈습니다.';draw()}
+function doRecv(){for(const l of dlg.L){const r=l.x.q-l.ok-l.bad-l.lost;if(r<0||l.ok<0||l.bad<0||l.lost<0||!(l.ok+l.bad+l.lost>0||opt=='B'&&l.why&&l.why!='wait')){dlg.e='수량을 확인하세요.';return drawDlg()}if(opt=='B'&&r&&!l.why){dlg.e='모자란 이유를 고르세요.';return drawDlg()}}
+ const m=[];dlg.L.forEach(l=>{const x=l.x;let r=x.q-l.ok-l.bad-l.lost;if(opt=='B'&&r&&l.why!='wait'){l[l.why]=r;r=0}
+  add('back',{i:x.i,k:x.k,v:x.v,ok:l.ok,bad:l.bad,lost:l.lost,on:'12-27'});
+  if(l.bad){add('send',{i:x.i,k:x.k,q:l.bad,w:'bad'});m.push(`불량 ${l.bad}개를 "보낼 품목"에 넣었습니다.`)}
+  if(l.lost){add('send',{i:x.i,k:x.k,q:l.lost,w:'lost'});m.push(`분실·폐기 ${l.lost}개는 끝내고, 새로 만들어 보낼 품목에 넣었습니다.`)}
+  if(it(x).both&&x.k=='plate'&&l.ok){add('send',{i:x.i,k:'paint',q:l.ok,w:'next'});m.push(`도금이 끝난 ${l.ok}개를 도장 보낼 품목으로 넘겼습니다.`)}
+  if(r)m.push(`${r}개는 "진행중"에 남아 있습니다.`);x.q=r});
+ S.away=S.away.filter(x=>x.q>0);dlg=null;go(m.length&&!m.every(t=>t.includes('진행중'))?'send':'back');msg='입고했습니다. '+m.join(' ');draw()}
+function ship(n){dlg=null;msg=`(시안) ${n}개 품목을 출고요청했습니다.`;draw()}
+ov.onmousedown=e=>{if(e.target==ov)shut()};addEventListener('keydown',e=>{if(e.key=='Escape'&&dlg)shut()});
+scene(0);
+</script>
+</body>
+</html>
