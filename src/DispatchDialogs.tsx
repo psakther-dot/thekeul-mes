@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {loadCompany,openPrintWindow} from './PurchaseOrder';
 import {fetchPrices,invoiceHtml,loadSheetHtml,writeDispatchPrint,type PrintDoc,type PrintLine} from './dispatchPrint';
-import {ymdIso,type DispatchRequest} from './dispatchTypes';
+import {CARRY_METHODS,PARCEL_TYPES,POWDER_PLACE,dayWord,hasTime,isCarry,methodName,needsInfo,ymdIso,type DispatchMethod,type DispatchRequest} from './dispatchTypes';
 
 // 출고관리 창 모음(2026-12-23 사용자 선택, docs/mockup/dispatch-more.html 1·2·3·5·6·7번). 창 모양은 재고·구매와 같은 sk-pop
 const fmt=(n:number)=>Number(n||0).toLocaleString('ko-KR',{maximumFractionDigits:3});
@@ -22,7 +22,7 @@ export function Pop({title,sub,onClose,busy,wide,foot,children,className}:{title
 // 2. 차량·송장
 const CAR_TYPES=['1톤','2.5톤','3.5톤','5톤','11톤','25톤'];
 export function ShipInfoDialog({db,d,lines,all,onClose,onDone}:Base&{all:DispatchRequest[]}){
- const car=d.method==='vehicle';
+ const car=isCarry(d.method);
  const[v,setV]=useState({car_no:d.car_no||'',driver_name:d.driver_name||'',driver_phone:d.driver_phone||'',car_type:d.car_type||'',carrier:d.carrier||'',tracking_no:d.tracking_no||'',box_qty:d.box_qty!=null?String(d.box_qty):'',freight_cost:d.freight_cost!=null?String(d.freight_cost):'',freight_payer:d.freight_payer||(car?'우리 회사':/착불/.test(d.parcel_type||'')?'거래처':'우리 회사')});
  const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
  const set=(k:keyof typeof v,x:string)=>setV(p=>({...p,[k]:x}));
@@ -48,32 +48,83 @@ export function ShipInfoDialog({db,d,lines,all,onClose,onDone}:Base&{all:Dispatc
  </Pop>;
 }
 
+// 출고요청 없이 바로 출고완료한 기록에 출고방식·주소·차량을 나중에 넣기(2026-12-29 사용자 요청). 수량·재고는 안 바뀜
+export function DirectInfoDialog({db,d,lines,all,onClose,onDone}:Base&{all:DispatchRequest[]}){
+ const first=needsInfo(d),t=!first&&d.unload_at?new Date(d.unload_at):null;
+ const[kind,setKind]=useState(first?'':isCarry(d.method)?d.method:d.parcel_type||'현불택배');const car=isCarry(kind),truck=kind==='vehicle';
+ const[v,setV]=useState({address:d.address==='-'?'':d.address,date:t?ymdIso(d.unload_at):ymdIso(d.dispatched_at),time:t&&hasTime(d)?`${p2(t.getHours())}:${p2(t.getMinutes())}`:'',unload_type:d.unload_type||'',sender_info:d.sender_info||'',recipient_info:d.recipient_info||'',
+  car_no:d.car_no||'',driver_name:d.driver_name||'',driver_phone:d.driver_phone||'',car_type:d.car_type||'',carrier:d.carrier||'',tracking_no:d.tracking_no||'',box_qty:d.box_qty!=null?String(d.box_qty):'',freight_cost:d.freight_cost!=null?String(d.freight_cost):'',freight_payer:d.freight_payer||''});
+ const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
+ const set=(k:keyof typeof v,x:string)=>setV(p=>({...p,[k]:x}));
+ const recent=useMemo(()=>{const seen=new Set<string>(),out:DispatchRequest[]=[];
+  for(const x of [...all].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))){if(x.id===d.id||!x.car_no||seen.has(x.car_no))continue;seen.add(x.car_no);out.push(x);if(out.length>=6)break;}return out;},[all,d.id]);
+ // 운임 부담은 고른 출고방식에 맞춰 먼저 채움(착불=거래처)
+ const pick=(k:string)=>{setKind(k);setV(p=>k==='powder'?{...p,address:POWDER_PLACE}:p.address===POWDER_PLACE?{...p,address:['-',POWDER_PLACE].includes(d.address)?'':d.address}:p);set('freight_payer',/착불/.test(k)?'거래처':'우리 회사');};
+ async function save(){
+  const cost=v.freight_cost.replace(/[,\s원]/g,'');
+  if(!kind){setErr('출고방식을 고르세요.');return;}
+  if(!v.address.trim()){setErr('주소를 넣으세요.');return;}
+  if(truck&&(!v.date||!v.time)){setErr('하차 날짜와 시간을 넣으세요.');return;}
+  if(car&&!v.date){setErr(dayWord(kind)+' 날짜를 넣으세요.');return;}
+  if(truck&&!v.unload_type){setErr('도착 구분(당착/야상)을 고르세요.');return;}
+  if(!car&&(!v.sender_info.trim()||!v.recipient_info.trim())){setErr('발화주·수화주를 넣으세요.');return;}
+  if(cost&&!(Number(cost)>=0)){setErr('운임은 숫자로 넣으세요.');return;}
+  if(!car&&v.box_qty.trim()&&!/^\d+$/.test(v.box_qty.trim())){setErr('박스 수는 숫자로 넣으세요.');return;}
+  const {date,time,...rest}=v;setBusy(true);setErr('');
+  const {error}=await db.rpc('fill_mes_direct_dispatch',{p_id:d.id,p:{...rest,method:car?kind:'parcel',parcel_type:car?null:kind,unload_at:car?new Date(`${date}T${time||'00:00'}`).toISOString():null,unload_type:truck?v.unload_type:null,freight_cost:cost,box_qty:car?'':v.box_qty.trim()}});
+  setBusy(false);if(error){setErr(dbErr(error.message));return;}onDone('출고 정보를 저장했습니다.');
+ }
+ const f=(k:keyof typeof v,label:string,ph='',extra:React.InputHTMLAttributes<HTMLInputElement>={})=><label className="dsp-f"><span>{label}</span><input value={v[k]} placeholder={ph} maxLength={60} onChange={e=>set(k,e.target.value)} {...extra}/></label>;
+ const area=(k:keyof typeof v,label:string,ph='')=><label className="dsp-f full"><span>{label}</span><textarea value={v[k]} maxLength={1000} placeholder={ph} onChange={e=>set(k,e.target.value)}/></label>;
+ return <Pop wide title={first?'✏️ 출고 정보 넣기':'✏️ 출고 정보 고치기'} sub={titleOf(lines)} onClose={onClose} busy={busy} foot={<><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onClose} disabled={busy}>취소</button><button type="button" className="sk-btn pri" onClick={()=>void save()} disabled={busy}>{busy?'저장 중…':'저장'}</button></>}>
+  <p className="sk-sub">출고요청 없이 바로 출고완료한 건입니다. 실제로 나간 방법을 넣으세요. 수량과 재고는 바뀌지 않습니다.</p>
+  <div><h4>출고방식</h4><div className="dsp-chips" role="group" aria-label="출고방식">{[...CARRY_METHODS,...PARCEL_TYPES.map(x=>[x,x])].map(([k,n])=><button key={k} type="button" className={'shipment-status-pill'+(kind===k?' active':'')} aria-pressed={kind===k} onClick={()=>pick(k)}>{n}</button>)}</div></div>
+  {!!kind&&<>
+  <div className="dsp-form">
+   {area('address',kind==='powder'?'입고 장소':'주소','받는 곳 주소')}
+   {car?<>{truck&&<><label className="dsp-f"><span>도착 구분</span><select value={v.unload_type} onChange={e=>set('unload_type',e.target.value)}><option value="">고르세요</option><option value="당착">당착 (당일 도착)</option><option value="야상">야상 (야간 상차)</option></select></label><span/></>}
+    {f('date',dayWord(kind)+' 날짜','',{type:'date'})}{f('time',dayWord(kind)+' 시간'+(truck?'':' (안 정해도 됨)'),'',{type:'time'})}</>
+   :<>{area('sender_info','발화주 정보','업체명 / 담당자 / 연락처')}{area('recipient_info','수화주 정보','업체명 / 담당자 / 연락처')}</>}
+  </div>
+  {car&&recent.length>0&&<div><h4>최근 쓴 차량 (누르면 바로 채워짐)</h4><div className="dsp-chips">{recent.map(x=><button key={x.id} type="button" className={'shipment-status-pill'+(v.car_no===x.car_no?' active':'')} aria-pressed={v.car_no===x.car_no} onClick={()=>setV(p=>({...p,car_no:x.car_no||'',driver_name:x.driver_name||'',driver_phone:x.driver_phone||'',car_type:x.car_type||''}))}>{[x.car_no,x.driver_name].filter(Boolean).join(' ')}</button>)}</div></div>}
+  <h4>{car?'차량':'송장'} · 운임 (모르면 비워 두세요)</h4>
+  <div className="dsp-form">
+   {car?<>{f('car_no','차량번호','12가 3456')}{f('driver_name','기사 이름')}{f('driver_phone','연락처','010-0000-0000',{inputMode:'tel'})}{f('car_type','차 종류','5톤',{list:'dsp-cartypes'})}<datalist id="dsp-cartypes">{CAR_TYPES.map(x=><option key={x} value={x}/>)}</datalist></>
+   :<>{f('carrier','택배사·화물')}{f('tracking_no','송장번호')}{f('box_qty','박스 수','',{inputMode:'numeric'})}</>}
+   {f('freight_cost','운임(원)','',{inputMode:'numeric'})}
+   <label className="dsp-f"><span>운임 부담</span><select value={v.freight_payer} onChange={e=>set('freight_payer',e.target.value)}><option value="">안 정함</option><option>우리 회사</option><option>거래처</option></select></label>
+  </div></>}
+  {err&&<p className="sk-warn" role="alert">{err}</p>}
+ </Pop>;
+}
+
 // 7. 요청 수정
 export function EditDialog({db,d,lines,onClose,onDone,maxOf}:Base&{maxOf:(lineId:string,cur:number)=>number}){
  const t=d.unload_at?new Date(d.unload_at):null;
  const[method,setMethod]=useState(d.method);const[ptype,setPtype]=useState(d.parcel_type||'현불택배');const[addr,setAddr]=useState(d.address);
- const[date,setDate]=useState(ymdIso(d.unload_at));const[time,setTime]=useState(t?`${p2(t.getHours())}:${p2(t.getMinutes())}`:'');const[utype,setUtype]=useState(d.unload_type||'');
+ const[date,setDate]=useState(ymdIso(d.unload_at));const[time,setTime]=useState(t&&hasTime(d)?`${p2(t.getHours())}:${p2(t.getMinutes())}`:'');const[utype,setUtype]=useState(d.unload_type||'');
  const[send,setSend]=useState(d.sender_info||'');const[recv,setRecv]=useState(d.recipient_info||'');
  const[items,setItems]=useState(lines.map(l=>({...l,q:String(l.qty)})));
  const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
  async function save(){
   if(!addr.trim()){setErr('주소를 넣으세요.');return;}
   if(method==='vehicle'&&(!date||!time)){setErr('하차 날짜와 시간을 넣으세요.');return;}
+  if(isCarry(method)&&!date){setErr(dayWord(method)+' 날짜를 넣으세요.');return;}
   if(method==='vehicle'&&!utype){setErr('도착 구분(당착/야상)을 고르세요.');return;}
   if(method==='parcel'&&(!send.trim()||!recv.trim())){setErr('발화주·수화주를 넣으세요.');return;}
   const bad=items.find(i=>!(Number(i.q)>0)||Number(i.q)>maxOf(i.line_id,i.qty));if(bad){setErr(`${bad.item_name}: 수량은 0보다 크고 ${fmt(maxOf(bad.line_id,bad.qty))} ${bad.unit}까지입니다.`);return;}
   setBusy(true);setErr('');
-  const {data,error}=await db.rpc('edit_mes_dispatch_request',{p_id:d.id,p:{method,parcel_type:method==='parcel'?ptype:null,address:addr.trim(),unload_at:method==='vehicle'?new Date(`${date}T${time}`).toISOString():null,unload_type:method==='vehicle'?utype:null,sender_info:send.trim(),recipient_info:recv.trim(),items:items.map(i=>({line_id:i.line_id,qty:Number(i.q)}))}});
+  const {data,error}=await db.rpc('edit_mes_dispatch_request',{p_id:d.id,p:{method,parcel_type:method==='parcel'?ptype:null,address:addr.trim(),unload_at:isCarry(method)?new Date(`${date}T${time||'00:00'}`).toISOString():null,unload_type:method==='vehicle'?utype:null,sender_info:send.trim(),recipient_info:recv.trim(),items:items.map(i=>({line_id:i.line_id,qty:Number(i.q)}))}});
   setBusy(false);if(error){setErr(dbErr(error.message));return;}
   const n=((data||[]) as unknown[]).length;onDone(n?`출고요청을 고쳤습니다(${n}가지).${d.status==='confirmed'?' 출고팀 목록에 "수정됨"이 붙습니다.':''}`:'바뀐 것이 없습니다.');
  }
  return <Pop wide title="✏️ 출고요청 수정" sub={titleOf(lines)} onClose={onClose} busy={busy} foot={<><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onClose} disabled={busy}>취소</button><button type="button" className="sk-btn pri" onClick={()=>void save()} disabled={busy}>{busy?'저장 중…':'저장'}</button></>}>
   <div className="dsp-form">
-   <label className="dsp-f"><span>출고방식</span><select value={method==='vehicle'?'vehicle':ptype} onChange={e=>{const v=e.target.value;if(v==='vehicle')setMethod('vehicle');else{setMethod('parcel');setPtype(v);}}}><option value="vehicle">배차출고</option>{['현불택배','착불택배','현불화물','착불화물'].map(x=><option key={x}>{x}</option>)}</select></label>
-   {method==='vehicle'?<><label className="dsp-f"><span>도착 구분</span><select value={utype} onChange={e=>setUtype(e.target.value)}><option value="">고르세요</option><option value="당착">당착 (당일 도착)</option><option value="야상">야상 (야간 상차)</option></select></label>
-    <label className="dsp-f"><span>하차 날짜</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label className="dsp-f"><span>하차 시간</span><input type="time" value={time} onChange={e=>setTime(e.target.value)}/></label></>
+   <label className="dsp-f"><span>출고방식</span><select value={isCarry(method)?method:ptype} onChange={e=>{const v=e.target.value;setAddr(a=>v==='powder'?POWDER_PLACE:a===POWDER_PLACE?(d.address===POWDER_PLACE?'':d.address):a);if(isCarry(v))setMethod(v as DispatchMethod);else{setMethod('parcel');setPtype(v);}}}>{CARRY_METHODS.map(([k,n])=><option key={k} value={k}>{n}</option>)}{PARCEL_TYPES.map(x=><option key={x}>{x}</option>)}</select></label>
+   {isCarry(method)?<>{method==='vehicle'&&<label className="dsp-f"><span>도착 구분</span><select value={utype} onChange={e=>setUtype(e.target.value)}><option value="">고르세요</option><option value="당착">당착 (당일 도착)</option><option value="야상">야상 (야간 상차)</option></select></label>}
+    <label className="dsp-f"><span>{dayWord(method)} 날짜</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label className="dsp-f"><span>{dayWord(method)} 시간{method!=='vehicle'&&' (안 정해도 됨)'}</span><input type="time" value={time} onChange={e=>setTime(e.target.value)}/></label></>
    :<><label className="dsp-f full"><span>발화주 정보</span><textarea value={send} onChange={e=>setSend(e.target.value)}/></label><label className="dsp-f full"><span>수화주 정보</span><textarea value={recv} onChange={e=>setRecv(e.target.value)}/></label></>}
-   <label className="dsp-f full"><span>주소</span><textarea value={addr} maxLength={1000} onChange={e=>setAddr(e.target.value)}/></label>
+   <label className="dsp-f full"><span>{method==='powder'?'입고 장소':'주소'}</span><textarea value={addr} maxLength={1000} onChange={e=>setAddr(e.target.value)}/></label>
   </div>
   <table className="dsp-tb"><colgroup><col/><col style={{width:110}}/><col style={{width:130}}/><col style={{width:60}}/></colgroup><thead><tr><th>품목</th><th className="num">넣을 수 있는</th><th className="num">수량</th><th>빼기</th></tr></thead><tbody>{items.map((i,x)=><tr key={i.line_id}><td><b>{i.item_name}</b> {i.spec}<small>{i.order_no} {i.customer}</small></td><td className="num">{fmt(maxOf(i.line_id,i.qty))} {i.unit}</td><td className="num"><input className="dsp-q" inputMode="decimal" aria-label={i.item_name+' 수량'} value={i.q} onChange={e=>setItems(p=>p.map((y,z)=>z===x?{...y,q:e.target.value}:y))}/></td><td className="c"><button type="button" className="sk-btn sm" disabled={items.length<2} aria-label={i.item_name+' 빼기'} onClick={()=>setItems(p=>p.filter((_,z)=>z!==x))}>✕</button></td></tr>)}</tbody></table>
   <p className="sk-sub">품목을 더 넣으려면 발주서 조회에서 품목을 고르고 [출고요청] → [기존 요청에 추가]를 쓰세요(출고팀 확인 전만).</p>
@@ -92,14 +143,14 @@ export function UndoDialog({db,d,lines,onClose,onDone}:Base){
   setPre({stock:[...m.values()].filter(x=>x.q>0),auto:((b.data||[]) as {ready_at:string}[]).filter(x=>x.ready_at===d.dispatched_at).length,who:(c.data as {done_by?:string}|null)?.done_by||''});
  })();return()=>{live=false;};},[db,d.id]);// eslint-disable-line react-hooks/exhaustive-deps
  async function go(){
-  setBusy(true);setErr('');const {data,error}=await db.rpc('undo_mes_dispatch',{p_id:d.id,p_reason:reason.trim()});setBusy(false);
+  setBusy(true);setErr('');const {data,error}=await db.rpc(d.direct?'undo_mes_direct_dispatch':'undo_mes_dispatch',{p_id:d.id,p_reason:reason.trim()});setBusy(false);
   if(error){setErr(dbErr(error.message));return;}
-  onDone('출고완료를 되돌려 진행중으로 바꿨습니다.'+((data as {order_shipped?:boolean})?.order_shipped?' 발주서는 아직 "완료"로 표시돼 있습니다. 필요하면 발주서 조회에서 진행중으로 바꾸세요.':''));
+  onDone(d.direct?'바로 출고한 기록을 취소하고 발주서를 진행중으로 되돌렸습니다.':'출고완료를 되돌려 진행중으로 바꿨습니다.'+((data as {order_shipped?:boolean})?.order_shipped?' 발주서는 아직 "완료"로 표시돼 있습니다. 필요하면 발주서 조회에서 진행중으로 바꾸세요.':''));
  }
  const t=d.dispatched_at?new Date(d.dispatched_at):null;
  return <Pop title="↩ 출고완료를 되돌릴까요?" onClose={onClose} busy={busy} foot={<><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onClose} disabled={busy}>닫기</button><button type="button" className="sk-btn dsp-red" onClick={()=>void go()} disabled={busy||reason.trim().length<2}>{busy?'되돌리는 중…':'되돌리기'}</button></>}>
   <p><b>{titleOf(lines)}</b>{t&&` · ${p2(t.getMonth()+1)}-${p2(t.getDate())} ${p2(t.getHours())}:${p2(t.getMinutes())} ${pre?.who?pre.who+' ':''}출고완료`}</p>
-  <div className="dsp-hist"><div><span>출고요청</span><b>출고완료 → 진행중</b></div>
+  <div className="dsp-hist"><div><span>출고요청</span><b>{d.direct?'출고완료 → 취소 · 발주서는 진행중으로':'출고완료 → 진행중'}</b></div>
    {!pre?<div><span>불러오는 중…</span></div>:<>{pre.stock.map((s,i)=><div key={i}><span>재고 {s.n}</span><b className="dsp-up">+{fmt(s.q)} {s.u} 돌아옴 · 예약 다시 잡음</b></div>)}
     {!pre.stock.length&&<div><span>재고</span><b>바뀌는 것 없음</b></div>}
     <div><span>품목 완료 표시</span><b>{pre.auto?`출고 때 자동으로 된 ${pre.auto}품목만 풀림`:'바뀌는 것 없음'}</b></div></>}
@@ -127,7 +178,7 @@ export function LoadDialog({db,d,lines,onClose,onDone,onPhotos}:Base&{onPhotos:(
   if(error){setErr(dbErr(error.message));return;}onDone('실은 수량대로 출고완료했습니다.'+(ask?' 못 실은 수량은 다시 출고요청할 수 있습니다.':''));
  }
  async function shoot(files:FileList|null){if(!files?.length)return;setCamBusy(true);const r=await uploadPhotos(db,d.id,'상차',files);setCamBusy(false);setCam(r.err||`상차 사진 ${r.ok}장을 올렸습니다.`);if(r.ok)onPhotos();}
- return <Pop wide className="dsp-load" title="상차 확인" sub={<>{d.method==='vehicle'?[d.car_no||'차량 미정',d.unload_type,t&&`${p2(t.getMonth()+1)}-${p2(t.getDate())} ${p2(t.getHours())}:${p2(t.getMinutes())}`].filter(Boolean).join(' · '):[d.parcel_type,d.carrier].filter(Boolean).join(' · ')} <b className="dsp-cnt">{done} / {rows.length} 실음</b></>} onClose={onClose} busy={busy||camBusy}
+ return <Pop wide className="dsp-load" title="상차 확인" sub={<>{isCarry(d.method)?[d.method==='vehicle'?d.car_no||'차량 미정':[methodName(d),d.car_no].filter(Boolean).join(' '),d.unload_type,t&&`${p2(t.getMonth()+1)}-${p2(t.getDate())}`+(hasTime(d)?` ${p2(t.getHours())}:${p2(t.getMinutes())}`:'')].filter(Boolean).join(' · '):[d.parcel_type,d.carrier].filter(Boolean).join(' · ')} <b className="dsp-cnt">{done} / {rows.length} 실음</b></>} onClose={onClose} busy={busy||camBusy}
   foot={<><label className={'sk-btn dsp-cam'+(camBusy?' is-off':'')}>📷 {camBusy?'올리는 중…':'사진 찍기'}<input type="file" accept="image/*" capture="environment" disabled={camBusy||busy} onChange={e=>{void shoot(e.target.files).then(()=>{});e.target.value='';}}/></label><button type="button" className="sk-btn" disabled={busy} onClick={()=>setRows(r=>r.map(x=>({...x,ok:true,q:Number(x.q)>0?x.q:String(x.qty)})))}>전부 실음</button><span className="sk-fill"/><button type="button" className="sk-btn grn" disabled={busy} onClick={()=>void go()}>{busy?'처리 중…':'실은 수량대로 출고완료'}</button></>}>
   <table className="dsp-tb dsp-touch"><colgroup><col style={{width:72}}/><col/><col style={{width:100}}/><col style={{width:250}}/></colgroup><thead><tr><th>실음</th><th>품목</th><th className="num">요청</th><th>실은 수량</th></tr></thead><tbody>{rows.map((r,i)=>{const n=Number(r.q)||0;return <tr key={r.line_id} className={r.ok?(n<r.qty?'is-part':'is-ok'):''}>
    <td className="c"><button type="button" className={'dsp-ck'+(r.ok?' on':'')} aria-pressed={r.ok} aria-label={r.item_name+' 실음'} onClick={()=>up(i,{ok:!r.ok,q:!r.ok&&!(n>0)?String(r.qty):r.q})}>{r.ok?'✓':''}</button></td>

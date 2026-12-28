@@ -1,10 +1,14 @@
 // 발주서 조회(PC 큰 팝업)에서 발주서 수정: 머리 정보 + 품목 수정·추가·삭제 + 품목별 공정
 // 2026-12-27 사용자 요청: 공정을 안 쓰므로 공정 줄은 stageMode일 때만 보인다(예전에 지정된 공정은 그대로 두고 저장). 삭제·단위 잠금은 완료 체크 기준
 // 작업지시 전 발주서(unissued)도 같은 창을 쓴다(2026-12-27): 저장은 edit_mes_unissued_order, 표면처리 대신 품목코드 칸(맨 앞, Enter = ProductPicker)
+// 2026-12-29 사용자 선택 시안 A(docs/mockup/sales-price-edit.html): 금액 보기 권한이 있으면(priced) 단가·공급가액·부가세 칸. 판매대기 [단가 입력하기]도 이 창을 연다
+//   focusPrice = 품목표까지 내려가 비어 있는 첫 단가 칸에 커서, priceOnly = 발주서 수정 권한이 없는 사람(단가만 입력)
 // 저장은 edit_mes_order(관리자·생산관리·영업) 한 번으로 처리. 주문서 원본·이카운트는 바꾸지 않는다.
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import './orderEditor.css';
 import ProductPicker,{codeThickness,type PickedProduct} from './ProductPicker';
+import {isShipCode} from './shipCode';
+import {vatOf,won} from './orderPrices';
 import {useProcesses,leafProcesses,insertStage} from './processes';
 
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;order_remark?:string;special_note?:string;customer_contact?:string;our_contact?:string;freight_terms?:string;site_address?:string};
@@ -14,10 +18,13 @@ type Row={key:string;id:string|null;line_no:number|null;item_name:string;spec:st
 
 const UNITS=['M','EA','SET'];
 let seq=0;
+const plain=(v?:string)=>(v||'').replace(/[,\s원₩]/g,'');
+const goodPrice=(v:string)=>v===''||/^\d{1,12}(\.\d{1,4})?$/.test(v);
+const showPrice=(v:unknown)=>{const n=Number(plain(String(v??'')));return n>0?n.toLocaleString('ko-KR',{maximumFractionDigits:4}):'';};
 
-export default function OrderEditor({db,order,lines,stages,names,done,ready,stageMode,unissued,onCancel,onSaved,onDirtyChange}:{
+export default function OrderEditor({db,order,lines,stages,names,done,ready,stageMode,unissued,priced=false,priceOnly=false,focusPrice=false,onCancel,onSaved,onDirtyChange}:{
   db:any;order:Order;lines:Line[];stages:Stage[];names:Record<string,string>;
-  done:(lineId:string,stage:string)=>number;ready:Record<string,unknown>;stageMode:boolean;unissued?:{revision:number};onCancel:()=>void;onSaved:(notes?:string[])=>void;onDirtyChange?:(dirty:boolean)=>void;
+  done:(lineId:string,stage:string)=>number;ready:Record<string,unknown>;stageMode:boolean;unissued?:{revision:number};priced?:boolean;priceOnly?:boolean;focusPrice?:boolean;onCancel:()=>void;onSaved:(notes?:string[])=>void;onDirtyChange?:(dirty:boolean)=>void;
 }){
   const initHead=()=>({customer:order.customer||'',project:order.project||'',due_date:order.due_date||'',customer_contact:order.customer_contact||'',our_contact:order.our_contact||'',
     order_remark:order.order_remark||'',special_note:order.special_note||'',freight_terms:order.freight_terms||'',site_address:order.site_address||''});
@@ -30,10 +37,30 @@ export default function OrderEditor({db,order,lines,stages,names,done,ready,stag
   const[error,setError]=useState('');
   const[pick,setPick]=useState<{key:string;term:string}|null>(null); // 품목 찾기 팝업(품목코드 칸에서 Enter)
   const start=useMemo(()=>JSON.stringify([initHead(),initRows()]),[]);// eslint-disable-line react-hooks/exhaustive-deps
-  const dirty=JSON.stringify([head,rows])!==start;
+  // 단가: 따로 읽어 온다(발주서 자료에는 단가가 없음). base = 저장된 값, cost = 지금 칸에 적힌 값. 줄 key 기준
+  const[base,setBase]=useState<Record<string,{price:string;amount:number}>|null>(null);const[cost,setCost]=useState<Record<string,string>>({});const[priceErr,setPriceErr]=useState('');
+  const linesHead=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(!priced)return;let live=true;void (async()=>{
+    const got:Record<string,{price:string;amount:number}>={};let err='';
+    if(unissued){const{data,error}=await db.rpc('get_mes_unissued_prices',{p_order_id:order.id});err=error?.message||(data?'':'금액 보기 권한이 없습니다.');for(const[k,v]of Object.entries((data||{}) as Record<string,string>))got[k]={price:showPrice(v),amount:0};}
+    else if(lines.length){const{data,error}=await db.from('line_prices').select('line_id,unit_price,amount').in('line_id',lines.map(l=>l.id));err=error?.message||'';for(const r of (data||[]) as {line_id:string;unit_price:number|null;amount:number|null}[])got[r.line_id]={price:showPrice(r.unit_price),amount:Number(r.amount||0)};}
+    if(!live)return;if(err){setPriceErr('단가를 불러오지 못했습니다: '+err);return;}
+    setBase(got);setCost(Object.fromEntries(Object.entries(got).map(([k,v])=>[k,v.price])));
+  })();return()=>{live=false;};},[]);// eslint-disable-line react-hooks/exhaustive-deps
+  const priceOf=(r:Row)=>Number(plain(cost[r.key]))||0;
+  const priceChanged=(r:Row)=>!!base&&!r.del&&plain(cost[r.key])!==plain(base[r.key]?.price);
+  // 단가 없이 금액만 있는 옛 자료는 그 금액을 그대로 보여 준다
+  const amountOf=(r:Row)=>{if(r.del)return 0;const p=plain(cost[r.key]),q=Number(r.order_qty);if(!goodPrice(p)||!Number.isFinite(q))return 0;return Number(p)>0?Math.round(Number(p)*q):priceChanged(r)?0:base?.[r.key]?.amount||0;};
+  useEffect(()=>{if(!base||!focusPrice)return;const t=requestAnimationFrame(()=>{
+    linesHead.current?.scrollIntoView({block:'start'});
+    const r=rows.find(x=>!amountOf(x)&&!isShipCode(x.item_name))||rows[0];const e=r&&document.querySelector<HTMLInputElement>(`.oe [data-cell="${r.key}-price"]`);if(!e)return;
+    if(e.getBoundingClientRect().bottom>window.innerHeight-170)e.scrollIntoView({block:'center'});e.focus({preventScroll:true});e.select();});
+    return()=>cancelAnimationFrame(t);},[base]);// eslint-disable-line react-hooks/exhaustive-deps
+  const contentDirty=JSON.stringify([head,rows])!==start;
+  const dirty=contentDirty||rows.some(priceChanged);
   useEffect(()=>{onDirtyChange?.(dirty);},[dirty]);// eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>()=>onDirtyChange?.(false),[]);// eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(()=>{setError('');},[head,rows]);// 고치기 시작하면 이전 오류 문구는 지움
+  useEffect(()=>{setError('');},[head,rows,cost]);// 고치기 시작하면 이전 오류 문구는 지움
 
   const lineOf=(id:string|null)=>lines.find(l=>l.id===id);
   // 공정별 이미 생산한 양(생산단위) → 발주 단위로 환산한 최소 수량
@@ -70,6 +97,7 @@ export default function OrderEditor({db,order,lines,stages,names,done,ready,stag
       if(!r.order_qty.trim()||!Number.isFinite(q)||q<=0)return `${label}: 수량은 0보다 커야 합니다.`;
       const m=minQty(r);
       if(q+1e-9<m)return `${label}: 이미 생산한 수량(${m.toLocaleString()} ${r.order_unit})보다 적게 줄일 수 없습니다.`;
+      if(priced&&!goodPrice(plain(cost[r.key]))){focusCell(r.key,'price');return `${label}: 단가는 숫자로 넣으세요.`;}
     }
     return '';
   };
@@ -77,73 +105,90 @@ export default function OrderEditor({db,order,lines,stages,names,done,ready,stag
   async function save(){
     const msg=check();if(msg){setError(msg);return;}
     setSaving(true);setError('');
+    // 단가는 바꾼 줄에만 붙인다. 바꾼 단가가 있을 때만 단가까지 저장하는 함수를 쓴다(20261229150000_sales_price_input)
+    const withPrice=rows.some(priceChanged),fn=(n:string)=>withPrice?n+'_priced':n,pr=(r:Row)=>priceChanged(r)?{unit_price:plain(cost[r.key])||'0'}:{};
+    const fail=(m?:string)=>setError((m||'저장하지 못했습니다.')+(/could not find|schema cache/i.test(m||'')?' (단가 입력 DB가 아직 적용되지 않았습니다)':''));
+    if(!unissued&&!contentDirty){
+      const{error:err}=await db.rpc('save_mes_order_line_prices',{p_order:order.id,p_prices:Object.fromEntries(rows.filter(priceChanged).map(r=>[r.id,plain(cost[r.key])||'0']))});
+      setSaving(false);if(err){fail(err.message);return;}onDirtyChange?.(false);onSaved();return;
+    }
     if(unissued){
       const p_lines=rows.filter(r=>r.id||!r.del).map(r=>({no:r.line_no,delete:r.del,code:r.code.trim(),item_name:r.item_name.trim(),spec:r.spec,thickness:r.thickness,
-        item_weight:r.item_weight,item_note:r.item_note,order_qty:r.order_qty.trim(),order_unit:r.order_unit}));
-      const{data,error:err}=await db.rpc('edit_mes_unissued_order',{p_order_id:order.id,p_revision:unissued.revision,p_header:head,p_lines});
+        item_weight:r.item_weight,item_note:r.item_note,order_qty:r.order_qty.trim(),order_unit:r.order_unit,...pr(r)}));
+      const{data,error:err}=await db.rpc(fn('edit_mes_unissued_order'),{p_order_id:order.id,p_revision:unissued.revision,p_header:head,p_lines});
       setSaving(false);
-      if(err){setError(err.message||'저장하지 못했습니다.');return;}
+      if(err){fail(err.message);return;}
       onDirtyChange?.(false);
       onSaved((data as {notes?:string[]}|null)?.notes||[]);
       return;
     }
     const p_lines=rows.filter(r=>r.id||!r.del).map(r=>({id:r.id,delete:r.del,item_name:r.item_name.trim(),spec:r.spec,thickness:r.thickness,treatment:r.treatment,
-      item_weight:r.item_weight.trim(),item_note:r.item_note,order_qty:r.order_qty.trim(),order_unit:r.order_unit,stages:r.stages}));
-    const{error:err}=await db.rpc('edit_mes_order',{p_order_id:order.id,p_header:head,p_lines});
+      item_weight:r.item_weight.trim(),item_note:r.item_note,order_qty:r.order_qty.trim(),order_unit:r.order_unit,stages:r.stages,...pr(r)}));
+    const{error:err}=await db.rpc(fn('edit_mes_order'),{p_order_id:order.id,p_header:head,p_lines});
     setSaving(false);
-    if(err){setError(err.message||'저장하지 못했습니다.');return;}
+    if(err){fail(err.message);return;}
     onDirtyChange?.(false);
     onSaved();
   }
   const cancel=()=>{if(dirty&&!window.confirm('수정한 내용을 저장하지 않고 닫을까요?'))return;onCancel();};
 
+  const live=rows.filter(r=>!r.del),sup=live.reduce((t,r)=>t+amountOf(r),0),vat=live.reduce((t,r)=>t+vatOf(amountOf(r)),0);
+  const blank=live.filter(r=>!amountOf(r)&&!isShipCode(r.item_name)).length;
+  // 단가 칸에서 Enter = 다음 줄, 마지막 줄이면 [저장]으로. 엑셀에서 여러 줄을 붙여 넣으면 아래로 차례로 채움
+  const nextPrice=(r:Row)=>{const n=live[live.indexOf(r)+1];if(n){focusCell(n.key,'price');requestAnimationFrame(()=>document.querySelector<HTMLInputElement>(`.oe [data-cell="${n.key}-price"]`)?.select());}else document.querySelector<HTMLButtonElement>('.oe .oe-save')?.focus();};
+  const pastePrice=(r:Row,e:React.ClipboardEvent)=>{const l=e.clipboardData.getData('text').replace(/\r/g,'').replace(/\n+$/,'').split('\n');if(l.length<2)return;e.preventDefault();const from=live.indexOf(r);setCost(c=>({...c,...Object.fromEntries(live.slice(from,from+l.length).map((x,i)=>[x.key,showPrice(l[i].split('\t')[0])||l[i].split('\t')[0].trim()]))}));};
+  const lock=priceOnly;
+
   const tools=<div className="oe-tools">
+    {priced&&base&&<span className="oe-total">합계 <b>{won(sup+vat)}원</b> <small>공급가액 {won(sup)} + 부가세 {won(vat)}</small></span>}
     {error&&<p className="oe-error" role="alert">{error}</p>}
     <button type="button" className="oe-cancel" disabled={saving} onClick={cancel}>취소</button>
     <button type="button" className="oe-save" disabled={saving||!dirty} onClick={()=>void save()}>{saving?'저장 중…':'저장'}</button>
   </div>;
 
-  return <div className="oe">
+  return <div className={'oe'+(priced?' is-priced':'')}>
     <div className="oe-head">
-      <strong>발주서 수정</strong>
-      <small>{unissued?'MES 발주서만 바뀝니다. 이카운트 주문서는 그대로이니 필요하면 이카운트에서도 고쳐 주세요.':'MES 발주서만 바뀝니다. 주문서 원본·이카운트에는 반영되지 않습니다.'}</small>
+      <strong>{lock?'단가 입력':'발주서 수정'}</strong>
+      <small>{lock?'단가만 넣을 수 있습니다. 다른 내용은 발주서 수정 권한이 있는 사람이 고칩니다.':unissued?'MES 발주서만 바뀝니다. 이카운트 주문서는 그대로이니 필요하면 이카운트에서도 고쳐 주세요.':'MES 발주서만 바뀝니다. 주문서 원본·이카운트에는 반영되지 않습니다.'}</small>
     </div>
-    <table className="mes-lookup-order-info oe-info" aria-label="발주서 기본 정보 수정"><colgroup><col style={{width:'12%'}}/><col style={{width:'48%'}}/><col style={{width:'13%'}}/><col/></colgroup><tbody>
+    <fieldset className="oe-fs" disabled={lock}><table className="mes-lookup-order-info oe-info" aria-label="발주서 기본 정보 수정"><colgroup><col style={{width:'12%'}}/><col style={{width:'48%'}}/><col style={{width:'13%'}}/><col/></colgroup><tbody>
       <tr><th>거래처명 <em>*</em></th><td><input aria-label="거래처명" value={head.customer} onChange={setH('customer')}/></td><th>납기일자</th><td><input type="date" aria-label="납기일자" value={head.due_date} onChange={setH('due_date')}/></td></tr>
       <tr><th>프로젝트</th><td colSpan={3}><input aria-label="프로젝트" value={head.project} onChange={setH('project')}/></td></tr>
       <tr><th>비고</th><td colSpan={3}><input aria-label="비고" value={head.order_remark} onChange={setH('order_remark')}/></td></tr>
       <tr><th>특이사항</th><td colSpan={3} className="mes-lookup-order-note"><textarea aria-label="특이사항" rows={2} value={head.special_note} onChange={setH('special_note')}/></td></tr>
       <tr><th>거래처 담당자</th><td><input aria-label="거래처 담당자" value={head.customer_contact} onChange={setH('customer_contact')}/></td><th>당사 담당자</th><td><input aria-label="당사 담당자" value={head.our_contact} onChange={setH('our_contact')}/></td></tr>
       <tr><th>현장주소</th><td><input aria-label="현장주소" value={head.site_address} onChange={setH('site_address')}/></td><th>운임부담</th><td><input aria-label="운임부담" value={head.freight_terms} onChange={setH('freight_terms')}/></td></tr>
-    </tbody></table>
+    </tbody></table></fieldset>
 
-    <div className="oe-lines-head"><strong>품목 {rows.filter(r=>!r.del).length}개</strong><small>{unissued?'품목코드 칸에서 Enter를 누르면 품목을 찾아 고를 수 있습니다. 재고와 판매가 품목코드로 연결됩니다.':'완료 체크한 품목은 삭제·단위 변경을 할 수 없습니다. 먼저 작업지시서에서 완료를 되돌리세요.'}</small></div>
+    <div className="oe-lines-head" ref={linesHead}><strong>품목 {live.length}개</strong>{priced&&base&&<span className={'oe-blank'+(blank?'':' is-ok')}>{blank?`단가 빈 칸 ${blank}개`:'단가 모두 입력됨'}</span>}{priceErr&&<span className="oe-blank" role="alert">{priceErr}</span>}{priced&&base&&<small>단가 칸에서 Enter = 다음 줄, 엑셀에서 여러 줄 붙여 넣기 됨.</small>}<small>{lock?'':unissued?'품목코드 칸에서 Enter를 누르면 품목을 찾아 고를 수 있습니다. 재고와 판매가 품목코드로 연결됩니다.':'완료 체크한 품목은 삭제·단위 변경을 할 수 없습니다. 먼저 작업지시서에서 완료를 되돌리세요.'}</small></div>
     <div className="oe-scroll"><table className={'oe-lines'+(stageMode?' has-stages':'')}>
-      <colgroup><col style={{width:'44px'}}/>{unissued&&<col style={{width:'14%'}}/>}<col/><col style={{width:unissued?'15%':'17%'}}/><col style={{width:'7%'}}/>{!unissued&&<col style={{width:'7%'}}/>}<col style={{width:'6%'}}/><col style={{width:'74px'}}/><col style={{width:'8%'}}/><col style={{width:unissued?'14%':'16%'}}/><col style={{width:'76px'}}/></colgroup>
-      <thead><tr><th>번호</th>{unissued&&<th>품목코드</th>}<th>품목명 *</th><th>규격</th><th>두께</th>{!unissued&&<th>표면처리</th>}<th>중량</th><th>단위</th><th>수량 *</th><th>적요</th><th>삭제</th></tr></thead>
+      {priced?<colgroup><col style={{width:'40px'}}/>{unissued&&<col style={{width:'10%'}}/>}<col/><col style={{width:'12%'}}/><col style={{width:'5.5%'}}/>{!unissued&&<col style={{width:'6%'}}/>}<col style={{width:'5.5%'}}/><col style={{width:'70px'}}/><col style={{width:'7%'}}/><col style={{width:'8.5%'}}/><col style={{width:'8%'}}/><col style={{width:'7%'}}/><col style={{width:'9%'}}/><col style={{width:'68px'}}/></colgroup>:<colgroup><col style={{width:'44px'}}/>{unissued&&<col style={{width:'14%'}}/>}<col/><col style={{width:unissued?'15%':'17%'}}/><col style={{width:'7%'}}/>{!unissued&&<col style={{width:'7%'}}/>}<col style={{width:'6%'}}/><col style={{width:'74px'}}/><col style={{width:'8%'}}/><col style={{width:unissued?'14%':'16%'}}/><col style={{width:'76px'}}/></colgroup>}
+      <thead><tr><th>번호</th>{unissued&&<th>품목코드</th>}<th>품목명 *</th><th>규격</th><th>두께</th>{!unissued&&<th>표면처리</th>}<th>중량</th><th>단위</th><th>수량 *</th>{priced&&<><th className="oe-pr oe-r">₩ 단가</th><th className="oe-r">공급가액</th><th className="oe-r">부가세</th></>}<th>적요</th><th>삭제</th></tr></thead>
       <tbody>{rows.map(r=>{const rdy=!!r.id&&!!ready[r.id],rec=rdy||hasRecords(r),why=rdy?'완료 체크한 품목':'생산 실적이 있는 품목';const m=minQty(r);const nm=r.item_name||(r.id?`${r.line_no}번`:'새 품목');
         const cls=(r.del?'is-deleted ':'')+(r.id?'':'is-new');
         return <React.Fragment key={r.key}><tr className={cls}>
           <td className="oe-no" rowSpan={stageMode?2:1}>{r.id?r.line_no:<span className="oe-new-tag">새</span>}</td>
-          {unissued&&<td className="oe-code"><input aria-label={`${nm} 품목코드`} value={r.code} placeholder="Enter로 찾기" data-cell={r.key+'-code'} title="Enter를 누르면 품목을 찾아 고를 수 있습니다" disabled={r.del} onChange={e=>setR(r.key,{code:e.target.value})}
+          {unissued&&<td className="oe-code"><input aria-label={`${nm} 품목코드`} value={r.code} placeholder="Enter로 찾기" data-cell={r.key+'-code'} title="Enter를 누르면 품목을 찾아 고를 수 있습니다" disabled={r.del||lock} onChange={e=>setR(r.key,{code:e.target.value})}
             onKeyDown={e=>{if(e.key!=='Enter'||e.repeat||e.nativeEvent.isComposing)return;e.preventDefault();setPick({key:r.key,term:r.code.trim()||`${r.item_name} ${r.spec}`.trim()});}}/></td>}
-          <td><input data-cell={r.key+'-name'} aria-label={`${nm} 품목명`} value={r.item_name} disabled={r.del} onChange={e=>setR(r.key,{item_name:e.target.value})}/></td>
-          <td><input aria-label={`${nm} 규격`} value={r.spec} disabled={r.del} onChange={e=>setR(r.key,{spec:e.target.value})}/></td>
-          <td><input aria-label={`${nm} 두께`} value={r.thickness} disabled={r.del} onChange={e=>setR(r.key,{thickness:e.target.value})}/></td>
-          {!unissued&&<td><input aria-label={`${nm} 표면처리`} value={r.treatment} disabled={r.del} onChange={e=>setR(r.key,{treatment:e.target.value})}/></td>}
-          <td><input aria-label={`${nm} 중량`} value={r.item_weight} disabled={r.del} onChange={e=>setR(r.key,{item_weight:e.target.value})}/></td>
-          <td><select aria-label={`${nm} 단위`} value={r.order_unit} disabled={r.del||rec} title={rec?why+'이라 단위를 바꿀 수 없습니다':''} onChange={e=>setR(r.key,{order_unit:e.target.value})}>{UNITS.map(u=><option key={u}>{u}</option>)}</select></td>
-          <td><input data-cell={r.key+'-qty'} type="number" inputMode="decimal" step="any" min={m||0} aria-label={`${nm} 수량`} className={!r.del&&r.order_qty&&Number(r.order_qty)+1e-9<m?'is-bad':''} value={r.order_qty} disabled={r.del} onChange={e=>setR(r.key,{order_qty:e.target.value})}/>{m>0&&<small className="oe-min">생산 {m.toLocaleString()} 이상</small>}</td>
-          <td><input aria-label={`${nm} 적요`} value={r.item_note} disabled={r.del} onChange={e=>setR(r.key,{item_note:e.target.value})}/></td>
+          <td><input data-cell={r.key+'-name'} aria-label={`${nm} 품목명`} value={r.item_name} disabled={r.del||lock} onChange={e=>setR(r.key,{item_name:e.target.value})}/></td>
+          <td><input aria-label={`${nm} 규격`} value={r.spec} disabled={r.del||lock} onChange={e=>setR(r.key,{spec:e.target.value})}/></td>
+          <td><input aria-label={`${nm} 두께`} value={r.thickness} disabled={r.del||lock} onChange={e=>setR(r.key,{thickness:e.target.value})}/></td>
+          {!unissued&&<td><input aria-label={`${nm} 표면처리`} value={r.treatment} disabled={r.del||lock} onChange={e=>setR(r.key,{treatment:e.target.value})}/></td>}
+          <td><input aria-label={`${nm} 중량`} value={r.item_weight} disabled={r.del||lock} onChange={e=>setR(r.key,{item_weight:e.target.value})}/></td>
+          <td><select aria-label={`${nm} 단위`} value={r.order_unit} disabled={r.del||rec||lock} title={rec?why+'이라 단위를 바꿀 수 없습니다':''} onChange={e=>setR(r.key,{order_unit:e.target.value})}>{UNITS.map(u=><option key={u}>{u}</option>)}</select></td>
+          <td><input data-cell={r.key+'-qty'} type="number" inputMode="decimal" step="any" min={m||0} aria-label={`${nm} 수량`} className={!r.del&&r.order_qty&&Number(r.order_qty)+1e-9<m?'is-bad':''} value={r.order_qty} disabled={r.del||lock} onChange={e=>setR(r.key,{order_qty:e.target.value})}/>{m>0&&<small className="oe-min">생산 {m.toLocaleString()} 이상</small>}</td>
+          {priced&&(()=>{const a=amountOf(r),ok=goodPrice(plain(cost[r.key]));return <><td className="oe-pr"><input data-cell={r.key+'-price'} inputMode="decimal" maxLength={20} aria-label={`${nm} 단가`} className={!ok?'is-bad':!r.del&&base&&!a&&!isShipCode(r.item_name)?'is-blank':''} value={cost[r.key]||''} disabled={r.del||!base}
+            onPaste={e=>pastePrice(r,e)} onChange={e=>{const v=e.target.value;setCost(c=>({...c,[r.key]:v}));}} onBlur={()=>setCost(c=>goodPrice(plain(c[r.key]))?{...c,[r.key]:showPrice(c[r.key])}:c)} onKeyDown={e=>{if(e.key!=='Enter'||e.repeat||e.nativeEvent.isComposing)return;e.preventDefault();nextPrice(r);}}/></td><td className="oe-r oe-amt">{a?won(a):''}</td><td className="oe-r oe-amt">{a?won(vatOf(a)):''}</td></>;})()}
+          <td><input aria-label={`${nm} 적요`} value={r.item_note} disabled={r.del||lock} onChange={e=>setR(r.key,{item_note:e.target.value})}/></td>
           <td className="oe-del">{r.del
             ?<button type="button" className="oe-undo" onClick={()=>setR(r.key,{del:false})}>되돌리기</button>
-            :<button type="button" className="oe-remove" aria-label={`${nm} 삭제`} disabled={rec} title={rec?why+'이라 삭제할 수 없습니다':''} onClick={()=>r.id?setR(r.key,{del:true}):setRows(rs=>rs.filter(x=>x.key!==r.key))}>삭제</button>}</td>
+            :<button type="button" className="oe-remove" aria-label={`${nm} 삭제`} disabled={rec||lock} title={rec?why+'이라 삭제할 수 없습니다':''} onClick={()=>r.id?setR(r.key,{del:true}):setRows(rs=>rs.filter(x=>x.key!==r.key))}>삭제</button>}</td>
         </tr>{stageMode&&<tr className={'oe-stage-row '+cls}>
-          <td colSpan={9}><div className="oe-stages"><span className="oe-stage-label">공정</span>{STAGES.filter(s=>choosable.has(s)||r.stages.includes(s)).map(s=>{const on=r.stages.includes(s);const locked=on&&doneOf(r,s)>0;
+          <td colSpan={priced?12:9}><div className="oe-stages"><span className="oe-stage-label">공정</span>{STAGES.filter(s=>choosable.has(s)||r.stages.includes(s)).map(s=>{const on=r.stages.includes(s);const locked=on&&doneOf(r,s)>0;
             return <button type="button" key={s} aria-pressed={on} aria-label={`${nm} ${names[s]||s}`} disabled={r.del||locked} title={locked?'생산 실적이 있어 뺄 수 없습니다':''} className={locked?'is-locked':''} onClick={()=>toggleStage(r,s)}>{names[s]||s}</button>;})}</div></td>
         </tr>}</React.Fragment>;})}</tbody>
     </table></div>
-    <button type="button" className="oe-add" onClick={addRow}>+ 품목 추가</button>
+    {!lock&&<button type="button" className="oe-add" onClick={addRow}>+ 품목 추가</button>}
     {tools}
     {pick&&(()=>{const r=rows.find(x=>x.key===pick.key);return r?<ProductPicker db={db} title={(r.id?`${r.line_no}번 `:'새 품목 ')+r.item_name} initial={pick.term} onPick={applyPick} onClose={()=>{setPick(null);focusCell(r.key,'code');}}/>:null;})()}
   </div>;

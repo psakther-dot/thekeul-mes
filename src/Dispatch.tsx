@@ -1,8 +1,8 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {Pager,savedPageSize} from './StockBoard';
-import {addDays,goDay,isOpenDispatch,lateDays,ymdIso,ymdOf,type DispatchRequest} from './dispatchTypes';
-import {EditDialog,LoadDialog,BUCKET,PhotoPanel,PrintDialog,ShipInfoDialog,UndoDialog,dbErr,type Photo} from './DispatchDialogs';
+import {addDays,dayWord,goDay,hasTime,isCarry,methodClass,methodName,needsInfo,isOpenDispatch,lateDays,ymdIso,ymdOf,type DispatchMethod,type DispatchRequest} from './dispatchTypes';
+import {EditDialog,LoadDialog,BUCKET,PhotoPanel,PrintDialog,DirectInfoDialog,ShipInfoDialog,UndoDialog,dbErr,type Photo} from './DispatchDialogs';
 import type {PrintDoc,PrintLine} from './dispatchPrint';
 import {useBackLayer} from './backNav';
 import DispatchStats from './DispatchStats';
@@ -17,7 +17,7 @@ type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string
 type Change={id:number;kind:'edit'|'load'|'undo';changes:{label:string;before:string;after:string}[];reason:string;at:string;by:string};
 type Detail={changes:Change[];photos:Photo[];done_by?:string|null};
 type Day='all'|'today'|'tomorrow'|'week'|'late';
-type Dlg={k:'info'|'edit'|'undo'|'load';id:string}|{k:'print';ids:string[]}|null;
+type Dlg={k:'info'|'fill'|'edit'|'undo'|'load';id:string}|{k:'print';ids:string[]}|null;
 const S:Record<string,[string,string]>={requested:['출고요청','req'],confirmed:['진행중','ing'],dispatched:['출고완료','done'],rejected:['반려','rej'],cancelled:['취소','can']};
 const p2=(n:number)=>String(n).padStart(2,'0'),WD='일월화수목금토';
 const fmt=(n:number)=>Number(n||0).toLocaleString('ko-KR',{maximumFractionDigits:3});
@@ -30,7 +30,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
  const today=ymdOf(new Date()),tomorrow=addDays(today,1),weekEnd=addDays(today,(7-new Date().getDay())%7);
  const st0=start&&S[start]?start:'all',day0:Day=start==='today'||start==='tomorrow'||start==='late'?start:'all';
  const[mode,setMode]=useState<'table'|'days'>(()=>{try{return localStorage.getItem(VIEW_KEY)==='days'?'days':'table';}catch{return 'table';}});
- const[status,setStatus]=useState(st0);const[day,setDay]=useState<Day>(day0);const[method,setMethod]=useState<'all'|'vehicle'|'parcel'>('all');const[sort,setSort]=useState<'go'|'req'>('go');
+ const[status,setStatus]=useState(st0);const[day,setDay]=useState<Day>(day0);const[method,setMethod]=useState<'all'|DispatchMethod|'check'>('all');const[sort,setSort]=useState<'go'|'req'>('go');
  const[q,setQ]=useState({no:'',customer:'',item:'',car:''});const[from,setFrom]=useState('');const[to,setTo]=useState('');const[periodOpen,setPeriodOpen]=useState(false);
  const[sel,setSel]=useState<Set<string>>(new Set());const[page,setPage]=useState(0);const[size,setSize]=useState(savedPageSize);
  const[openId,setOpenId]=useState<string|null>(null);const[dlg,setDlg]=useState<Dlg>(null);
@@ -43,6 +43,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
  const linesOf=(d:DispatchRequest):PrintLine[]=>(d.dispatch_request_items||[]).map(i=>{const l=lineById.get(i.line_id),o=l&&orderById.get(l.order_id);return {line_id:i.line_id,qty:Number(i.qty),order_no:o?.order_no||'',customer:o?.customer||'',project:o?.project||'',line_no:l?.line_no||0,item_name:l?.item_name||'품목 정보 없음',spec:l?.spec||'',unit:l?.order_unit||'',order_qty:Number(l?.order_qty||0)};}).sort((a,b)=>a.order_no.localeCompare(b.order_no)||a.line_no-b.line_no);
  const all=useMemo(()=>dispatches.map(d=>{const ls=linesOf(d);return {d,ls,no:uniq(ls.map(l=>l.order_no)).join(', '),cust:uniq(ls.map(l=>l.customer)).join(' / '),proj:uniq(ls.map(l=>l.project)).join(' / '),go:goDay(d,today),late:lateDays(d,today)};}),[dispatches,lineById,orderById,today]);// eslint-disable-line react-hooks/exhaustive-deps
  type Row=(typeof all)[number];
+ const checkN=all.filter(r=>needsInfo(r.d)&&r.d.status==='dispatched').length;
  const byId=(id:string)=>all.find(r=>r.d.id===id);
 
  const loadPhotos=()=>void db.rpc('count_mes_dispatch_photos').then(({data,error})=>{if(!error)setPhotoN((data||{}) as Record<string,number>);});
@@ -55,7 +56,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
 
  const has=(v:unknown[],x:string)=>!x.trim()||v.filter(Boolean).join(' ').toLowerCase().includes(x.trim().toLowerCase());
  const inDay=(r:Row,k:Day)=>k==='all'||(!['rejected','cancelled'].includes(r.d.status)&&(k==='late'?r.late>0:!r.late&&(k==='today'?r.go===today:k==='tomorrow'?r.go===tomorrow:r.go>=today&&r.go<=weekEnd)));
- const searched=all.filter(r=>has([r.no],q.no)&&has([r.cust,r.proj],q.customer)&&has(r.ls.flatMap(l=>[l.item_name,l.spec]),q.item)&&has([r.d.car_no,r.d.driver_name,r.d.driver_phone,r.d.carrier,r.d.tracking_no],q.car)&&(!from||r.go>=from)&&(!to||r.go<=to)&&(method==='all'||r.d.method===method));
+ const searched=all.filter(r=>has([r.no],q.no)&&has([r.cust,r.proj],q.customer)&&has(r.ls.flatMap(l=>[l.item_name,l.spec]),q.item)&&has([r.d.car_no,r.d.driver_name,r.d.driver_phone,r.d.carrier,r.d.tracking_no],q.car)&&(!from||r.go>=from)&&(!to||r.go<=to)&&(method==='all'||(method==='check'?needsInfo(r.d)&&r.d.status==='dispatched':!needsInfo(r.d)&&r.d.method===method)));
  const base=searched.filter(r=>inDay(r,day));
  const rank=(r:Row)=>r.late?0:r.go>=today&&!['rejected','cancelled'].includes(r.d.status)?1:2;
  const list=base.filter(r=>status==='all'||r.d.status===status).sort((a,b)=>sort==='req'?b.d.created_at.localeCompare(a.d.created_at):rank(a)-rank(b)||(rank(a)===2?b.go.localeCompare(a.go):a.go.localeCompare(b.go))||String(a.d.unload_at||'').localeCompare(String(b.d.unload_at||''))||b.d.created_at.localeCompare(a.d.created_at));
@@ -124,13 +125,18 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
   {canUndo(d)&&<button type="button" className="sk-btn sm ghost" disabled={!!busy} title="출고완료 되돌리기" onClick={()=>setDlg({k:'undo',id:d.id})}>되돌리기</button>}
   {d.status==='rejected'&&canProcess&&<button type="button" className="sk-btn sm" disabled={!!busy} onClick={()=>void process(d,'undo_reject')}>반려 취소</button>}
  </span>;
- const methodTag=(d:DispatchRequest)=>{const t=d.method==='vehicle'?'배차출고':d.parcel_type||'택배·화물';return <span className={'dl-method '+(d.method==='vehicle'?'is-vehicle':/화물/.test(t)?'is-freight':'is-parcel')}>{t}</span>;};
+ // 출고요청 없이 바로 출고완료한 기록은 "확인 필요" → 누르면 출고방식·주소를 넣는 창
+ const canFill=(d:DispatchRequest)=>!!d.direct&&d.status==='dispatched'&&canNote;
+ const methodTag=(d:DispatchRequest)=>{if(needsInfo(d))return d.status!=='dispatched'?null:canFill(d)?<button type="button" className="dl-method is-check" title="출고요청 없이 바로 출고완료한 건입니다. 눌러서 출고방식·주소를 넣으세요" onClick={e=>{e.stopPropagation();setDlg({k:'fill',id:d.id});}}>확인 필요 ›</button>:<span className="dl-method is-check">확인 필요</span>;
+  return <span className={'dl-method '+methodClass(d)}>{methodName(d)}</span>;};
+ // 직납·분체사업부 입고는 시간을 안 정했으면 날짜만
+ const unloadText=(d:DispatchRequest)=>{const s=when(d.unload_at);return s&&!hasTime(d)?s.slice(0,-6):s;};
  const utTag=(d:DispatchRequest)=>d.unload_type?<span className={'dl-ut '+(d.unload_type==='야상'?'is-night':'')}>{d.unload_type}</span>:null;
  const summary=(r:Row)=>r.ls.length?r.ls[0].item_name+(r.ls.length>1?` 외 ${r.ls.length-1}건`:''):'품목 없음';
  const lateTag=(r:Row)=>r.late?<span className="mes-due-tag is-late">{r.late}일 지남</span>:null;
- const shipCell=(r:Row)=>{const d=r.d;const car=d.method==='vehicle';const main=car?d.car_no:d.tracking_no?'송장 '+d.tracking_no:d.carrier;const sub=car?[d.driver_name,d.driver_phone].filter(Boolean).join(' '):d.tracking_no?d.carrier:'';
+ const shipCell=(r:Row)=>{const d=r.d;const car=isCarry(d.method);const main=car?d.car_no:d.tracking_no?'송장 '+d.tracking_no:d.carrier;const sub=car?[d.driver_name,d.driver_phone].filter(Boolean).join(' '):d.tracking_no?d.carrier:'';
   if(main||sub)return <><b>{main||'차량번호 없음'}</b>{sub&&<small className="pr-sub">{sub}</small>}</>;
-  return canNote&&!['cancelled','rejected'].includes(d.status)?<button type="button" className="sk-btn sm" onClick={e=>{e.stopPropagation();setDlg({k:'info',id:d.id});}}>+ {car?'차량':'송장'} 넣기</button>:null;};
+  return canNote&&!needsInfo(d)&&!['cancelled','rejected'].includes(d.status)?<button type="button" className="sk-btn sm" onClick={e=>{e.stopPropagation();setDlg({k:'info',id:d.id});}}>+ {car?'차량':'송장'} 넣기</button>:null;};
  const docsOf=(ids:string[]):PrintDoc[]=>ids.map(id=>byId(id)).filter((r):r is Row=>!!r).map(r=>({d:r.d,lines:r.ls}));
 
  const DAYS:[Day,string][]=[['today','오늘'],['tomorrow','내일'],['week','이번 주'],['late','하차일 지남']];
@@ -141,7 +147,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
  let last='';
  return <section className="order-lookup mes-lookup-section sk pr-lookup dl dsp">
   <div className="row"><h2>{view==='stats'?'출고 현황':'출고관리'}</h2><span className="pr-title-acts"><button type="button" className="secondary" onClick={()=>{void refresh();loadPhotos();setDetailKey(k=>k+1);}}>새로고침</button></span></div>
-  <p className="hint">{view==='stats'?'출고완료한 요청을 달마다 거래처별·차량별로 모아 봅니다. 운임은 [차량·송장]에 적은 금액입니다. 이카운트로는 보내지 않습니다.':'발주서 조회에서 올린 배차·택배·화물 출고요청을 모아 봅니다. "처리" 칸에서 바로 상태를 바꾸고, 줄을 누르면 상세가 열립니다.'}</p>
+  <p className="hint">{view==='stats'?'출고완료한 요청을 달마다 거래처별·차량별로 모아 봅니다. 운임은 [차량·송장]에 적은 금액입니다. 이카운트로는 보내지 않습니다.':'발주서 조회에서 올린 출고요청(배차·직납·분체사업부 입고·택배·화물)을 모아 봅니다. "처리" 칸에서 바로 상태를 바꾸고, 줄을 누르면 상세가 열립니다.'}</p>
   {msg&&<p className="sk-msg" role="status">{msg}</p>}
   {view==='stats'?<DispatchStats rows={all}/>:<>
   <div className="mes-lookup-tools mes-lookup-multifilter dsp-filters">
@@ -167,8 +173,8 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
     <div className="shipment-subtabs" role="group" aria-label="보기 바꾸기">{([['table','표'],['days','날짜 칸']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(mode===k?' active':'')} aria-pressed={mode===k} onClick={()=>{setMode(k);try{localStorage.setItem(VIEW_KEY,k);}catch{}}}>{t}</button>)}</div>
     {mode==='table'&&<div className="mes-lookup-sort" role="group" aria-label="정렬 방법"><span>정렬</span><div className="shipment-subtabs">{([['go','나가는 날순'],['req','요청일순']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(sort===k?' active':'')} aria-pressed={sort===k} onClick={()=>setSort(k)}>{t}</button>)}</div></div>}
    </div>
-   <div className="dsp-days"><div className="shipment-subtabs" role="group" aria-label="나가는 날">{DAYS.map(([k,t])=>{const n=searched.filter(r=>inDay(r,k)).length;return <button key={k} type="button" className={'shipment-status-pill'+(day===k?' active':'')+(k==='late'?' pr-late-pill':'')} aria-pressed={day===k} title={k==='late'?'하차일이 지났는데 아직 출고완료가 안 된 요청':'당착은 하차하는 날, 야상은 하차 전날, 택배·화물은 요청한 날 기준'} onClick={()=>setDay(day===k?'all':k)}>{t} <span className="shipment-pill-count">{n}</span></button>;})}</div>
-    <div className="shipment-subtabs" role="group" aria-label="출고방식">{([['vehicle','배차'],['parcel','택배·화물']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(method===k?' active':'')} aria-pressed={method===k} onClick={()=>setMethod(method===k?'all':k)}>{t}</button>)}</div>
+   <div className="dsp-days"><div className="shipment-subtabs" role="group" aria-label="나가는 날">{DAYS.map(([k,t])=>{const n=searched.filter(r=>inDay(r,k)).length;return <button key={k} type="button" className={'shipment-status-pill'+(day===k?' active':'')+(k==='late'?' pr-late-pill':'')} aria-pressed={day===k} title={k==='late'?'하차일이 지났는데 아직 출고완료가 안 된 요청':'당착은 하차하는 날, 야상은 하차 전날, 직납·분체사업부 입고는 그 날, 택배·화물은 요청한 날 기준'} onClick={()=>setDay(day===k?'all':k)}>{t} <span className="shipment-pill-count">{n}</span></button>;})}</div>
+    <div className="shipment-subtabs" role="group" aria-label="출고방식">{([['vehicle','배차'],['deliver','직납'],['powder','분체사업부 입고'],['parcel','택배·화물'],...(checkN||method==='check'?[['check','확인 필요']]:[])] as [DispatchMethod|'check',string][]).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(method===k?' active':'')} aria-pressed={method===k} onClick={()=>setMethod(method===k?'all':k)}>{t}{k==='check'&&<> <span className="shipment-pill-count">{checkN}</span></>}</button>)}</div>
     {filtered&&<button type="button" className="shipment-status-pill dsp-reset" onClick={reset}>조건 지우기</button>}</div>
    {mode==='table'&&<div className="shipment-bulk">
     <label><input type="checkbox" checked={list.length>0&&list.every(r=>sel.has(r.d.id))} disabled={!list.length} onChange={e=>setSel(e.target.checked?new Set(list.map(r=>r.d.id)):new Set())}/> 전체 선택 ({picked.length}/{list.length})</label>
@@ -180,7 +186,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
   </div>
   {mode==='days'?<>
    <div className="mes-lookup-result">날짜 칸 <span>· 지난날 출고완료·반려·취소는 [표]에서 봅니다 · 칸을 누르면 상세</span></div>
-   <div className="dsp-cols">{dayCols.map(([t,l,c])=><div key={t} className={'dsp-col'+(c&&l.length?' '+c:'')}><h4>{t}<b>{l.length}</b></h4>{l.map(r=><button key={r.d.id} type="button" className="dsp-card" onClick={()=>setOpenId(r.d.id)}><span className="dsp-card-h"><b>{r.cust||'거래처 미등록'}</b>{stTag(r.d.status)}</span><span>{r.no} · {summary(r)}</span><span>{r.d.method==='vehicle'?<>{utTag(r.d)}{when(r.d.unload_at)} · {r.d.car_no||<em>차량 없음</em>}</>:<>{r.d.parcel_type}{r.d.tracking_no?' · '+r.d.tracking_no:''}</>}</span>{(r.late>0||r.d.edit_unseen||photoN[r.d.id])&&<span className="dsp-card-t">{lateTag(r)}{r.d.edit_unseen&&<span className="dsp-edited">수정됨</span>}{!!photoN[r.d.id]&&<small>📷 {photoN[r.d.id]}</small>}</span>}</button>)}{!l.length&&<p>없음</p>}</div>)}</div>
+   <div className="dsp-cols">{dayCols.map(([t,l,c])=><div key={t} className={'dsp-col'+(c&&l.length?' '+c:'')}><h4>{t}<b>{l.length}</b></h4>{l.map(r=><button key={r.d.id} type="button" className="dsp-card" onClick={()=>setOpenId(r.d.id)}><span className="dsp-card-h"><b>{r.cust||'거래처 미등록'}</b>{stTag(r.d.status)}</span><span>{r.no} · {summary(r)}</span><span>{needsInfo(r.d)?'확인 필요':isCarry(r.d.method)?<>{r.d.method!=='vehicle'&&methodName(r.d)+' · '}{utTag(r.d)}{unloadText(r.d)}{r.d.car_no?' · '+r.d.car_no:r.d.method==='vehicle'&&<> · <em>차량 없음</em></>}</>:<>{r.d.parcel_type}{r.d.tracking_no?' · '+r.d.tracking_no:''}</>}</span>{(r.late>0||r.d.edit_unseen||photoN[r.d.id])&&<span className="dsp-card-t">{lateTag(r)}{r.d.edit_unseen&&<span className="dsp-edited">수정됨</span>}{!!photoN[r.d.id]&&<small>📷 {photoN[r.d.id]}</small>}</span>}</button>)}{!l.length&&<p>없음</p>}</div>)}</div>
   </>:<>
   <div className="pr-resline"><div className="mes-lookup-result">조회 결과 <strong>{list.length.toLocaleString()}</strong>건 <span>· {sort==='go'?'나가는 날순':'요청일순'}</span></div>{list.length>0&&<Pager top total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>}</div>
   <div className="mes-lookup-scroll"><table className="mes-lookup-table dsp-table" aria-label="출고요청 목록"><colgroup>{Array.from({length:10},(_,i)=><col key={i}/>)}</colgroup>
@@ -194,7 +200,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
      <td className="mes-lookup-customer">{r.cust||'거래처 미등록'}{r.proj&&<small className="pr-sub">{r.proj}</small>}</td>
      <td title={r.ls.map(l=>[l.item_name,l.spec].filter(Boolean).join(' ')).join(' / ')}>{summary(r)}{!!photoN[d.id]&&<small className="dsp-cam-n" title="출고 사진"> 📷 {photoN[d.id]}</small>}</td>
      <td>{methodTag(d)}</td><td>{shipCell(r)}</td>
-     <td className="mes-lookup-due">{d.method==='vehicle'?<>{utTag(d)}{when(d.unload_at)||'미정'}{lateTag(r)}</>:''}</td>
+     <td className="mes-lookup-due">{isCarry(d.method)&&!needsInfo(d)?<>{utTag(d)}{unloadText(d)||'미정'}{lateTag(r)}</>:''}</td>
      <td className="dsp-act-cell" title="" onClick={e=>e.stopPropagation()}>{actCell(d)}</td>
      <td className="dsp-act-cell" title="" onClick={e=>e.stopPropagation()}>{!['rejected','cancelled'].includes(d.status)&&r.ls.length>0&&<button type="button" className="sk-btn sm dsp-print" title={canInvoice?'거래명세서·상차표 인쇄':'상차표 인쇄'} onClick={()=>setDlg({k:'print',ids:[d.id]})}>🖨 {canInvoice?'명세서 인쇄':'상차표 인쇄'}</button>}</td>
     </tr></React.Fragment>;})}</tbody></table></div>
@@ -203,7 +209,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
   </>}
   {open&&(({d,ls,no,cust,proj,late})=>{const k=['requested','confirmed','dispatched'].indexOf(d.status);const gone=['rejected','cancelled'].includes(d.status);const seen=!detail?[]:detail.changes;
    return <div className="dl-overlay" role="presentation" onClick={()=>!busy&&setOpenId(null)}><div className="dl-pop" role="dialog" aria-modal="true" aria-label="출고요청 상세" onClick={e=>e.stopPropagation()}>
-    <div className="dl-pop-h"><h3>출고요청 · {no||'발주서 정보 없음'}</h3>{stTag(d.status)}{methodTag(d)}{late>0&&<span className="mes-due-tag is-late">하차일 {late}일 지남</span>}<button type="button" className="secondary dl-x" aria-label="닫기" onClick={()=>setOpenId(null)}>✕</button></div>
+    <div className="dl-pop-h"><h3>출고요청 · {no||'발주서 정보 없음'}</h3>{stTag(d.status)}{methodTag(d)}{late>0&&<span className="mes-due-tag is-late">{dayWord(d.method)}일 {late}일 지남</span>}<button type="button" className="secondary dl-x" aria-label="닫기" onClick={()=>setOpenId(null)}>✕</button></div>
     <div className="dl-pop-b">
      {msg&&<p className="sk-msg dsp-full" role="status">{msg}</p>}
      {d.edit_unseen&&<div className="dsp-full dsp-notice"><span><b>수정됨</b> 출고팀이 확인한 뒤에 요청 내용이 바뀌었습니다. 아래 "바뀐 기록"을 보세요.</span>{canProcess&&<button type="button" className="sk-btn sm pri" disabled={!!busy} onClick={()=>void ack(d)}>바뀐 것 확인</button>}</div>}
@@ -217,9 +223,9 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
        :<div className="dl-steps">{['출고요청','출고팀 확인','출고완료'].map((t,i)=><React.Fragment key={t}>{i>0&&<i>›</i>}<span className={d.status==='dispatched'||i<k?'ok':i===k?'now':''}>{t}</span></React.Fragment>)}</div>}
       <dl className="dl-info">
        <dt>거래처</dt><dd>{cust||'거래처 미등록'}</dd><dt>프로젝트</dt><dd>{proj}</dd>
-       {d.method==='vehicle'?<><dt>하차</dt><dd>{utTag(d)}{when(d.unload_at)||'미정'}</dd></>:<><dt>발화주</dt><dd>{d.sender_info}</dd><dt>수화주</dt><dd>{d.recipient_info}</dd></>}
-       <dt>주소지</dt><dd>{d.address}</dd>
-       <dt>{d.method==='vehicle'?'차량':'송장'}</dt><dd>{(d.method==='vehicle'?[d.car_no,d.driver_name,d.driver_phone,d.car_type]:[d.carrier,d.tracking_no,d.box_qty!=null?d.box_qty+'박스':'']).filter(Boolean).join(' · ')}</dd>
+       {needsInfo(d)?<><dt>출고방식</dt><dd>{gone?'':<>{methodTag(d)} 출고요청 없이 바로 출고완료함</>}</dd></>:isCarry(d.method)?<><dt>{dayWord(d.method)}</dt><dd>{utTag(d)}{unloadText(d)||'미정'}</dd></>:<><dt>발화주</dt><dd>{d.sender_info}</dd><dt>수화주</dt><dd>{d.recipient_info}</dd></>}
+       <dt>주소지</dt><dd>{d.address==='-'?'':d.address}</dd>
+       <dt>{isCarry(d.method)?'차량':'송장'}</dt><dd>{(isCarry(d.method)?[d.car_no,d.driver_name,d.driver_phone,d.car_type]:[d.carrier,d.tracking_no,d.box_qty!=null?d.box_qty+'박스':'']).filter(Boolean).join(' · ')}</dd>
        <dt>운임</dt><dd>{d.freight_cost!=null?`${fmt(d.freight_cost)}원${d.freight_payer?` (${d.freight_payer} 부담)`:''}`:''}</dd>
        <dt>요청일시</dt><dd>{when(d.created_at)}</dd>
        {!!d.confirmed_at&&!gone&&<><dt>출고팀 확인</dt><dd>{when(d.confirmed_at)}</dd></>}
@@ -235,7 +241,8 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
     <div className="dl-pop-f">
      {canDelete&&['requested','cancelled','rejected'].includes(d.status)&&<button type="button" className="mes-admin-delete" disabled={!!busy} onClick={()=>void manage(d,'delete')}>삭제</button>}
      {!gone&&ls.length>0&&<button type="button" className="secondary" onClick={()=>setDlg({k:'print',ids:[d.id]})}>🖨 인쇄</button>}
-     {!gone&&canNote&&<button type="button" className="secondary" onClick={()=>setDlg({k:'info',id:d.id})}>{d.method==='vehicle'?'🚚 차량':'📦 송장'}</button>}
+     {canFill(d)&&<button type="button" className={needsInfo(d)?'':'secondary'} onClick={()=>setDlg({k:'fill',id:d.id})}>✏️ 출고 정보 {needsInfo(d)?'넣기':'고치기'}</button>}
+     {!gone&&canNote&&!needsInfo(d)&&<button type="button" className="secondary" onClick={()=>setDlg({k:'info',id:d.id})}>{isCarry(d.method)?'🚚 차량':'📦 송장'}</button>}
      {canEdit(d)&&<button type="button" className="secondary" onClick={()=>setDlg({k:'edit',id:d.id})}>✏️ 수정</button>}
      <span className="dl-fill"/>
      {canRequest&&d.status==='requested'&&<button type="button" className="secondary" disabled={!!busy} onClick={()=>void manage(d,'cancel')}>요청 취소</button>}
@@ -249,6 +256,6 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
     </div>
    </div></div>;})(open)}
   {dlg&&(dlg.k==='print'?<PrintDialog db={db} canInvoice={canInvoice} docs={docsOf(dlg.ids)} onClose={()=>setDlg(null)}/>:(()=>{const r=byId(dlg.id);if(!r)return null;const p={db,d:r.d,lines:r.ls,onClose:()=>setDlg(null),onDone:(m:string)=>{setDlg(null);void after(m);}};
-   return dlg.k==='info'?<ShipInfoDialog {...p} all={dispatches}/>:dlg.k==='edit'?<EditDialog {...p} maxOf={maxOf(r.d.id)}/>:dlg.k==='undo'?<UndoDialog {...p}/>:<LoadDialog {...p} onPhotos={()=>{loadPhotos();setDetailKey(x=>x+1);}}/>;})())}
+   return dlg.k==='fill'?<DirectInfoDialog {...p} all={dispatches}/>:dlg.k==='info'?<ShipInfoDialog {...p} all={dispatches}/>:dlg.k==='edit'?<EditDialog {...p} maxOf={maxOf(r.d.id)}/>:dlg.k==='undo'?<UndoDialog {...p}/>:<LoadDialog {...p} onPhotos={()=>{loadPhotos();setDetailKey(x=>x+1);}}/>;})())}
  </section>;
 }

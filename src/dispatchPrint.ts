@@ -1,6 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Company} from './PurchaseOrder';
-import type {DispatchRequest} from './dispatchTypes';
+import {hasTime,isCarry,methodName,needsInfo,type DispatchRequest} from './dispatchTypes';
 import {vatOf,won,type LinePrice} from './orderPrices';
 
 // 거래명세서·상차표 인쇄(2026-12-23 사용자 선택 시안 A, docs/mockup/dispatch-more.html 1번)
@@ -28,7 +28,7 @@ export async function fetchPrices(db:SupabaseClient,ids:string[]){
  return Object.fromEntries(((data as {line_id:string;unit_price:number|null;amount:number|null}[])||[]).map(r=>[r.line_id,{unit_price:Number(r.unit_price||0),amount:Number(r.amount||0)}])) as Record<string,LinePrice>;
 }
 
-const carLine=(d:DispatchRequest)=>d.method==='vehicle'?[d.car_no,d.driver_name,d.driver_phone].filter(Boolean).join(' · '):[d.parcel_type,d.carrier,d.tracking_no&&'송장 '+d.tracking_no].filter(Boolean).join(' · ');
+const carLine=(d:DispatchRequest)=>isCarry(d.method)?[d.method!=='vehicle'&&methodName(d),d.car_no,d.driver_name,d.driver_phone].filter(Boolean).join(' · '):[d.parcel_type,d.carrier,d.tracking_no&&'송장 '+d.tracking_no].filter(Boolean).join(' · ');
 
 // 거래명세서: 거래처마다 한 장
 export function invoiceHtml(doc:PrintDoc,c:Company,prices:Record<string,LinePrice>|null){
@@ -39,7 +39,7 @@ export function invoiceHtml(doc:PrintDoc,c:Company,prices:Record<string,LinePric
    return `<tr><td class="c">${i+1}</td><td>${esc(l.item_name)}${l.spec?' '+esc(l.spec):''}</td><td class="r">${num(l.qty)} ${esc(l.unit)}</td>${prices?`<td class="r">${prices[l.line_id]?.unit_price?num(prices[l.line_id].unit_price):''}</td><td class="r">${a!=null?won(a):''}</td>`:''}</tr>`;});
   for(let i=rows.length;i<12;i++)rows.push(`<tr><td>&nbsp;</td><td></td><td></td>${prices?'<td></td><td></td>':''}</tr>`);
   return `<section class="pg inv"><h1>거 래 명 세 서</h1>
-<div class="meta"><div><p class="big">${esc(cu.trim())} 귀하</p><p>현장: ${esc(uniq(ls.map(l=>l.project)).join(' / '))}</p><p>주소: ${esc(d.address)}</p><p>발주번호: ${esc(uniq(ls.map(l=>l.order_no)).join(', '))}</p><p>출고일: ${day}</p></div>
+<div class="meta"><div><p class="big">${esc(cu.trim())} 귀하</p><p>현장: ${esc(uniq(ls.map(l=>l.project)).join(' / '))}</p><p>주소: ${esc(d.address==='-'?'':d.address)}</p><p>발주번호: ${esc(uniq(ls.map(l=>l.order_no)).join(', '))}</p><p>출고일: ${day}</p></div>
 <div><p class="big">${esc(c.name||'')}</p>${c.biz_no?`<p>사업자번호 ${esc(c.biz_no)}</p>`:''}${c.address?`<p>${esc(c.address)}</p>`:''}<p>${[c.phone&&'전화 '+c.phone,c.fax&&'팩스 '+c.fax].filter(Boolean).map(esc).join(' · ')}</p><p>${esc(carLine(d))}</p></div></div>
 <table><colgroup><col style="width:34px"><col><col style="width:90px">${prices?'<col style="width:86px"><col style="width:104px">':''}</colgroup><thead><tr><th>No</th><th>품목 · 규격</th><th>수량</th>${prices?'<th>단가</th><th>금액</th>':''}</tr></thead><tbody>${rows.join('')}</tbody></table>
 ${prices?`<div class="sum"><span>공급가 ${won(sup)} · 부가세 ${won(vat)}${blank?` · 금액 없는 품목 ${blank}개는 빠짐`:''}</span><b>합계 ${won(sup+vat)}원</b></div>`:''}
@@ -48,9 +48,9 @@ ${prices?`<div class="sum"><span>공급가 ${won(sup)} · 부가세 ${won(vat)}$
 
 // 상차표: 출고요청 하나에 한 장
 export function loadSheetHtml({d,lines}:PrintDoc){
- const t=d.unload_at?new Date(d.unload_at):null;
- const head=d.method==='vehicle'?[d.car_no||'차량 미정',[d.unload_type,t&&`${p2(t.getMonth()+1)}-${p2(t.getDate())} ${p2(t.getHours())}:${p2(t.getMinutes())}`].filter(Boolean).join(' ')].filter(Boolean).join(' · '):[d.parcel_type,d.carrier].filter(Boolean).join(' · ');
- const sub=d.method==='vehicle'?[[d.driver_name,d.driver_phone].filter(Boolean).join(' '),d.car_type,d.address]:[d.tracking_no&&'송장 '+d.tracking_no,d.recipient_info&&'받는 곳 '+d.recipient_info,d.address];
+ const t=d.unload_at&&!needsInfo(d)?new Date(d.unload_at):null;
+ const head=isCarry(d.method)?[d.method==='vehicle'?d.car_no||'차량 미정':[methodName(d),d.car_no].filter(Boolean).join(' '),[d.unload_type,t&&`${p2(t.getMonth()+1)}-${p2(t.getDate())}`+(hasTime(d)?` ${p2(t.getHours())}:${p2(t.getMinutes())}`:'')].filter(Boolean).join(' ')].filter(Boolean).join(' · '):[d.parcel_type,d.carrier].filter(Boolean).join(' · ');
+ const sub=isCarry(d.method)?[[d.driver_name,d.driver_phone].filter(Boolean).join(' '),d.car_type,d.address==='-'?'':d.address]:[d.tracking_no&&'송장 '+d.tracking_no,d.recipient_info&&'받는 곳 '+d.recipient_info,d.address];
  let n=0;const body=uniq(lines.map(l=>l.order_no||' ')).map(no=>{const ls=lines.filter(l=>(l.order_no||' ')===no);
   return `<tr class="ord"><td colspan="4"><b>${esc(no.trim())} ${esc(ls[0].customer)}</b>${ls[0].project?' · '+esc(ls[0].project):''}</td></tr>`+ls.map(l=>`<tr><td class="c">${++n}</td><td>${esc(l.item_name)}${l.spec?' '+esc(l.spec):''}</td><td class="r"><b>${num(l.qty)} ${esc(l.unit)}</b></td><td class="c ck">☐</td></tr>`).join('');}).join('');
  return `<section class="pg load"><h1>상 차 표</h1><div class="car">${esc(head)}</div><p class="sub">${sub.filter(Boolean).map(esc).join(' · ')}</p>

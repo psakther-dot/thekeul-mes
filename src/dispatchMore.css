@@ -71,7 +71,7 @@
 .dsp:not(#_) .dsp-big img{max-width:100%;max-height:calc(100vh - 130px);object-fit:contain}
 .dsp:not(#_) .dsp-big p{display:flex;align-items:center;gap:8px;margin:0}
 /* 창 안 입력 */
-.dsp:not(#_) .dsp-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.dsp:not(#_) .dsp-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.dsp:not(#_) .dsp-chips .shipment-status-pill{background:#fff;color:#334155;border:1px solid #cbd5e1;border-radius:999px;box-shadow:none}.dsp:not(#_) .dsp-chips .shipment-status-pill.active{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
 .dsp:not(#_) .dsp-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .dsp:not(#_) .dsp-f{display:flex;flex-direction:column;gap:5px;margin:0;min-width:0}.dsp:not(#_) .dsp-f.full{grid-column:1/-1}
 .dsp:not(#_) .dsp-f>span{font-size:12.5px;font-weight:700;color:#475569}
@@ -100,9 +100,9 @@
 .dsp:not(#_) .dsp-load .sk-pop-f .sk-btn{height:44px;padding:0 18px;font-size:14px}
 @media(max-width:640px){.dsp:not(#_) .dsp-form,.dsp:not(#_) .dsp-pick{grid-template-columns:1fr}}
 /* 출고 현황 표 */
-.order-lookup:not(#_).pr-lookup .dsp-mt col:nth-child(2),.order-lookup:not(#_).pr-lookup .dsp-mt col:nth-child(3){width:13%!important}
-.order-lookup:not(#_).pr-lookup .dsp-mt col:nth-child(4){width:17%!important}
-.order-lookup:not(#_).pr-lookup .dsp-mt col:nth-child(5){width:24%!important}
+.order-lookup:not(#_).pr-lookup .dsp-mt col:nth-child(n+2){width:11%!important}
+.order-lookup:not(#_).pr-lookup .dsp-mt col:nth-child(6){width:13%!important}
+.order-lookup:not(#_).pr-lookup .dsp-mt col:nth-child(7){width:17%!important}
 /* 운영 대시보드 카드 */
 .ib-gos{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .ib-card.ib-go{display:flex;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;padding:14px 18px!important;font:inherit;color:inherit}

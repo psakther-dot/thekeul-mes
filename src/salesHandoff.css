@@ -2,8 +2,8 @@
 .order-lookup:not(#_).sh .sh-table col:nth-child(1){width:48px!important}
 .order-lookup:not(#_).sh .sh-table col:nth-child(2){width:9%!important}
 .order-lookup:not(#_).sh .sh-table col:nth-child(3){width:14%!important}
-.order-lookup:not(#_).sh .sh-table col:nth-child(4){width:11%!important}
-.order-lookup:not(#_).sh .sh-table col:nth-child(5){width:18%!important}
+.order-lookup:not(#_).sh .sh-table col:nth-child(4){width:19%!important}
+.order-lookup:not(#_).sh .sh-table col:nth-child(5){width:16%!important}
 .order-lookup:not(#_).sh .sh-table col:nth-child(6){width:auto!important}
 .order-lookup:not(#_).sh .sh-table col:nth-child(7){width:10%!important}
 .order-lookup:not(#_).sh .sh-table col:nth-child(8){width:11%!important}
@@ -37,3 +37,8 @@
 .sk:not(#_) .sh-slip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
 .sk:not(#_) .sh-slip input{width:70px}
 .sk:not(#_) .sh-slip small{color:#64748b;font-weight:500}
+.sk:not(#_) .sh-state{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.sk:not(#_) .sh-price-btn{background:#fff;border:1px solid #1d4ed8;color:#1d4ed8;white-space:nowrap}
+.sk:not(#_) .sh-price-btn:hover{background:#eff6ff}
+.sk:not(#_) .sh-price{width:120px;text-align:right}
+.sk:not(#_) .sh-price.is-bad{border-color:#c22b2b;background:#fff5f5}

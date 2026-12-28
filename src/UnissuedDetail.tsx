@@ -5,7 +5,7 @@ import {Clock,Pencil} from 'lucide-react';
 import {useOrderStock,StockCell,shareStock} from './orderStock';
 import OrderInfoCards from './OrderInfoCards';
 import OrderEditor from './OrderEditor';
-import {useLinePrices,vatOf,won} from './orderPrices';
+import {unitWon,useLinePrices,vatOf,won} from './orderPrices';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 type Item={name?:string|null;spec?:string|null;thickness?:string|null;weight?:string|null;unit?:string|null;qty?:string|number|null;due?:string|null;note?:string|null};
@@ -62,7 +62,7 @@ export default function UnissuedDetail({db,id,orderNo,customer,project,due,state
    {due&&<span className={'mes-lookup-detail-due'+(days!==null&&days<0?' is-late':days!==null&&days<=3?' is-soon':'')}><Clock size={13} strokeWidth={2.2} aria-hidden="true"/>납기 {shortDate(due)}{days!==null?(days<0?` · D+${-days}`:days===0?' · 오늘':` · D-${days}`):''}</span>}
    <span className={'mes-order-state is-'+state}>{stateText}</span>{canEdit&&!issued&&doc&&!edit&&<button type="button" className="mes-lookup-edit-btn" title="발주서 정보·품목 수정 (PC)" disabled={editBusy} onClick={()=>void openEdit()}><Pencil size={14} strokeWidth={2} aria-hidden="true"/>{editBusy?'여는 중…':'수정'}</button>}</div></div>
   {notice&&<p className="hint" role="status">{notice}</p>}
-  {edit?<OrderEditor db={db} order={{id,order_no:orderNo,...edit.header} as any} stages={[]} names={{}} done={()=>0} ready={{}} stageMode={false} unissued={{revision:edit.revision}} onDirtyChange={onDirtyChange}
+  {edit?<OrderEditor db={db} order={{id,order_no:orderNo,...edit.header} as any} stages={[]} names={{}} done={()=>0} ready={{}} stageMode={false} unissued={{revision:edit.revision}} priced={!!canSeePrice} onDirtyChange={onDirtyChange}
     lines={edit.lines.map(l=>({id:String(l.no),line_no:l.no,code:l.code||'',item_name:l.name||'',spec:l.spec||'',thickness:l.thickness||'',treatment:'',item_weight:l.weight||'',item_note:l.note||'',order_qty:num(l.qty),order_unit:String(l.unit||'EA').toUpperCase(),production_unit:'',factor:1}))}
     onCancel={()=>setEdit(null)} onSaved={notes=>{setEdit(null);setNotice(['저장했습니다.',...(notes||[])].join(' '));setAgain(n=>n+1);onChanged?.();}}/>
   :error?<p className="hint" role="alert">{error}</p>:!doc?<p className="hint">불러오는 중…</p>:<>
@@ -70,7 +70,7 @@ export default function UnissuedDetail({db,id,orderNo,customer,project,due,state
   <div className="mes-lookup-items-head"><h4>품목<em>{items.length}</em></h4><span>{sameUnit?`· 합계 수량 ${items.reduce((t,l)=>t+num(l.qty),0).toLocaleString()} ${items[0].unit||''}`:''}</span>{canMoney&&items.length>0&&<button type="button" className={'mes-lookup-money-btn'+(money?' is-on':'')} aria-pressed={money} title="단가·공급가액·부가세 보기" onClick={()=>setMoney(v=>!v)}>₩ 금액 {money?'숨기기':'보기'}</button>}</div>
   <div className={'mes-lookup-detail-table mes-ecount-details mes-unissued-details'+(showMoney?' show-money':'')}>
    <div className="mes-lookup-line mes-lookup-line-heading"><span>번호</span><span>품목명</span><span>규격</span><span>두께</span><span>중량</span><span>단위</span><span>수량</span><span>재고</span><span>납기일자</span><span>적요</span>{showMoney&&<><span>단가</span><span>공급가액</span><span>부가세</span></>}</div>
-   {items.map((l,i)=><div className="mes-lookup-line" key={i}><span>{i+1}</span><span className="mes-lookup-line-name"><strong>{l.name||''}</strong></span><span>{l.spec||''}</span><span>{l.thickness||''}</span><span>{l.weight||''}</span><span>{l.unit||''}</span><span className="mes-number">{num(l.qty).toLocaleString()}</span><StockCell row={issued?undefined:stockRows[i+1]} qty={num(l.qty)} share={stockShare[i+1]}/><span title={l.due||h.due||''}>{shortDate(l.due||h.due)||''}</span><span>{l.note||''}</span>{showMoney&&[costs[i].unit,costs[i].amount,vatOf(costs[i].amount)].map((v,k)=><span key={k} className="mes-money">{v?won(v):''}</span>)}</div>)}
+   {items.map((l,i)=><div className="mes-lookup-line" key={i}><span>{i+1}</span><span className="mes-lookup-line-name"><strong>{l.name||''}</strong></span><span>{l.spec||''}</span><span>{l.thickness||''}</span><span>{l.weight||''}</span><span>{l.unit||''}</span><span className="mes-number">{num(l.qty).toLocaleString()}</span><StockCell row={issued?undefined:stockRows[i+1]} qty={num(l.qty)} share={stockShare[i+1]}/><span title={l.due||h.due||''}>{shortDate(l.due||h.due)||''}</span><span>{l.note||''}</span>{showMoney&&[costs[i].unit,costs[i].amount,vatOf(costs[i].amount)].map((v,k)=><span key={k} className="mes-money">{v?(k?won:unitWon)(v):''}</span>)}</div>)}
    {showMoney&&<div className="mes-lookup-line mes-lookup-money-total"><span/><span>합계</span><span/><span/><span/><span/><span/><span/><span className="mes-money-sum">{hasMoney?`총 ₩${won(sup+vat)}`:''}</span><span/><span/><span className="mes-money">{hasMoney?won(sup):''}</span><span className="mes-money">{hasMoney?won(vat):''}</span></div>}
    {!items.length&&<p className="hint">등록된 품목이 없습니다.</p>}
   </div></>}

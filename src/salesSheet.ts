@@ -1,7 +1,7 @@
 import {vatOf} from './orderPrices';
 import {isShipCode} from './shipCode';
 
-// 판매 넘기기 자료(2026-12-27 사용자 선택 시안 A, docs/mockup/sales-handoff.html)
+// 판매대기 자료(2026-12-27 사용자 선택 시안 A, docs/mockup/sales-handoff.html)
 // 이카운트 판매입력 → [웹자료올리기] 표의 칸 순서 그대로(사용자 캡처 기준 27칸). 네트워크로 보내지 않는다.
 export type SaleLine={line_id:string;line_no:number;code:string;item_name:string;spec:string;unit:string;order_qty:number;qty:number;note:string;unit_price:number|null;amount:number|null};
 export type Sale={request_id:string;order_id:string;dispatched_at:string|null;method:string;parcel_type:string|null;part:number;parts:number;order_no:string;customer:string;project:string;our_contact:string|null;order_remark:string|null;freight_terms:string|null;site_address:string|null;customer_code:string;project_code:string;ecount_no:string;slip_date:string;slip_no:string;status:null|'exported'|'done';export_count:number;exported_at:string|null;exporter:string;done_at:string|null;doner:string;changed:boolean;snapshot:Record<string,number>|null;lines:SaleLine[]};

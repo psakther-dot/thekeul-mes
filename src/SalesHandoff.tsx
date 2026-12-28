@@ -4,11 +4,12 @@ import {Pager,savedPageSize} from './StockBoard';
 import {isShipCode} from './shipCode';
 import {vatOf,won} from './orderPrices';
 import {SALE_API_LABEL,buildSalePayload,dayOf,saleIssues,saleRows,saleTotal,supplyOf,toTsv,toXlsx,type Sale,type SalesConfig} from './salesSheet';
+import SalesPriceDialog from './SalesPriceDialog';
 import './stockBoard.css';
 import './purchase.css';
 import './salesHandoff.css';
 
-// 판매 넘기기(2026-12-27 사용자 선택 시안 A, docs/mockup/sales-handoff.html)
+// 판매대기(2026-12-27 사용자 선택 시안 A, docs/mockup/sales-handoff.html)
 // 출고완료된 것이 자동으로 쌓이고, 골라서 이카운트 판매입력 [웹자료올리기]에 붙여 넣을 자료를 만든다. 이카운트로 보내는 기능은 없다.
 // DB: supabase/migrations/20261227210000_sales_handoff.sql
 type Tab='todo'|'check'|'done'|'all';
@@ -35,25 +36,27 @@ async function copyText(t:string){
 }
 
 type Ask={how:'copy'|'xlsx';list:Sale[]};
-export default function SalesHandoff({db,onOpenOrder,onChanged}:{db:SupabaseClient;onOpenOrder?:(orderId:string)=>void;onChanged?:()=>void}){
+export default function SalesHandoff({db,onOpenOrder,onPrice,priceSaved=0,onChanged}:{db:SupabaseClient;/* 발주서 수정창으로 단가 입력. false면 작은 입력창 */onPrice?:(orderId:string)=>boolean;priceSaved?:number;onOpenOrder?:(orderId:string)=>void;onChanged?:()=>void}){
  const[rows,setRows]=useState<Sale[]>([]);const[loading,setLoading]=useState(true);const[msg,setMsg]=useState('');const[busy,setBusy]=useState(false);
  const[cfg,setCfg]=useState<SalesConfig>({start:'',io_type:'',warehouse:'1000',seller:''});const[cfgOpen,setCfgOpen]=useState<SalesConfig|null>(null);
- const[tab,setTab]=useState<Tab>('todo');const[sort,setSort]=useState<'day'|'cust'>('day');
+ const[tab,setTab]=useState<Tab>('all');const[sort,setSort]=useState<'day'|'cust'>('day');
  const[qNo,setQNo]=useState('');const[qCust,setQCust]=useState('');const[qItem,setQItem]=useState('');const[from,setFrom]=useState('');const[to,setTo]=useState('');const[periodOpen,setPeriodOpen]=useState(false);
  const[page,setPage]=useState(0);const[size,setSize]=useState(savedPageSize);const[sel,setSel]=useState<Set<string>>(new Set());
- const[detail,setDetail]=useState<string|null>(null);const[ask,setAsk]=useState<Ask|null>(null);const[after,setAfter]=useState<{how:'copy'|'xlsx';list:Sale[]}|null>(null);
+ const[detail,setDetail]=useState<string|null>(null);const[price,setPrice]=useState<string|null>(null);const[ask,setAsk]=useState<Ask|null>(null);const[after,setAfter]=useState<{how:'copy'|'xlsx';list:Sale[]}|null>(null);
  const[emps,setEmps]=useState<Record<string,string>>({});
  useEffect(()=>{void db.from('ecount_order_master').select('code,name').eq('kind','employee').then(({data})=>setEmps(Object.fromEntries(((data as {code:string;name:string}[])||[]).map(e=>[e.name.trim(),e.code]))));},[db]);
  async function load():Promise<Sale[]|null>{
   const [a,b]=await Promise.all([db.rpc('list_mes_sales_handoffs'),db.from('mes_ui_settings').select('value').eq('key','sales_handoff').maybeSingle()]);setLoading(false);
   if(b.data?.value)setCfg({start:'',io_type:'',warehouse:'',seller:'',...(b.data.value as Partial<SalesConfig>)});
-  if(a.error){setMsg('판매 넘기기 목록을 불러오지 못했습니다: '+a.error.message+(NEEDDB.test(a.error.message)?' (판매 넘기기 DB가 아직 적용되지 않았을 수 있습니다)':''));return null;}
+  if(a.error){setMsg('판매대기 목록을 불러오지 못했습니다: '+a.error.message+(NEEDDB.test(a.error.message)?' (판매대기 DB가 아직 적용되지 않았을 수 있습니다)':''));return null;}
   const l=((a.data as Sale[])||[]).map(num);setRows(l);const ok=new Set(l.filter(s=>!s.changed&&s.status!=='done').map(keyOf));setSel(p=>new Set([...p].filter(k=>ok.has(k))));return l;
  }
  useEffect(()=>{void load();},[db]);// eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(!priceSaved)return;setMsg('저장했습니다. 발주서에도 반영됐습니다.');void load();},[priceSaved]);// eslint-disable-line react-hooks/exhaustive-deps
+ const openPrice=(s:Sale)=>{setMsg('');setDetail(null);if(!onPrice?.(s.order_id))setPrice(keyOf(s));};
  useEffect(()=>{setPage(0);},[tab,sort,qNo,qCust,qItem,from,to]);
  const modal=!!(detail||ask||after||cfgOpen);
- useEffect(()=>{if(!modal)return;const k=(e:KeyboardEvent)=>{if(e.key!=='Escape'||busy)return;if(ask)setAsk(null);else if(cfgOpen)setCfgOpen(null);else if(after)setAfter(null);else setDetail(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[modal,ask,after,cfgOpen,busy]);
+ useEffect(()=>{if(!modal)return;const k=(e:KeyboardEvent)=>{if(e.key!=='Escape'||busy||price)return;if(ask)setAsk(null);else if(cfgOpen)setCfgOpen(null);else if(after)setAfter(null);else setDetail(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[modal,ask,after,cfgOpen,busy,price]);
  const has=(v:unknown[],q:string)=>!q.trim()||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
  const found=useMemo(()=>rows.filter(s=>{const d=dayOf(s.dispatched_at);return has([s.order_no,s.ecount_no],qNo)&&has([s.customer,s.project],qCust)&&has(s.lines.map(l=>[l.code,l.item_name,l.spec].join(' ')),qItem)&&(!from||!d||d>=from)&&(!to||!d||d<=to);}),[rows,qNo,qCust,qItem,from,to]);
  const list=useMemo(()=>{const l=found.filter(s=>tab==='all'||saleKind(s)===tab);return sort==='cust'?[...l].sort((a,b)=>a.customer.localeCompare(b.customer,'ko')||String(b.dispatched_at).localeCompare(String(a.dispatched_at))):l;},[found,tab,sort]);
@@ -88,13 +91,16 @@ export default function SalesHandoff({db,onOpenOrder,onChanged}:{db:SupabaseClie
  async function saveSlip(s:Sale,v:string){const n=Number(v);if(!s.slip_date||!Number.isInteger(n)||n<1){setMsg('전표 번호는 1 이상의 숫자입니다.');return;}setBusy(true);const {error}=await db.rpc('save_mes_sales_slip',{p_order:s.order_id,p_date:s.slip_date,p_no:n});setBusy(false);if(error){setMsg('전표 번호 저장 실패: '+error.message);return;}setMsg('전표 번호를 저장했습니다.');void load();}
  async function saveCfg(){if(!cfgOpen)return;setBusy(true);const {error}=await db.rpc('save_mes_sales_config',{p:cfgOpen});setBusy(false);if(error){setMsg('설정 저장 실패: '+error.message);return;}setCfg(cfgOpen);setCfgOpen(null);setMsg('설정을 저장했습니다.');onChanged?.();void load();}
  const sumOf=(l:Sale[])=>l.reduce((t,s)=>t+saleTotal(s).sum,0);
- const TABS:[Tab,string][]=[['todo','안 넘김'],['check','확인 필요'],['done','넘김'],['all','전체']];
+ const TABS:[Tab,string][]=[['all','전체'],['todo','안 넘김'],['check','확인 필요'],['done','넘김']];
  const kindTag=(s:Sale)=>{const k=saleKind(s);return <><span className={'mes-order-state sh-'+k}>{k==='todo'?'안 넘김':k==='check'?'확인 필요':'넘김'}</span>{s.status==='done'?<small className="pr-sub">{at(s.done_at)} {s.doner}</small>:s.export_count>0?<small className="pr-sub">자료 받음 {at(s.exported_at)}</small>:null}</>;};
+ // 단가가 없어 못 넘기는 건: 진행도 옆에서 바로 단가 넣기(발주서에도 저장됨)
+ const noPrice=(s:Sale)=>s.lines.some(l=>supplyOf(l)==null&&!isShipCode(l.item_name));
+ const ps=price?rows.find(s=>keyOf(s)===price):undefined;
  const issueText=(s:Sale)=>s.changed?(s.lines.length?(qtyChanged(s)?'넘긴 뒤 출고 수량이 바뀜':'넘긴 뒤 단가가 바뀜'):'넘긴 뒤 출고완료를 되돌림'):s.status==='done'?'':[...saleIssues(s).block,...saleIssues(s).warn].join(' · ');
  const summary=(s:Sale)=>s.lines.length?`${s.lines[0].item_name}${s.lines[0].spec?' ['+s.lines[0].spec+']':''}${s.lines.length>1?` 외 ${s.lines.length-1}건`:''}`:'';
  const d=detail?rows.find(s=>keyOf(s)===detail):undefined;
  return <section className="order-lookup mes-lookup-section sk pr pr-lookup sh">
-  <div className="row"><h2>판매 넘기기</h2><span className="pr-title-acts"><button type="button" className="secondary" onClick={()=>setCfgOpen({...cfg})}>설정</button><button type="button" className="secondary" onClick={()=>void load()}>새로고침</button></span></div>
+  <div className="row"><h2>판매대기</h2><span className="pr-title-acts"><button type="button" className="secondary" onClick={()=>setCfgOpen({...cfg})}>설정</button><button type="button" className="secondary" onClick={()=>void load()}>새로고침</button></span></div>
   <p className="hint">출고완료된 것이 자동으로 쌓입니다. 골라서 자료를 복사해 이카운트 판매입력 [웹자료올리기]에 붙여 넣고 "넘김"으로 표시합니다. MES가 이카운트로 직접 보내지는 않습니다.</p>
   {msg&&<p className="sk-msg" role="status">{msg}</p>}
   {!loading&&!cfg.start&&rows.length>0&&<p className="sk-msg">시작일을 정하지 않아 지난 출고가 모두 나옵니다. <button type="button" className="po-link" onClick={()=>setCfgOpen({...cfg})}>설정에서 시작일 정하기</button></p>}
@@ -122,13 +128,13 @@ export default function SalesHandoff({db,onOpenOrder,onChanged}:{db:SupabaseClie
    </div>
   </div>
   <div className="pr-resline"><div className="mes-lookup-result">조회 결과 <strong>{list.length.toLocaleString()}</strong>건 <span>· {sort==='cust'?'거래처순':'출고일순'}{picked.length?` · 선택 합계 ${won(sumOf(picked))}원(부가세 포함)`:''}</span></div>{!loading&&list.length>0&&<Pager top total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>}</div>
-  <div className="mes-lookup-scroll"><table className="mes-lookup-table sh-table" aria-label="판매 넘기기 목록"><colgroup>{Array.from({length:8},(_,i)=><col key={i}/>)}</colgroup>
+  <div className="mes-lookup-scroll"><table className="mes-lookup-table sh-table" aria-label="판매대기 목록"><colgroup>{Array.from({length:8},(_,i)=><col key={i}/>)}</colgroup>
    <thead><tr><th className="mes-lookup-col-check">선택</th><th>출고일</th><th>발주번호</th><th>진행도</th><th>거래처명</th><th>품목명(요약)</th><th className="mes-lookup-num">공급가액</th><th className="mes-lookup-num">합계(부가세)</th></tr></thead>
    <tbody>{loading?<tr><td colSpan={8} className="mes-lookup-empty">불러오는 중…</td></tr>:!shown.length?<tr><td colSpan={8} className="mes-lookup-empty">{rows.length?'조건에 맞는 출고가 없습니다.':'아직 출고완료된 것이 없습니다. 출고관리에서 출고완료를 누르면 여기에 쌓입니다.'}</td></tr>:shown.map((s,i)=>{const k=keyOf(s),on=sel.has(k),n=pg*size+i+1,t=saleTotal(s),bad=issueText(s);return <tr key={k} className={'mes-lookup-row'+(on?' is-selected':'')} onClick={()=>setDetail(k)}>
     <td className="mes-lookup-select-cell" onClick={e=>e.stopPropagation()}><button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} disabled={!can(s)} aria-label={`${n}번 ${s.order_no} ${on?'선택 해제':'선택'}`} onClick={()=>setSel(p=>{const x=new Set(p);on?x.delete(k):x.add(k);return x;})}>{n}</button></td>
     <td>{md(dayOf(s.dispatched_at))}</td>
     <td><button type="button" className="mes-lookup-link" onClick={e=>{e.stopPropagation();setDetail(k);}}>{s.order_no}</button>{s.ecount_no&&<small className="pr-sub">주문서 {s.ecount_no}</small>}</td>
-    <td>{kindTag(s)}</td>
+    <td><span className="sh-state">{kindTag(s)}{s.status!=='done'&&noPrice(s)&&<button type="button" className="sk-btn sm sh-price-btn" onClick={e=>{e.stopPropagation();openPrice(s);}}>단가 입력하기</button>}</span></td>
     <td className="mes-lookup-customer">{s.customer}{s.project&&<small className="pr-sub">{s.project}</small>}</td>
     <td>{summary(s)}{s.parts>1&&<span className="sh-part">나눠 출고 {s.part}차</span>}{bad&&<small className="pr-sub"><span className="sh-bad">{bad}</span></small>}</td>
     <td className="mes-lookup-num">{t.sup?won(t.sup):''}</td><td className="mes-lookup-num"><b>{t.sum?won(t.sum):''}</b></td></tr>;})}</tbody></table></div>
@@ -148,9 +154,11 @@ export default function SalesHandoff({db,onOpenOrder,onChanged}:{db:SupabaseClie
      <dl>{['IO_DATE','CUST','CUST_DES','EMP_CD','WH_CD','IO_TYPE','PJT_CD','REL_DATE'].map(k=><React.Fragment key={k}><dt>{SALE_API_LABEL[k]}</dt><dd>{first[k]||(k==='IO_TYPE'?'비움(이카운트 기본값)':'')}</dd></React.Fragment>)}<dt>주문서 전표 번호</dt><dd><form key={d.order_id+d.slip_no} className="sh-slip" onSubmit={e=>{e.preventDefault();void saveSlip(d,new FormData(e.currentTarget).get('no') as string);}}>{d.slip_date} - <input className="pr-in" name="no" inputMode="numeric" maxLength={5} defaultValue={d.slip_no} aria-label="주문서 전표 번호"/><button type="submit" className="sk-btn" disabled={busy}>저장</button><small>이카운트 주문서 일자 뒤의 숫자</small></form></dd><dt>품목</dt><dd>위 표 {x.payload.SaleList.length}줄 그대로</dd></dl>
      <div className="sh-note"><b>어느 칸으로 보낼지 아직 모르는 것</b><ul>{x.unknown.map(u=><li key={u}>{u}</li>)}</ul></div></details>;})()}
    </div>
-   <div className="sk-pop-f">{onOpenOrder&&<button type="button" className="sk-btn" onClick={()=>{setDetail(null);onOpenOrder(d.order_id);}}>발주서 열기</button>}<span className="sk-fill"/><button type="button" className="sk-btn" onClick={()=>setDetail(null)}>닫기</button>
+   <div className="sk-pop-f">{onOpenOrder&&<button type="button" className="sk-btn" onClick={()=>{setDetail(null);onOpenOrder(d.order_id);}}>발주서 열기</button>}{d.lines.length>0&&<button type="button" className="sk-btn" onClick={()=>openPrice(d)}>₩ 단가 {noPrice(d)?'입력하기':'고치기'}</button>}<span className="sk-fill"/><button type="button" className="sk-btn" onClick={()=>setDetail(null)}>닫기</button>
     {d.changed?<button type="button" className="sk-btn pri" disabled={busy} onClick={()=>void accept(d)}>이카운트에서도 고쳤음</button>:d.status==='done'?<button type="button" className="sk-btn" disabled={busy} onClick={()=>void undo(d)}>넘김 취소</button>:null}</div>
   </div></div>;})()}
+
+  {ps&&<SalesPriceDialog key={price} db={db} sale={ps} onClose={()=>setPrice(null)} onSaved={n=>{setPrice(null);setMsg(`${ps.order_no} 단가 ${n}개를 저장했습니다. 발주서에도 반영됐습니다.`);onChanged?.();void load();}}/>}
 
   {ask&&(()=>{const again=ask.list.filter(s=>s.export_count>0),warn=ask.list.filter(s=>saleIssues(s).warn.length),skip=picked.length-ask.list.length;return <div className="sk-ov" role="presentation" onClick={()=>setAsk(null)}><div className="sk-pop is-form" role="alertdialog" aria-modal="true" aria-label="넘기기 전 확인" onClick={e=>e.stopPropagation()}>
    <div className="sk-pop-h"><h3>{again.length?'이미 자료를 받은 건이 있습니다':'넘기기 전에 확인하세요'}</h3></div><div className="sk-pop-b">
@@ -167,8 +175,8 @@ export default function SalesHandoff({db,onOpenOrder,onChanged}:{db:SupabaseClie
    </div><div className="sk-pop-f"><span className="sk-fill"/><button type="button" className="sk-btn" disabled={busy} onClick={()=>setAfter(null)}>아직이요</button><button type="button" className="sk-btn pri" disabled={busy} onClick={()=>void done(after.list)}>넘김으로 표시</button></div>
   </div></div>}
 
-  {cfgOpen&&<div className="sk-ov" role="presentation" onClick={()=>!busy&&setCfgOpen(null)}><div className="sk-pop is-form" role="dialog" aria-modal="true" aria-label="판매 넘기기 설정" onClick={e=>e.stopPropagation()}>
-   <div className="sk-pop-h"><h3>판매 넘기기 설정</h3><button type="button" className="sk-x" aria-label="닫기" onClick={()=>setCfgOpen(null)}>✕</button></div><div className="sk-pop-b sh-cfg">
+  {cfgOpen&&<div className="sk-ov" role="presentation" onClick={()=>!busy&&setCfgOpen(null)}><div className="sk-pop is-form" role="dialog" aria-modal="true" aria-label="판매대기 설정" onClick={e=>e.stopPropagation()}>
+   <div className="sk-pop-h"><h3>판매대기 설정</h3><button type="button" className="sk-x" aria-label="닫기" onClick={()=>setCfgOpen(null)}>✕</button></div><div className="sk-pop-b sh-cfg">
     <label>시작일<input className="pr-date" type="date" value={cfgOpen.start} onChange={e=>setCfgOpen({...cfgOpen,start:e.target.value})}/><small>이 날부터 출고완료한 것만 나옵니다. 그 전 것은 이카운트에 이미 넣으셨을 테니 빼는 용도입니다.</small></label>
     <label>거래유형 코드 (필수)<input className="pr-in" maxLength={10} value={cfgOpen.io_type} onChange={e=>setCfgOpen({...cfgOpen,io_type:e.target.value.trim()})}/><small>"부가세율 적용"에 해당하는 코드. 이카운트 [웹자료올리기]에서 "거래유형" 옆 ?를 누르면 나옵니다.</small></label>
     <label>출하창고 코드<input className="pr-in" maxLength={20} value={cfgOpen.warehouse} onChange={e=>setCfgOpen({...cfgOpen,warehouse:e.target.value.trim()})}/><small>이카운트 판매입력 출하창고 코드(화성본사 = 1000)</small></label>

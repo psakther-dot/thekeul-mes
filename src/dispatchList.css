@@ -71,7 +71,7 @@
 .dl:not(#_) .dl-method{display:inline-block;padding:2px 9px;border-radius:6px;font-size:11.5px;font-weight:700;white-space:nowrap}
 .dl:not(#_) .dl-method.is-vehicle{background:#e0f2fe;color:#0369a1}
 .dl:not(#_) .dl-method.is-parcel{background:#fef3c7;color:#b45309}
-.dl:not(#_) .dl-method.is-freight{background:#ffedd5;color:#c2410c}
+.dl:not(#_) .dl-method.is-freight{background:#ffedd5;color:#c2410c}.dl:not(#_) .dl-method.is-check{background:#fef3c7;color:#92400e;border:1px solid #f59e0b;min-height:0;line-height:1.5;box-shadow:none}.dl:not(#_) button.dl-method.is-check{cursor:pointer}.dl:not(#_) button.dl-method.is-check:hover{background:#fde68a}
 
 /* 상세 팝업 */
 .dl:not(#_) .dl-overlay{position:fixed;inset:0;z-index:2100;background:rgba(15,23,42,.38);display:grid;place-items:center;padding:20px}
@@ -164,3 +164,9 @@
 .dlr:not(#_) .dlr-f-actions{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid #eef1f6;background:#fafbfd}
 .dlr:not(#_) .dlr-f-actions button{height:38px;padding:0 18px;border-radius:8px;font-size:13px;font-weight:700}
 @media(max-width:600px){.dlr:not(#_) .dlr-methods,.dlr:not(#_) .dlr-two{grid-template-columns:1fr}}
+.dl:not(#_) .dl-method.is-deliver,.dlr:not(#_) .dlr-pill.is-deliver{background:#dcfce7;color:#15803d}
+.dl:not(#_) .dl-method.is-powder,.dlr:not(#_) .dlr-pill.is-powder{background:#f1e9ff;color:#6d28d9}
+.dlr:not(#_) .dlr-methods button.is-deliver.on{border-color:#22c55e;background:#f0fdf4}.dlr:not(#_) .dlr-methods button.is-deliver.on b{color:#15803d}
+.dlr:not(#_) .dlr-methods button.is-powder.on{border-color:#8b5cf6;background:#f8f5ff}.dlr:not(#_) .dlr-methods button.is-powder.on b{color:#6d28d9}
+.dlr:not(#_) .dlr-opt{font-style:normal;font-size:12px;color:#64748b;align-self:center}
+.order-lookup:not(#_).dl .mes-lookup-table .dl-method.is-powder{white-space:normal;word-break:keep-all;text-align:center;line-height:1.35}

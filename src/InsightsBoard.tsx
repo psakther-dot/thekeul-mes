@@ -17,7 +17,7 @@ import './insightsBoard.css';
 
 type Order={id:string;order_no:string;customer:string;project:string;due_date:string|null;shipment_status?:string;created_at?:string};
 type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;order_qty:number;treatment?:string|null};
-type Dispatch={id:string;status:string;created_at:string;dispatched_at?:string|null;method:'vehicle'|'parcel';unload_at:string|null;unload_type?:string|null;car_no?:string;dispatch_request_items:{line_id:string;qty:number}[]};
+type Dispatch={id:string;status:string;created_at:string;dispatched_at?:string|null;method:'vehicle'|'deliver'|'powder'|'parcel';unload_at:string|null;unload_type?:string|null;car_no?:string;dispatch_request_items:{line_id:string;qty:number}[]};
 type Props={db:SupabaseClient;orders:Order[];lines:Line[];dispatches:Dispatch[];ready:Record<string,{at:string;name:string}>;isShipped?:(o:Order,l:Line)=>boolean;
   onGo:(tab:string,view?:string)=>void;onOpenOrder?:(a:Pick<OrderAlert,'order_id'|'sales_order_id'>)=>void;onRefresh:()=>void;
   /** 구매 납품 지연(2026-12-23 시안 purchase-more 5번): 납품 요청일이 지났는데 다 안 들어온 구매발주서 수·가장 오래 지난 날 수. 0이면 카드 안 보임 */
