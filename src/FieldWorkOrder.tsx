@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import './fieldWorkOrder.css';
 import './workOrderList.css';
 import {useBackLayer} from './backNav';
+import {qrSvg} from './qr';
 import {PhoneFilter,phoneHit,usePhone,usePhoneQuery} from './phone';
 import PhoneWork from './PhoneWork';
 import {openTaskDialog} from './alarm';
@@ -384,7 +385,7 @@ export default function FieldWorkOrder(props:Props){
    +'*{box-sizing:border-box}body{font-family:Pretendard,"Noto Sans KR","Malgun Gothic",Arial,sans-serif;color:#000;margin:0;padding:18px 18px 40px;font-size:13.5px;letter-spacing:-.01em}'
    +'.hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;padding-bottom:6px;border-bottom:3px double #000;margin-bottom:12px}'
    +'.hd .co{font-size:14px;font-weight:700}.hd .co i{font-style:normal;font-weight:900;margin-right:4px}h1{font-size:26px;letter-spacing:8px;margin:0;text-align:center}'
-   +'.hd .no{text-align:right;font-size:16px;font-weight:800}.hd .no b{display:block;font-size:13px;font-weight:700}.hd .no small{display:block;font-size:11px;font-weight:400}'
+   +'.hd .no{display:flex;justify-content:flex-end;align-items:center;gap:4px;font-size:16px;font-weight:800}.qr{width:24mm;height:24mm;flex:none;margin:-2mm 0}.hd .no b{display:block;font-size:13px;font-weight:700}.hd .no small{display:block;font-size:11px;font-weight:400}'
    +'table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:7px 9px;text-align:left;vertical-align:middle}th{font-weight:700;text-align:center;white-space:nowrap}'
    +'.info{margin-bottom:12px}.info .big{font-size:15px;font-weight:800}.info .note{font-weight:700}'
       +'.sum{font-size:13px;font-weight:700;margin:0 0 6px}.items thead th{border-bottom:2px solid #000}.items td b{font-weight:800}.items .q{font-weight:800;white-space:nowrap}'
@@ -394,7 +395,7 @@ export default function FieldWorkOrder(props:Props){
    +'@page{size:A4 '+(all&&cols.length>3?'landscape':'portrait')+';margin:12mm 12mm 16mm;@bottom-center{content:"(주)더클이엔지  ·  " counter(page) " / " counter(pages);font-family:"Malgun Gothic",Arial,sans-serif;font-size:12px;color:#000}}'
    +'@media print{body{padding:0}.foot{display:none}tr{break-inside:avoid}thead{display:table-header-group}}'
    +'</style></head><body>'
-   +'<div class="hd"><span class="co"><i>TK</i>더클이엔지</span><h1>작업지시서</h1><span class="no">'+esc(order.order_no)+'<b>&lt;'+esc(scope)+'&gt;</b><small>출력 '+esc(new Date().toLocaleString('ko-KR'))+'</small></span></div>'
+   +'<div class="hd"><span class="co"><i>TK</i>더클이엔지</span><h1>작업지시서</h1><span class="no">'+qrSvg('work',order.id)+'<span>'+esc(order.order_no)+'<b>&lt;'+esc(scope)+'&gt;</b><small>출력 '+esc(new Date().toLocaleString('ko-KR'))+'</small></span></span></div>'
    +info
    +'<p class="sum">품목 '+list.length+'개'+(all?' (공정 칸: 완료 수량)':'')+'</p>'
    +'<table class="items"><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(body||'<tr><td colspan="'+head.length+'">품목이 없습니다.</td></tr>')+'</tbody></table>'

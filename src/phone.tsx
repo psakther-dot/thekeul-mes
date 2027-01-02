@@ -1,9 +1,10 @@
 // 폰 화면(2027-01-02 사용자 선택: docs/mockup/phone-ui.html 추천안 1A·2A·3A·4A·5A·6A). 폭 650px 이하에서만 쓰고 PC·태블릿은 그대로 둔다.
 // 공용 틀: 제목줄 단추, 아래 단추 5개, 전체 메뉴, 검색 한 칸 + [필터] 창, 길게 눌러 여러 건 선택. 모양은 phone.css
 import {openPushSettings} from './push';
+import {openQrScan} from './qr';
 import React,{useEffect,useState,useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
-import {ArrowLeftRight,BarChart3,BellRing,Boxes,Building2,CalendarDays,ChevronLeft,ClipboardList,ClipboardPaste,Download,Factory,FilePlus2,FileText,LayoutGrid,PaintBucket,Phone,MapPin,Package,PackagePlus,Receipt,RefreshCw,Search,ShoppingCart,SlidersHorizontal,Tags,TrendingUp,Truck,UserCog} from 'lucide-react';
+import {ArrowLeftRight,BarChart3,BellRing,Boxes,Building2,CalendarDays,ChevronLeft,ClipboardList,ClipboardPaste,Download,Factory,FilePlus2,FileText,LayoutGrid,PaintBucket,Phone,MapPin,Package,PackagePlus,Receipt,RefreshCw,ScanQrCode,Search,ShoppingCart,SlidersHorizontal,Tags,TrendingUp,Truck,UserCog} from 'lucide-react';
 import {useBackLayer,useCanGoBack,goBack} from './backNav';
 import {addressForMap} from './OrderInfoCards';
 import './phone.css';
@@ -70,6 +71,8 @@ try{applyBig(localStorage.getItem(BIG)==='1');}catch{/* 선택 사항 */}
 type Nav={userId:string;dept:string;name:string;tabs:string[];active:string;label:Record<string,string>;badge:Record<string,[number,string]>;groups:{name:string;tabs:string[]}[];go:(t:string)=>void;onSignOut:()=>void;onInstall?:()=>void;onView?:()=>void;onOrder?:()=>void};
 /** 부서별 폰 첫 화면(PhoneDept.tsx). 로그인하면 이 메뉴부터 열린다 */
 export const DEPT_HOME:Record<string,string>={'영업부':'my','출하':'ship'};
+/** 아래에 큰 [QR 찍기]를 두는 메뉴. 다른 메뉴는 제목줄 그림 단추 */
+const BIG_SCAN=['insights','work'];
 /** 아래 단추 줄 + [전체] 화면 */
 export function PhoneNav(p:Nav){
  const phone=usePhone();useLongPress(phone);
@@ -94,6 +97,7 @@ export function PhoneNav(p:Nav){
   :<><h3>설정</h3><div className="ph-two"><button type="button" aria-pressed={big} className={big?'is-on':''} onClick={()=>{const v=!big;setBig(v);applyBig(v);try{localStorage.setItem(BIG,v?'1':'0');}catch{/* 선택 사항 */}}}>글자 크게 {big?'켜짐':'꺼짐'}</button><button type="button" onClick={()=>{setFind('');setEdit(four);}}>아래 단추 바꾸기</button><button type="button" onClick={()=>{setMore(false);openPushSettings();}}><BellRing size={17}/> 알림 받기</button>
    {p.onView&&<button type="button" onClick={()=>{setMore(false);p.onView!();}}>계정별 화면 보기</button>}{p.onInstall&&<button type="button" onClick={p.onInstall}><Download size={17}/> 앱 설치</button>}{p.onOrder&&<button type="button" onClick={p.onOrder}>메뉴 순서</button>}<button type="button" onClick={p.onSignOut}>로그아웃</button></div><p className="ph-note">{p.name}{p.dept?' · '+p.dept:''}</p></>}
  </div>}
+ {!more&&!pick&&BIG_SCAN.includes(p.active)&&<button type="button" className="ph-scan" onClick={openQrScan}><ScanQrCode size={22}/>QR 찍기</button>}
  <div className="ph-tabs" role="navigation" aria-label="아래 메뉴">{four.map(t=>{const I=ICON[t]||FileText;const on=!more&&t===p.active;return <button type="button" key={t} className={on?'is-on':''} aria-current={on?'page':undefined} onClick={()=>go(t)}><I size={23} strokeWidth={on?2.2:1.8}/><span>{SHORT[t]||p.label[t]}</span>{n(t)}</button>;})}
   <button type="button" className={more||!four.includes(p.active)?'is-on':''} aria-expanded={more} onClick={()=>{setEdit(null);setMore(v=>!v);}}><LayoutGrid size={23} strokeWidth={1.8}/><span>전체</span>{rest>0&&<i aria-label="처리할 것 있음"/>}</button></div></>;
 }
@@ -105,12 +109,12 @@ export function PhoneBack(){
  if(pick)return <button type="button" className="ph-head-tx" onClick={()=>void endPick()}>취소</button>;
  return can?<button type="button" className="ph-head-btn" aria-label="뒤로" onClick={goBack}><ChevronLeft size={27}/></button>:null;
 }
-export function PhoneHeadRight({onRefresh}:{onRefresh:()=>void}){
+export function PhoneHeadRight({onRefresh,active}:{onRefresh:()=>void;active:string}){
  const phone=usePhone(),pick=useStore('pick');
  if(!phone)return null;
  if(pick)return <button type="button" className="ph-head-tx" onClick={()=>document.querySelector<HTMLElement>('.mes-content .shipment-bulk label input,.mes-content .fw-toolbar-bulk .fw-pick-all')?.click()}>전체</button>;
  // 메뉴마다 따로 불러오는 것이 있어 그 화면의 [새로고침]을 대신 누른다(폰에서는 단추가 안 보인다)
- return <button type="button" className="ph-head-btn" aria-label="새로고침" onClick={()=>{const b=Array.from(document.querySelectorAll<HTMLButtonElement>('.mes-content button')).find(x=>x.textContent?.trim()==='새로고침');if(b)b.click();else onRefresh();}}><RefreshCw size={20}/></button>;
+ return <>{!BIG_SCAN.includes(active)&&<button type="button" className="ph-head-btn" aria-label="QR 찍기" onClick={openQrScan}><ScanQrCode size={21}/></button>}<button type="button" className="ph-head-btn" aria-label="새로고침" onClick={()=>{const b=Array.from(document.querySelectorAll<HTMLButtonElement>('.mes-content button')).find(x=>x.textContent?.trim()==='새로고침');if(b)b.click();else onRefresh();}}><RefreshCw size={20}/></button></>;
 }
 
 const PLACE:Record<string,string>={lookup:'거래처·번호·품목 검색',work:'거래처·번호·품목 검색',dispatch:'거래처·번호·품목·차량 검색',finish:'거래처·번호·품목 검색',dispatch_sales:'거래처·번호·품목 검색',purchase:'품목·거래처·구매처 검색',purchase_po:'구매처·번호·품목 검색',purchase_vendor:'구매처·담당·전화 검색',stock:'품목명·규격 검색',tasks:'할 일·거래처·이름 검색'};

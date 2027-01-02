@@ -2,8 +2,9 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {isInApp,isIos,standalone,swReady} from './pwa';
 import type {AlarmTarget} from './alarm';
+import {qrTarget} from './qr';
 export type PushInfo={key:string|null;on:boolean;brief:boolean;off:string[];kinds:string[]};
-export type PushTarget=AlarmTarget&{notice?:string|null};
+export type PushTarget=AlarmTarget&{notice?:string|null;/* 종이 QR로 들어옴 */qr?:boolean};
 const WHO='mes-push-user',OPEN='mes-push-settings';
 export const openPushSettings=()=>window.dispatchEvent(new Event(OPEN));
 export function onPushSettings(f:()=>void){window.addEventListener(OPEN,f);return()=>window.removeEventListener(OPEN,f);}
@@ -45,9 +46,11 @@ export async function leave(db:SupabaseClient){if(who())await Promise.race([push
 /* ---- 알림을 눌러 들어옴 ---- */
 let wait:PushTarget|null=null;let tell:(()=>void)|null=null;
 const put=(t:PushTarget)=>{if(!t?.kind||(t.kind as string)==='test')return;wait=t;tell?.();};
+export const openTarget=put;
 export function installPush(){
  const q=new URLSearchParams(location.search),v=q.get('open');
  if(v){const[kind,order_id,notice]=v.split('.');put({kind:kind as PushTarget['kind'],order_id:order_id||null,notice:notice||null});q.delete('open');const s=q.toString();history.replaceState(history.state,'',location.pathname+(s?'?'+s:'')+location.hash);}
+ const qr=qrTarget(q.get('q'));if(qr){put(qr);q.delete('q');const s=q.toString();history.replaceState(history.state,'',location.pathname+(s?'?'+s:'')+location.hash);}
  navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.mesOpen)put(e.data.mesOpen);});
 }
 export const takePush=()=>{const t=wait;wait=null;return t;};

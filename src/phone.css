@@ -22,6 +22,8 @@ body:has(.ph-work),body:has(.ph-more),body:has(.ph-ov){overflow:hidden}
  .al-toasts{bottom:calc(72px + env(safe-area-inset-bottom))!important;left:10px!important;right:10px!important;width:auto!important}
  /* 아래 단추 */
  .ph-tabs{margin:0;position:fixed;left:0;right:0;bottom:0;z-index:950;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding-bottom:env(safe-area-inset-bottom);background:#fff;border-top:1px solid #dbe3ee}
+ .ph-scan{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:890;display:flex;align-items:center;justify-content:center;gap:8px;height:52px;margin:0;border:0;border-radius:14px;background:#193e93;color:#fff;font-size:17px;font-weight:700;box-shadow:0 6px 18px #0f172a40}
+ .mes-app-root:has(.ph-scan) .mes-content{padding-bottom:calc(146px + env(safe-area-inset-bottom))!important}
  .ph-tabs button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:60px;min-height:0;min-width:0;margin:0;padding:0;border:0;border-radius:0;background:none;color:#66758c;font-size:12px;font-weight:600;box-shadow:none}
  .ph-tabs button.is-on{color:#1d4ed8}.ph-tabs button>span{white-space:nowrap;letter-spacing:-.3px}
  .ph-tabs em,.ph-tiles em{position:absolute;top:5px;left:calc(50% + 5px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#d92d20;color:#fff;font-size:11px;font-weight:700;font-style:normal;line-height:18px;text-align:center}
@@ -388,4 +390,7 @@ html.ph-pick .mes-app-root:not(#a):not(#b):not(#c){
  }
 }
 }
-
+/* QR 찍기(QrScan.tsx) */
+.qs{position:fixed;inset:0;z-index:4000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:20px;background:#0f172a;color:#fff;font-family:system-ui,'Noto Sans KR',sans-serif;text-align:center;overflow:hidden;word-break:keep-all}
+.qs video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.qs-fr{position:relative;width:min(68vw,320px);aspect-ratio:1;border:4px solid #fff;border-radius:20px;box-shadow:0 0 0 200vmax #0f172a99}
+.qs p{position:relative;margin:0;font-size:17px;font-weight:600;line-height:1.5;max-width:340px}.qs button{position:relative;min-width:130px;height:52px;border:0;border-radius:14px;background:#fff;color:#14213a;font-size:17px;font-weight:700}
