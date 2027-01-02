@@ -2,7 +2,7 @@
 // 파일 이름 규칙: 운영 배포는 assets/ 안의 파일만 받고 "이름이 같은데 내용이 다른 파일"은 거부한다.
 // 그래서 public/assets/tkmes-* 를 고칠 때는 이름 끝 번호를 올리고 index.html·tkmes-app-*.json·아래 SW도 같이 바꾼다.
 import {useSyncExternalStore} from 'react';
-const SW='tkmes-sw-1.js';
+const SW='tkmes-sw-2.js';
 type InstallEvent=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>};
 type State={canPrompt:boolean;installed:boolean;update:boolean;down:boolean;back:boolean;okAt:number;unsure:boolean;blocked:boolean;saved:boolean};
 let s:State={canPrompt:false,installed:false,update:false,down:false,back:false,okAt:Date.now(),unsure:false,blocked:false,saved:false};
@@ -14,7 +14,7 @@ export const usePwa=()=>useSyncExternalStore(f=>{subs.add(f);return()=>{subs.del
 const ua=typeof navigator==='undefined'?'':navigator.userAgent;
 export const isIos=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
 export const isInApp=/KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV/i.test(ua); // 카카오톡 등 앱 안 화면에서는 설치할 수 없다
-const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||(navigator as Navigator&{standalone?:boolean}).standalone===true;
+export const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||(navigator as Navigator&{standalone?:boolean}).standalone===true;
 export const isTouch=()=>window.matchMedia('(hover:none) and (pointer:coarse)').matches;
 const DONE='mes-installed'; // 이 브라우저에서 이미 설치함(브라우저로 다시 열었을 때 안내를 또 띄우지 않게)
 export const wasInstalled=()=>{try{return localStorage.getItem(DONE)==='1';}catch{return false;}};
@@ -64,6 +64,9 @@ async function checkUpdate(){if(!navigator.onLine||s.update||Date.now()-checkedA
 /** 브라우저에 남은 옛 첫 화면을 새것으로 바꾼 다음 다시 연다 */
 export async function applyUpdate(){if(isBusyWriting())return false;const r=await fetch(here(),{cache:'reload'}).catch(()=>null);if(!r?.ok||isBusyWriting())return false;location.reload();return true;}
 
+let sw:Promise<ServiceWorkerRegistration|null>=Promise.resolve(null);
+/** 켜진 서비스 워커(푸시 알림용). 개발 화면(5173)에는 없다 */
+export async function swReady(){const r=await sw;if(!r)return null;for(let i=0;i<50&&!r.active;i++)await new Promise(f=>setTimeout(f,100));return r.active?r:null;}
 export function installPwa(){
  setPwa({installed:standalone(),down:!navigator.onLine});
  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e as InstallEvent;try{localStorage.removeItem(DONE);}catch{/* 선택 사항 */}setPwa({canPrompt:true});});
@@ -76,5 +79,5 @@ export function installPwa(){
  setInterval(()=>void checkUpdate(),300000);setTimeout(()=>void checkUpdate(),60000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkUpdate();});
  // 서비스 워커는 아무것도 저장하지 않는다(끊겼을 때 안내 화면만). 서버가 범위를 허락하지 않으면 좁은 범위로 등록된다
- if('serviceWorker' in navigator){const f=import.meta.env.BASE_URL+'assets/'+SW,o={updateViaCache:'none'} as const;navigator.serviceWorker.register(f,{...o,scope:import.meta.env.BASE_URL}).catch(()=>navigator.serviceWorker.register(f,o)).catch(()=>{/* 없어도 MES는 그대로 */});}
+ if('serviceWorker' in navigator){const f=import.meta.env.BASE_URL+'assets/'+SW,o={updateViaCache:'none'} as const;sw=navigator.serviceWorker.register(f,{...o,scope:import.meta.env.BASE_URL}).catch(()=>navigator.serviceWorker.register(f,o)).catch(()=>null);/* 없어도 MES는 그대로 */}
 }

@@ -48,7 +48,7 @@ const SH={st:['직선',''],he:['수평 엘보','HOR ELBOW'],te:['티 (T자)','HO
 const SF={h:['용융도금','거친 은색','H.D.G','linear-gradient(135deg,#a9b0b6,#d3d8dc 45%,#9aa2a9)'],g:['GI','매끈한 은색','GI','linear-gradient(135deg,#dfe6ec,#fff 50%,#cdd6de)'],c:['색칠(분체)','색이 있음','','linear-gradient(90deg,#8f979f 33%,#2c62ad 33% 66%,#efe6cf 66%)'],p:['생철','칠·도금 안 함','P/M','linear-gradient(135deg,#54504d,#827a74)']};
 const CO={'회색':'#8f979f','청색':'#2c62ad','5Y':'#ddd9c6','IV0374':'#efe6cf','N9.0':'#f0f1f0','RAL7035':'#cbd0cc'};
 const ETC=[['ch','찬넬','HANGER CHANNEL(H.D.G)',['40*40*L3000','40*40*L1000','40*40*L500']],['pl','브라켓','2HOLE SINGLE BRACKET(H.D.G)',['W300','W450','W600']],['pl','플레이트','PLATE(H.D.G)',['300*50','200*50','490*250']],['bd','점퍼·볼트','BONDING JUMPER',['기본']]];
-const WHY=['남게 만듦','반품','취소','찾음'];
+const WHY=['남게 만듦','반품','취소','재고발견'];
 const have=n=>[...n].reduce((a,c)=>a*7+c.charCodeAt(0),3)%23;
 const mem={};const stock=n=>mem[n]??(mem[n]=have(n));
 const I=(p,k,s,c)=>({p,k:k+' '+SH[p][0],n:s,c});

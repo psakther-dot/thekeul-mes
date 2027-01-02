@@ -4,3 +4,4 @@ backup/
 apply-prod.ps1
 run-prod.ps1
 deploy-front.ps1
+copy-test-to-prod.ps1

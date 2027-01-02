@@ -37,7 +37,7 @@ const SURF:Record<string,[string,string,string,string]>={h:['용융도금','거�
 const COLOR:Record<string,string>={'회색':'#8f979f','청색':'#2c62ad','5Y':'#ddd9c6','IV0374':'#efe6cf','N9.0':'#f0f1f0','RAL7035':'#cbd0cc'};
 const JOINT:Record<string,[string,string,string][]>={d:[['','일반','폭 × 높이'],['L','L형','높이만'],['F','평형','높이만']],m:[['SET','세트','양쪽 + 바닥'],['BAR','바닥 바','폭만'],['SIDE','옆판','높이만']]};
 const W=[100,150,200,250,300,350,400,450,500,600,700,750,800,900,1000],H=[50,60,70,75,100,150,200],ANG=['90','45','30','60','15'];
-const WHY=['남게 만듦','반품','취소','찾음'];
+const WHY=['남게 만듦','반품','취소','재고발견'];
 const num=(n:number)=>Number(n||0).toLocaleString('ko-KR',{maximumFractionDigits:3});
 const nums=(pre:string,l:number[]):Opt[]=>l.map(n=>({v:String(n),l:String(n),t:pre+n}));
 

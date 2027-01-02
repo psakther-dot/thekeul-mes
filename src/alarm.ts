@@ -1,7 +1,7 @@
 // MES 알림·업무요청 공용(2027-01-02, 시안 docs/mockup/mes-alarm.html C). DB: 20270102150000_alarm_tasks.sql
 import type {SupabaseClient} from '@supabase/supabase-js';
-export type Notice={id:string;kind:'dispatch'|'work'|'edit'|'cancel'|'restore'|'done'|'purchase'|'task_done';title:string;body:string;order_id:string|null;at:string;read:boolean;by:string};
-export type Task={id:string;body:string;due:string|null;order_id:string|null;order_no:string;customer:string;to:string;dept:boolean;by:string;mine:boolean;at:string;seen_at:string|null;seen_by:string|null;done_at:string|null;done_by:string|null;cancelled_at:string|null};
+export type Notice={id:string;kind:'dispatch'|'work'|'edit'|'cancel'|'restore'|'done'|'purchase'|'task_done'|'shipped'|'system';title:string;body:string;order_id:string|null;at:string;read:boolean;by:string};
+export type Task={id:string;body:string;due:string|null;urgent?:boolean;order_id:string|null;order_no:string;customer:string;to:string;dept:boolean;by:string;mine:boolean;at:string;seen_at:string|null;seen_by:string|null;done_at:string|null;done_by:string|null;cancelled_at:string|null};
 /** 알림에서 갈 곳: 알림 종류 + 발주서 */
 export type AlarmTarget={kind:Notice['kind']|'task'|'tasks';order_id:string|null};
 export type TaskOrder={id:string;order_no:string;customer:string};
