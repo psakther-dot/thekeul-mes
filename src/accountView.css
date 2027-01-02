@@ -1,0 +1,14 @@
+/* 계정별 화면 보기(AccountView.tsx). 위 띠는 .pwa-top 안에 들어가 높이가 저절로 계산된다 */
+.pwa-top>.av-bar{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;padding:7px 14px;background:#5b3df5;color:#fff;font-size:14.5px}
+.av-bar>span{flex:1;min-width:0}.av-bar>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.av-bar small{display:block;font-size:12.5px;color:#e4deff}
+.av-bar button{flex:none;min-height:38px;margin:0;padding:0 12px;border:1px solid #b9abff;border-radius:10px;background:transparent;color:#fff;font-size:14px;font-weight:700;box-shadow:none;cursor:pointer}.av-bar .is-back{border-color:#fff;background:#fff;color:#4a2fd6}
+.av-ov{position:fixed;inset:0;z-index:2200;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.42)}
+.av-pop{box-sizing:border-box;width:min(440px,100%);max-height:calc(100dvh - 40px);overflow:auto;overscroll-behavior:contain;padding:16px 18px 18px;border-radius:16px;background:#fff;color:#14213a;box-shadow:0 20px 50px rgba(15,23,42,.25)}
+.av-pop p{margin:4px 0 8px;font-size:14px;line-height:1.5;color:#5b677d}.av-pop .av-err{color:#b42318}
+.av-pop button{box-shadow:none;cursor:pointer}
+.av-h{display:flex;align-items:center;justify-content:space-between;font-size:18px}.av-h button{width:40px;min-height:40px;margin:0;padding:0;border:1px solid #d8e0ec;border-radius:10px;background:#fff;color:#44516a;font-size:15px}
+.av-list h4{margin:12px 0 6px;font-size:14px;color:#5b677d}
+.av-list button{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;margin:0 0 6px;padding:0 14px;border:1px solid #dbe3ee;border-radius:12px;background:#fff;color:#14213a;text-align:left;font-weight:400}.av-list button:hover{background:#f5f8fd}.av-list button.is-on{border-color:#5b3df5;background:#f3f0ff}
+.av-list b{font-size:16px}.av-list small{flex:1;font-size:13.5px;color:#5b677d}.av-list em{font-style:normal;font-size:13px;font-weight:700;color:#4a2fd6}
+.av-pop .av-admin{width:100%;min-height:48px;margin:10px 0 0;border:0;border-radius:12px;background:#5b3df5;color:#fff;font-size:15.5px;font-weight:700}
+@media(max-width:650px){.av-ov{place-items:end stretch;padding:0}.av-pop{width:100%;max-height:88dvh;border-radius:20px 20px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}.pwa-top>.av-bar{padding:6px 10px;gap:6px}.av-bar button{padding:0 10px}}

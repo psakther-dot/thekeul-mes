@@ -1,0 +1,4 @@
+{"id":"tk-mes","name":"TK MES","short_name":"TK MES","description":"더클이엔지 생산관리","lang":"ko","start_url":"../","scope":"../","display":"standalone","background_color":"#ffffff","theme_color":"#ffffff","icons":[
+{"src":"tkmes-icon-192-1.png","sizes":"192x192","type":"image/png","purpose":"any"},
+{"src":"tkmes-icon-512-1.png","sizes":"512x512","type":"image/png","purpose":"any"},
+{"src":"tkmes-icon-mask-1.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}

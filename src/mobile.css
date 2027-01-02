@@ -1,0 +1,50 @@
+/* 휴대폰 화면 보정(2027-01-02 PWA 1단계). 좁은 화면에서 옆으로 넘치던 곳만 고친다. 인쇄·PC에는 영향 없음 */
+@media screen and (max-width:650px){
+ .mes-app-root .order-lookup:not(#_):not(#__) .mes-lookup-tools.mes-lookup-multifilter{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .mes-app-root .order-lookup:not(#_):not(#__) .mes-lookup-tools.mes-lookup-multifilter>*{min-width:0;max-width:100%}
+ .mes-app-root .order-lookup:not(#_):not(#__) .mes-lookup-tools.mes-lookup-multifilter>span{grid-column:1/-1;white-space:normal}
+ .mes-app-root .ib-fin-steps:not(#_):not(#__){flex-wrap:wrap}.mes-app-root .ib-fin-steps:not(#_):not(#__) .ib-step{flex:1 1 100%;min-width:0}
+ .mes-app-root .field-work:not(#_) .fw-list-actions{flex-wrap:wrap}
+ .mes-app-root .field-work:not(#_):not(#__) .fw-title{grid-template-columns:auto 1fr auto;gap:8px}
+ .mes-app-root .field-work:not(#_):not(#__) .fw-title strong{font-size:18px;letter-spacing:.06em;white-space:nowrap}
+ .mes-app-root .field-work:not(#_):not(#__) .fw-title span{white-space:nowrap;font-size:12.5px}
+ .mes-app-root .field-work:not(#_):not(#__) .fw-paper-meta,.mes-app-root .field-work:not(#_):not(#__) .fw-paper-meta tbody{display:block;width:100%}
+ .mes-app-root .field-work:not(#_):not(#__) .fw-paper-meta colgroup{display:none}
+ .mes-app-root .field-work:not(#_):not(#__) .fw-paper-meta tr{display:grid;grid-template-columns:92px minmax(0,1fr)}
+ .mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-paper-nav{flex-wrap:nowrap;gap:5px}.mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-paper-nav button{white-space:nowrap;padding:0 9px!important;font-size:13px}
+ .mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-paper-filters{flex-wrap:wrap}.mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-paper-filters button{white-space:nowrap}.mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-paper-summary{flex-wrap:wrap}
+ /* 작업지시서 품목: 표 칸이 좁아 글자가 세로로 쪼개지므로 품목마다 [번호 | 품목명·규격·수량 | 처리]로 묶는다 */
+ .mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table,.mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table tbody{display:block;width:100%}.mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table thead,.mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table colgroup{display:none}
+ .mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;position:relative;padding:9px 104px 9px 44px;min-height:54px;border-bottom:1px solid #dfe4ec}
+ .mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table tbody td{display:block;height:auto;border:0;padding:0;width:auto;text-align:left}
+ .mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table tbody td:first-child{position:absolute;left:8px;top:50%;transform:translateY(-50%)}
+ .mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table tbody td:nth-child(2){flex:1 0 100%}
+ .mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table tbody td.fw-act{position:absolute;right:2px;top:50%;transform:translateY(-50%);text-align:right;max-width:102px}
+ .mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table tbody td.fw-note-cell{flex:1 0 100%}.mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table tbody td:empty,.mes-app-root .fw-modal-box.field-work:not(#_):not(#__) .fw-detail-table tbody td:has(>.mes-stock-cell.is-none){display:none}
+ /* 목록 표는 옆으로 밀어서 본다 */
+ .mes-app-root .order-lookup:not(#_):not(#__) .mes-lookup-table{min-width:820px!important}
+ .mes-app-root .order-lookup:not(#_):not(#__).is-popup-only .mes-lookup-table{min-width:0!important}
+}
+/* 태블릿까지: 목록 표가 칸보다 넓으면 잘리지 않고 옆으로 밀린다 */
+@media screen and (max-width:1099px){
+ .mes-app-root .order-lookup:not(#_):not(#__):not(.is-popup-only) .mes-lookup-scroll{overflow-x:auto!important}
+ /* 발주서 상세: 목록 안에 펼치면 잘려서, PC처럼 위에 띄운다 */
+ .mes-app-root .order-lookup:not(#_):not(#__) .mes-lookup-table tr.mes-lookup-detail-row{position:fixed;inset:0;z-index:2000;display:block;background:rgba(15,30,50,.5)}
+ .mes-app-root .order-lookup:not(#_):not(#__) .mes-lookup-table tr.mes-lookup-detail-row>td{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:8px!important;border:0!important;background:transparent!important}
+ .mes-app-root .order-lookup:not(#_):not(#__) .mes-lookup-detail-row .mes-lookup-detail{position:relative;width:100%;max-height:calc(100dvh - 24px);margin:0;overflow:auto;padding:0 12px 16px;background:#fff}
+ .mes-app-root .order-lookup:not(#_):not(#__) .mes-lookup-detail-head{margin:0 -12px 12px!important;padding:14px 54px 12px 14px!important}
+ .mes-app-root .order-lookup:not(#_):not(#__) .mes-lookup-modal-close{display:flex;align-items:center;justify-content:center;position:sticky;top:0;float:right;width:44px;height:44px;padding:0!important;font-size:20px!important;z-index:2}
+ body:has(.mes-lookup-detail-row){overflow:hidden}
+}
+/* 왼쪽 메뉴가 화면보다 길면 메뉴만 따로 밀린다(맨 아래 앱 설치·로그아웃까지 닿게) */
+@media screen{
+ .mes-app-root .mes-sidebar,.mes-app-root .mes-shell.mes-sidebar-overlay .mes-sidebar{top:var(--pwa-top,0px);height:calc(100vh - var(--pwa-top,0px));height:calc(100dvh - var(--pwa-top,0px))}
+ .mes-app-root .mes-sidebar{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ .mes-app-root .mes-sidebar>*{flex-shrink:0}
+}
+/* 접힌 메뉴에서 메뉴 순서·앱 설치도 다른 메뉴처럼 그림 밑에 짧은 이름 */
+@media screen and (max-width:850px){
+ .mes-app-root .mes-shell:not(.mes-sidebar-overlay) .mes-sidebar .mes-nav-order-btn{flex-direction:column;justify-content:center;gap:3px;padding:7px 0}
+ .mes-app-root .mes-shell:not(.mes-sidebar-overlay) .mes-sidebar .mes-nav-order-btn>span:last-child{display:none}
+ .mes-app-root .mes-shell:not(.mes-sidebar-overlay) .mes-sidebar .mes-nav-order-btn::after{content:attr(data-short);font-size:10px;line-height:1.15;letter-spacing:-.3px;white-space:nowrap}
+}

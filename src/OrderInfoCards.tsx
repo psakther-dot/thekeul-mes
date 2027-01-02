@@ -3,6 +3,7 @@
 // 아래: 현장주소(복사·네이버 지도)·운임부담 카드 → 비고 카드 → 특이사항 카드(있으면 노랗게)
 // 작업지시된 발주서(main.tsx)와 작업지시 전 발주서(UnissuedDetail.tsx)가 함께 쓴다.
 import React,{useEffect,useState} from 'react';
+import {CallMap,phoneNo,usePhone} from './phone';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 type V=string|null|undefined;
@@ -24,6 +25,7 @@ export function addressForMap(full:string){
 
 export default function OrderInfoCards(p:Props){
  const [orderDate,setOrderDate]=useState<string|null>(p.orderDate??null);
+ const phone=usePhone();
  const [copied,setCopied]=useState(false);
  useEffect(()=>{
   if(p.orderDate!==undefined){setOrderDate(p.orderDate||null);return;}
@@ -57,6 +59,7 @@ export default function OrderInfoCards(p:Props){
      <button type="button" className="mes-oi-btn" onClick={copy} title="현장주소 복사">{copied?'복사됨':'복사'}</button>
      <a className="mes-oi-btn is-map" href={'https://map.naver.com/p/search/'+encodeURIComponent(addressForMap(addr))} target="_blank" rel="noopener noreferrer" title={'네이버 지도에서 찾기(새 창): '+addressForMap(addr)}>🗺 지도</a></span>:<span className="is-empty">없음</span>}</div>
    <div><h5><span aria-hidden="true">🚚</span>운임부담</h5>{limited(p.freight)}</div>
+   {phone&&<div className="ph-acts"><CallMap tel={phoneNo(addr,p.customerContact)} address={addr}/></div>}
   </section>
   <section className="mes-oi-card"><h5><span aria-hidden="true">💬</span>비고</h5>{text(p.remark)}</section>
   <section className={'mes-oi-card mes-oi-note'+(p.special&&!p.partial?' has-note':'')}><h5><span aria-hidden="true">📝</span>특이사항</h5>{limited(p.special)}</section>

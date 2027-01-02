@@ -1,0 +1,9 @@
+/* TK MES 앱: 설치 안내·새 버전·인터넷 끊김(2027-01-02 시안 pwa-app) */
+.pwa-top{position:sticky;top:0;z-index:2160;font-size:14px;line-height:1.4}.pwa-top>div{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:9px 16px}
+.pwa-off{background:#c62828;color:#fff}.pwa-on{background:#e1f6ea;color:#17663a}.pwa-ins{background:#e8f0ff;color:#1d2433;border-bottom:1px solid #c6d8fb}
+.pwa-do{display:inline-flex;gap:6px}.pwa-do button{min-height:0;height:auto;margin:0;border:1px solid #1d4ed8;background:#1d4ed8;color:#fff;border-radius:999px;padding:7px 15px;font:inherit;font-size:13px;font-weight:700;line-height:1.35;cursor:pointer;box-shadow:none}.pwa-do button.w{background:#fff;border-color:#cbd5e1;color:#475569}.pwa-do button:disabled{background:#e5e9f1;border-color:#e5e9f1;color:#8592a6;cursor:default}
+.pwa-bot{position:fixed;z-index:2170;left:50%;transform:translateX(-50%);bottom:18px;width:400px;max-width:calc(100vw - 24px);display:flex;flex-direction:column;gap:9px}
+.pwa-card{background:#fff;border:1px solid #c6d8fb;border-radius:13px;padding:13px 16px;box-shadow:0 12px 34px rgba(20,40,80,.28);color:#1d2433;font-size:14px}.pwa-card>b,.pwa-card>span{display:block}.pwa-card>span{color:#55627a;font-size:13px}.pwa-card .pwa-do{display:flex;margin-top:9px}
+.pwa-card.is-wait{background:#fff6e0;border-color:#f1d48d}.pwa-card.is-err{background:#fdecec;border-color:#f3bcbc}.pwa-card.is-err>b{color:#a31d1d}
+.pwa-ov{position:fixed;inset:0;z-index:2200;background:rgba(15,23,42,.45);display:grid;place-items:center;padding:16px}.pwa-dlg{background:#fff;border-radius:14px;padding:18px 20px;width:min(420px,100%);font-size:15px;color:#1d2433}.pwa-dlg h3{margin:0 0 10px;font-size:17px}.pwa-dlg ol{margin:0 0 14px;padding-left:21px}.pwa-dlg li{margin:8px 0}.pwa-dlg kbd{font:inherit;font-weight:700;border:1px solid #cbd5e1;border-radius:6px;padding:1px 6px;white-space:nowrap}
+@media print{.pwa-top,.pwa-bot,.pwa-ov{display:none!important}}

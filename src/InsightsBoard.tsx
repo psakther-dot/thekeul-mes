@@ -1,3 +1,4 @@
+import {PhoneHome} from './phone';
 import {addDays,goDay,lateDays} from './dispatchTypes';
 import './dispatchMore.css';
 import React,{useEffect,useMemo,useState} from 'react';
@@ -22,7 +23,7 @@ type Dispatch={id:string;status:string;created_at:string;dispatched_at?:string|n
 type Props={db:SupabaseClient;orders:Order[];lines:Line[];dispatches:Dispatch[];ready:Record<string,{at:string;name:string}>;isShipped?:(o:Order,l:Line)=>boolean;
   onGo:(tab:string,view?:string)=>void;onOpenOrder?:(a:Pick<OrderAlert,'order_id'|'sales_order_id'>)=>void;onRefresh:()=>void;
   /** 구매 납품 지연(2026-12-23 시안 purchase-more 5번): 납품 요청일이 지났는데 다 안 들어온 구매발주서 수·가장 오래 지난 날 수. 0이면 카드 안 보임 */
-  purchaseLate?:{late:number;oldest:number}};
+  taskTodo?:number;purchaseLate?:{late:number;oldest:number}};
 // 취소·수정 알림(DB list_mes_order_alerts). 취소 해제·작업지시 취소는 보여주지 않는다(2026-12-16 사용자 요청)
 export type OrderAlert={id:string;kind:'cancel'|'restore'|'return'|'edit';at:string;by:string;order_id:string|null;sales_order_id:string|null;order_no:string;customer:string;project:string;
   changes:{label:string;before:string;after:string}[];detail:{dispatch_cancelled?:number;dispatch_partial?:number;ready_lines?:number}};
@@ -40,7 +41,7 @@ type FinShip={id:string;line_id:string;kind:'plate'|'paint';vendor:string;qty:nu
 type FinData={kinds:Record<string,FinishKind>;sent:FinishSent[];shipments:FinShip[]};
 const KIND_NAME:Record<string,string>={plate:'도금',paint:'도장'};
 
-export default function InsightsBoard({db,orders,lines,dispatches,ready,isShipped,onGo,onOpenOrder,onRefresh,purchaseLate}:Props){
+export default function InsightsBoard({taskTodo,db,orders,lines,dispatches,ready,isShipped,onGo,onOpenOrder,onRefresh,purchaseLate}:Props){
  const [fin,setFin]=useState<FinData|null>(null);const [finError,setFinError]=useState('');
  useEffect(()=>{let live=true;void db.rpc('list_mes_finish').then(({data,error})=>{if(!live)return;setFinError(error?error.message:'');if(!error){/* 응답 모양이 다르면(빈 배열 등) 카드만 비우고 화면은 그대로 — 화면 검사(field-work-browser)가 첫 화면에서 멈추던 것 */const d=data as Partial<FinData>|null;setFin(d&&typeof d==='object'&&!Array.isArray(d)?{kinds:d.kinds||{},sent:d.sent||[],shipments:d.shipments||[]}:null);}});return ()=>{live=false};},[db,orders]);
  const [unissued,setUnissued]=useState<Unissued[]|null>(null);const queue=unissued?unissued.length:null;
@@ -136,6 +137,9 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,isShippe
   <div className="ib-head"><span>{today.replace(/-/g,'.')} 기준 · 작업지시서 완료 체크를 바탕으로 계산한 참고 지표</span><button type="button" className="secondary" onClick={onRefresh}><RefreshCw size={14}/> 새로고침</button></div>
   {/* 위쪽 숫자 카드 6개는 업무 진행 흐름과 겹쳐 뺌(2026-12-17 사용자 요청). 진행 발주서 칸 아래 빨간 "납기임박·지연 N건"도 뺌(2026-12-23 사용자 요청). kpis 목록은 참고용으로 둠 */}
   <WeatherCard db={db}/>
+  {/* 폰 홈(시안 phone-ui 7): 날씨 한 줄 + 숫자 4개 + 먼저 할 것. PC·태블릿에서는 안 나오고, 폰에서는 아래 카드들이 안 보인다(phone.css) */}
+  <PhoneHome tiles={[{n:'납기 지남',c:m.late.length,red:true,go:()=>onGo('work')},{n:'오늘 나갈 것',c:dispatches.filter(d=>!['rejected','cancelled'].includes(d.status)&&!lateDays(d,today)&&goDay(d,today)===today).length,go:()=>onGo('dispatch','today')},{n:'진행중',c:m.working.length,go:()=>onGo('lookup','in_progress')},{n:'내 업무요청',c:taskTodo||0,go:()=>onGo('tasks')}]}
+   cards={[...m.working].sort((a,b)=>(a.o.due_date||'9999').localeCompare(b.o.due_date||'9999')).slice(0,5).map(x=>({key:x.o.id,name:x.o.customer||'거래처 미등록',sub:[x.o.project,x.ls[0]&&x.ls[0].item_name+(x.ls.length>1?` 외 ${x.ls.length-1}건`:'')].filter(Boolean).join(' · '),no:x.o.order_no,tag:x.d===null?null:<span className={'ph-tag'+(x.d<0?' is-late':x.d<=3?' is-soon':' is-ok')}>{x.d<0?`${-x.d}일 지남`:x.d===0?'오늘 납기':`${x.d}일 남음`}</span>,done:x.done,total:x.ls.length,onOpen:()=>onOpenOrder?onOpenOrder({order_id:x.o.id,sales_order_id:null}):onGo('work')}))}/>
 
   <div className="ib-row r2">
    <div className="ib-card"><div className="ib-h"><h3>업무 진행 흐름</h3></div>

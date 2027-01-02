@@ -1,3 +1,4 @@
+import {PhoneFilter,phoneHit,usePhone,usePhoneQuery} from './phone';
 import React,{useEffect,useMemo,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {Pager,savedPageSize,matchStock,type StockItem} from './StockBoard';
@@ -243,8 +244,9 @@ export default function PurchaseBoard({db,canManage,canVendor=canManage,canAsk=t
  useEffect(()=>{if(!recv)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)setRecv(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[recv,busy]);
  const cnt=(s:PurchaseRow['status'])=>rows.filter(r=>r.status===s).length;
  const has=(v:unknown[],q:string)=>!q.trim()||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
- const found=useMemo(()=>rows.filter(r=>(!mine||r.requested_by===userId)&&has([r.order_no],qNo)&&has([r.customer,r.project],qCust)&&has([r.item_name,r.spec,r.memo],qItem)&&has([r.vendor_name,r.make_vendor,r.po_no],qVendor)
-  &&(!from||String(r.requested_at).slice(0,10)>=from)&&(!to||String(r.requested_at).slice(0,10)<=to)),[rows,mine,userId,qNo,qCust,qItem,qVendor,from,to]);// eslint-disable-line react-hooks/exhaustive-deps
+ const pq=usePhoneQuery(),phone=usePhone();
+ const found=useMemo(()=>rows.filter(r=>(!mine||r.requested_by===userId)&&phoneHit(pq,[r.order_no,r.customer,r.project,r.item_name,r.spec,r.memo,r.vendor_name,r.make_vendor,r.po_no])&&has([r.order_no],qNo)&&has([r.customer,r.project],qCust)&&has([r.item_name,r.spec,r.memo],qItem)&&has([r.vendor_name,r.make_vendor,r.po_no],qVendor)
+  &&(!from||String(r.requested_at).slice(0,10)>=from)&&(!to||String(r.requested_at).slice(0,10)<=to)),[pq,rows,mine,userId,qNo,qCust,qItem,qVendor,from,to]);// eslint-disable-line react-hooks/exhaustive-deps
  const searched=useMemo(()=>kindF==='all'?found:found.filter(r=>r.kind===kindF),[found,kindF]);
  const inTab=(r:PurchaseRow,k:Filter)=>k==='all'?r.status!=='cancelled':k==='late'?isLate(r):r.status===k;
  const list=useMemo(()=>{const f=searched.filter(r=>inTab(r,filter));
@@ -321,7 +323,7 @@ export default function PurchaseBoard({db,canManage,canVendor=canManage,canAsk=t
   {view==='po'?<PurchaseOrderList db={db} canManage={canManage} company={company} setCompany={setCompany} refreshKey={poKey} onMsg={setMsg} onOpenPo={setPoDetail} start={start}/>
   :view==='vendor'?<VendorBoard db={db} canManage={canVendor} onMsg={m=>{setMsg(m);void loadVendors();}}/>
   :view==='stats'?<PurchaseStats db={db} rows={rows} refreshKey={poKey}/>:<>
-  <div className="mes-lookup-tools mes-lookup-multifilter">
+  <PhoneFilter cls="order-lookup mes-lookup-section sk pr pr-lookup" active={!!(from||to)} reset={()=>{setFrom('');setTo('');setMine(false);setKindF('all');}}><div className="mes-lookup-tools mes-lookup-multifilter">
    <div className="mes-lookup-period-filter">
     <span className="mes-lookup-period-label">기간검색</span>
     <div className="mes-lookup-period-anchor">
@@ -340,14 +342,14 @@ export default function PurchaseBoard({db,canManage,canVendor=canManage,canAsk=t
    <input aria-label="품목 검색" placeholder="품목 검색" value={qItem} onChange={e=>setQItem(e.target.value)}/>
    <input aria-label="구매처 검색" placeholder="구매처 검색" value={qVendor} onChange={e=>setQVendor(e.target.value)}/>
    <span>전체 {rows.length.toLocaleString()}건</span>
-  </div>
+  </div></PhoneFilter>
   <div className="shipment-toolbar">
-   <div className="shipment-subtabs" role="group" aria-label="구분">{([['all','전체'],['buy','🛒 구매'],['make','🏭 제작외주']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(kindF===k?' active':'')} aria-pressed={kindF===k} onClick={()=>setKindF(k)}>{t} <span className="shipment-pill-count">{found.filter(r=>r.status!=='cancelled'&&(k==='all'||r.kind===k)).length}</span></button>)}</div>
+   <PhoneFilter cls="order-lookup mes-lookup-section sk pr pr-lookup" active={kindF!=='all'}><div className="shipment-subtabs" role="group" aria-label="구분">{([['all','전체'],['buy','🛒 구매'],['make','🏭 제작외주']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(kindF===k?' active':'')} aria-pressed={kindF===k} onClick={()=>setKindF(k)}>{t} <span className="shipment-pill-count">{found.filter(r=>r.status!=='cancelled'&&(k==='all'||r.kind===k)).length}</span></button>)}</div></PhoneFilter>
    <div className="shipment-subtabs" role="group" aria-label="상태">{TABS.map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(filter===k?' active':'')+(k==='late'?' pr-late-pill':'')} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{t} <span className="shipment-pill-count">{searched.filter(r=>inTab(r,k)).length}</span></button>)}</div>
-   <div className="mes-lookup-group-tools">
+   <PhoneFilter cls="order-lookup mes-lookup-section sk pr pr-lookup" active={mine}><div className="mes-lookup-group-tools">
     <div className="mes-lookup-sort" role="group" aria-label="정렬 방법"><span>정렬</span><div className="shipment-subtabs">{([['req','요청일순'],['need','필요일순']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(sort===k?' active':'')} aria-pressed={sort===k} onClick={()=>setSort(k)}>{t}</button>)}</div></div>
     <label className="mes-lookup-group-toggle"><input type="checkbox" checked={mine} onChange={e=>setMine(e.target.checked)}/> 내 요청만</label>
-   </div>
+   </div></PhoneFilter>
    <div className="shipment-bulk">
     <label><input type="checkbox" checked={list.length>0&&list.every(r=>sel.has(r.id))} disabled={!list.length} onChange={e=>setSel(e.target.checked?new Set([...sel,...list.map(r=>r.id)]):new Set())}/> 전체 선택 ({picked.length}/{list.length})</label>
     {canManage&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!pickedReq.length} title={pickedReq.length?'요청됨 줄로 구매발주서를 만듭니다':'요청됨 줄을 고르세요'} onClick={()=>setPoOpen(true)}>선택 {pickedReq.length}건 구매발주서 만들기</button>}
@@ -419,7 +421,7 @@ export default function PurchaseBoard({db,canManage,canVendor=canManage,canAsk=t
     <div className="sk-form">
      <label>품목</label><div><b>{recv.r.item_name}</b> <span className="sk-sub">{recv.r.spec}</span></div>
      <label>주문 수량</label><div>{fmt(recv.r.qty)} {recv.r.unit} <span className="sk-sub">(이전 입고 {fmt(recv.r.received_qty)})</span></div>
-     <label htmlFor="pr-recv-qty">이번 입고</label><div className="sk-qty"><input id="pr-recv-qty" className="pr-in" type="number" min="0" step="any" inputMode="decimal" value={recv.qty} onChange={e=>setRecv({...recv,qty:e.target.value})}/> {recv.r.unit}{Number(recv.qty)>0&&Number(recv.qty)<recv.r.qty-recv.r.received_qty&&<small className="sk-sub">나머지 {fmt(recv.r.qty-recv.r.received_qty-Number(recv.qty))}는 주문함으로 남음</small>}</div>
+     <label htmlFor="pr-recv-qty">이번 입고</label><div className="sk-qty"><input id="pr-recv-qty" className="pr-in" type="number" min="0" step="any" inputMode="decimal" value={recv.qty} onChange={e=>setRecv({...recv,qty:e.target.value})}/> {recv.r.unit}{phone&&(()=>{const left=Math.max(0,recv.r.qty-recv.r.received_qty),q=Number(recv.qty)||0,to=(n:number)=>setRecv({...recv,qty:String(Math.round(Math.max(0,n)*1000)/1000)});return <span className="ph-qty"><button type="button" aria-label="하나 빼기" onClick={()=>to(q-1)}>−</button><button type="button" onClick={()=>to(left)}>남은 수량 전부 {fmt(left)}</button><button type="button" aria-label="하나 더하기" onClick={()=>to(q+1)}>+</button></span>;})()}{Number(recv.qty)>0&&Number(recv.qty)<recv.r.qty-recv.r.received_qty&&<small className="sk-sub">나머지 {fmt(recv.r.qty-recv.r.received_qty-Number(recv.qty))}는 주문함으로 남음</small>}</div>
     </div>
     {recvOver>0&&<div className="pr-split"><div><span>주문분</span><b>{fmt(recvMain)}</b><small>{recv.r.order_no} 몫</small></div><div className="is-ex"><span>남는 것</span><b>+{fmt(recvOver)}</b><small>주문보다 더 옴</small></div></div>}
     {recvItem?<>

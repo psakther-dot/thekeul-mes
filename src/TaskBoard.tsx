@@ -1,3 +1,4 @@
+import {PhoneFilter,phoneHit,usePhoneQuery} from './phone';
 import React,{useEffect,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {Pager,savedPageSize} from './StockBoard';
@@ -16,7 +17,8 @@ export default function TaskBoard({db,onOpenOrder}:{db:SupabaseClient;onOpenOrde
  useEffect(()=>{const f=()=>setKey(k=>k+1),off=onAlarm('changed',f),t=setInterval(f,30000);return()=>{off();clearInterval(t);};},[]);
  useEffect(()=>{setPage(0);setSel(new Set());},[box,st,sort,q,size]);
  const has=(v:string,x:string)=>!x.trim()||v.toLowerCase().includes(x.trim().toLowerCase());
- const all=data?.[box]||[],found=all.filter(t=>has(t.body,q.body)&&has(t.order_no+' '+t.customer,q.order)&&has(box==='in'?t.by:t.to,q.who));
+ const pq=usePhoneQuery();
+ const all=data?.[box]||[],found=all.filter(t=>phoneHit(pq,[t.body,t.order_no,t.customer,t.by,t.to])&&has(t.body,q.body)&&has(t.order_no+' '+t.customer,q.order)&&has(box==='in'?t.by:t.to,q.who));
  const list=found.filter(t=>st==='all'||stOf(t)===st).sort((a,b)=>sort==='due'?(a.due||'9999').localeCompare(b.due||'9999')||b.at.localeCompare(a.at):b.at.localeCompare(a.at));
  const pg=Math.min(page,Math.max(0,Math.ceil(list.length/size)-1)),rows=list.slice(pg*size,pg*size+size);
  const run=async(l:Task[],a:'seen'|'done'|'undo'|'cancel')=>{if(!l.length)return;if(a==='cancel'&&!window.confirm(`보낸 업무요청 ${l.length}건을 취소할까요? 받은 사람 화면에서 사라집니다.`))return;
@@ -27,11 +29,11 @@ export default function TaskBoard({db,onOpenOrder}:{db:SupabaseClient;onOpenOrde
   <div className="row"><h2>업무요청</h2><button type="button" className="secondary" onClick={()=>setKey(k=>k+1)}>새로고침</button></div>
   <p className="hint">직원끼리 주고받은 업무요청을 모아 봅니다. 부서 전체로 온 것은 부서에서 한 명이 완료하면 끝납니다.{onOpenOrder?' 발주서가 붙은 줄을 누르면 발주서가 열립니다.':''}</p>
   {(err||msg)&&<p className="sk-msg" role="status">{err||msg}</p>}
-  <div className="mes-lookup-tools mes-lookup-multifilter">{([['body','할 일 검색'],['order','발주번호·거래처 검색'],['who',box==='in'?'보낸 사람 검색':'받는 사람 검색']] as const).map(([k,ph])=><input key={k} value={q[k]} placeholder={ph} aria-label={ph} onChange={e=>{const v=e.target.value;setQ(p=>({...p,[k]:v}));}}/>)}<span>전체 {all.length.toLocaleString()}건</span></div>
+  <PhoneFilter cls="order-lookup mes-lookup-section sk pr-lookup al-board"><div className="mes-lookup-tools mes-lookup-multifilter">{([['body','할 일 검색'],['order','발주번호·거래처 검색'],['who',box==='in'?'보낸 사람 검색':'받는 사람 검색']] as const).map(([k,ph])=><input key={k} value={q[k]} placeholder={ph} aria-label={ph} onChange={e=>{const v=e.target.value;setQ(p=>({...p,[k]:v}));}}/>)}<span>전체 {all.length.toLocaleString()}건</span></div></PhoneFilter>
   <div className="shipment-toolbar">
    <div className="shipment-subtabs" role="group" aria-label="받은 것·보낸 것">{([['in','받은 것'],['out','보낸 것']] as const).map(([k,t])=>pill(box===k,<>{t} <span className="shipment-pill-count">{data?.[k].length||0}</span></>,()=>{setBox(k);setSt('all');},k))}</div>
    <div className="al-row2"><div className="shipment-subtabs" role="group" aria-label="상태">{(['all','new','seen','done',...(box==='out'?['cancel']:[])] as ('all'|St)[]).map(k=>pill(st===k,<>{k==='all'?'전체':NAME[k]} <span className="shipment-pill-count">{k==='all'?found.length:found.filter(t=>stOf(t)===k).length}</span></>,()=>setSt(k),k))}</div>
-    <div className="mes-lookup-sort" role="group" aria-label="정렬 방법"><span>정렬</span><div className="shipment-subtabs">{pill(sort==='new',<>새것순</>,()=>setSort('new'),'n')}{pill(sort==='due',<>기한순</>,()=>setSort('due'),'d')}</div></div></div>
+    <PhoneFilter cls="order-lookup mes-lookup-section sk pr-lookup al-board"><div className="mes-lookup-sort" role="group" aria-label="정렬 방법"><span>정렬</span><div className="shipment-subtabs">{pill(sort==='new',<>새것순</>,()=>setSort('new'),'n')}{pill(sort==='due',<>기한순</>,()=>setSort('due'),'d')}</div></div></PhoneFilter></div>
    <div className="shipment-bulk"><label><input type="checkbox" checked={list.length>0&&list.every(t=>sel.has(t.id))} disabled={!list.length} onChange={e=>setSel(e.target.checked?new Set(list.map(t=>t.id)):new Set())}/> 전체 선택 ({picked.length}/{list.length})</label>
     {box==='in'?<><button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!pNew.length} onClick={()=>void run(pNew,'seen')}>선택 {pNew.length}건 확인</button><button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!pOpen.length} onClick={()=>void run(pOpen,'done')}>선택 {pOpen.length}건 완료</button></>
      :<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!pOpen.length} onClick={()=>void run(pOpen,'cancel')}>선택 {pOpen.length}건 요청 취소</button>}

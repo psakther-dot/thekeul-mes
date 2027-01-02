@@ -1,3 +1,4 @@
+import {PhoneFilter,phoneHit,usePhoneQuery} from './phone';
 import React,{useEffect,useMemo,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {Pager,savedPageSize} from './StockBoard';
@@ -58,7 +59,8 @@ export default function SalesHandoff({db,onOpenOrder,onPrice,priceSaved=0,onChan
  const modal=!!(detail||ask||after||cfgOpen);
  useEffect(()=>{if(!modal)return;const k=(e:KeyboardEvent)=>{if(e.key!=='Escape'||busy||price)return;if(ask)setAsk(null);else if(cfgOpen)setCfgOpen(null);else if(after)setAfter(null);else setDetail(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[modal,ask,after,cfgOpen,busy,price]);
  const has=(v:unknown[],q:string)=>!q.trim()||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
- const found=useMemo(()=>rows.filter(s=>{const d=dayOf(s.dispatched_at);return has([s.order_no,s.ecount_no],qNo)&&has([s.customer,s.project],qCust)&&has(s.lines.map(l=>[l.code,l.item_name,l.spec].join(' ')),qItem)&&(!from||!d||d>=from)&&(!to||!d||d<=to);}),[rows,qNo,qCust,qItem,from,to]);
+ const pq=usePhoneQuery();
+ const found=useMemo(()=>rows.filter(s=>{const d=dayOf(s.dispatched_at);return phoneHit(pq,[s.order_no,s.ecount_no,s.customer,s.project,...s.lines.flatMap(l=>[l.code,l.item_name,l.spec])])&&has([s.order_no,s.ecount_no],qNo)&&has([s.customer,s.project],qCust)&&has(s.lines.map(l=>[l.code,l.item_name,l.spec].join(' ')),qItem)&&(!from||!d||d>=from)&&(!to||!d||d<=to);}),[rows,qNo,qCust,qItem,from,to,pq]);
  const list=useMemo(()=>{const l=found.filter(s=>tab==='all'||saleKind(s)===tab);return sort==='cust'?[...l].sort((a,b)=>a.customer.localeCompare(b.customer,'ko')||String(b.dispatched_at).localeCompare(String(a.dispatched_at))):l;},[found,tab,sort]);
  const pg=Math.min(page,Math.max(0,Math.ceil(list.length/size)-1));const shown=list.slice(pg*size,(pg+1)*size);
  const can=(s:Sale)=>!s.changed&&s.status!=='done';
@@ -104,7 +106,7 @@ export default function SalesHandoff({db,onOpenOrder,onPrice,priceSaved=0,onChan
   <p className="hint">출고완료된 것이 자동으로 쌓입니다. 골라서 자료를 복사해 이카운트 판매입력 [웹자료올리기]에 붙여 넣고 "넘김"으로 표시합니다. MES가 이카운트로 직접 보내지는 않습니다.</p>
   {msg&&<p className="sk-msg" role="status">{msg}</p>}
   {!loading&&!cfg.start&&rows.length>0&&<p className="sk-msg">시작일을 정하지 않아 지난 출고가 모두 나옵니다. <button type="button" className="po-link" onClick={()=>setCfgOpen({...cfg})}>설정에서 시작일 정하기</button></p>}
-  <div className="mes-lookup-tools mes-lookup-multifilter">
+  <PhoneFilter cls="order-lookup mes-lookup-section sk pr pr-lookup sh" active={!!(from||to)} reset={()=>{setFrom('');setTo('');}}><div className="mes-lookup-tools mes-lookup-multifilter">
    <div className="mes-lookup-period-filter"><span className="mes-lookup-period-label">기간검색</span><div className="mes-lookup-period-anchor">
     <button type="button" className={'mes-lookup-period-trigger'+(periodOpen?' is-open':'')} aria-label="출고일 기간검색 달력 열기" aria-expanded={periodOpen} onClick={()=>setPeriodOpen(v=>!v)}><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg></button>
     {(from||to)&&<span className="mes-lookup-period-value">{from||'전체'} ~ {to||'전체'}</span>}
@@ -116,10 +118,10 @@ export default function SalesHandoff({db,onOpenOrder,onPrice,priceSaved=0,onChan
    <input aria-label="거래처 검색" placeholder="거래처 검색" value={qCust} onChange={e=>setQCust(e.target.value)}/>
    <input aria-label="품목 검색" placeholder="품목 검색" value={qItem} onChange={e=>setQItem(e.target.value)}/>
    <span>전체 {rows.length.toLocaleString()}건</span>
-  </div>
+  </div></PhoneFilter>
   <div className="shipment-toolbar">
    <div className="shipment-subtabs" role="group" aria-label="상태">{TABS.map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(tab===k?' active':'')+(k==='check'?' pr-late-pill':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{t} <span className="shipment-pill-count">{found.filter(s=>k==='all'||saleKind(s)===k).length}</span></button>)}</div>
-   <div className="mes-lookup-group-tools"><div className="mes-lookup-sort" role="group" aria-label="정렬 방법"><span>정렬</span><div className="shipment-subtabs">{([['day','출고일순'],['cust','거래처순']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(sort===k?' active':'')} aria-pressed={sort===k} onClick={()=>setSort(k)}>{t}</button>)}</div></div></div>
+   <PhoneFilter cls="order-lookup mes-lookup-section sk pr pr-lookup sh"><div className="mes-lookup-group-tools"><div className="mes-lookup-sort" role="group" aria-label="정렬 방법"><span>정렬</span><div className="shipment-subtabs">{([['day','출고일순'],['cust','거래처순']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(sort===k?' active':'')} aria-pressed={sort===k} onClick={()=>setSort(k)}>{t}</button>)}</div></div></div></PhoneFilter>
    <div className="shipment-bulk">
     <label><input type="checkbox" checked={selectable.length>0&&selectable.every(s=>sel.has(keyOf(s)))} disabled={!selectable.length} onChange={e=>setSel(e.target.checked?new Set([...sel,...selectable.map(keyOf)]):new Set())}/> 전체 선택 ({picked.length}/{selectable.length})</label>
     <button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={busy||!sendable.length} title="이카운트 웹자료올리기 표에 그대로 붙여 넣을 수 있게 복사합니다" onClick={()=>start('copy')}>선택 {sendable.length}건 이카운트용 복사</button>

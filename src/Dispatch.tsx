@@ -4,15 +4,19 @@ import {Pager,savedPageSize} from './StockBoard';
 import {addDays,dayWord,goDay,hasTime,isCarry,methodClass,methodName,needsInfo,isOpenDispatch,lateDays,ymdIso,ymdOf,type DispatchMethod,type DispatchRequest} from './dispatchTypes';
 import {EditDialog,LoadDialog,BUCKET,PhotoPanel,PrintDialog,DirectInfoDialog,ShipInfoDialog,UndoDialog,dbErr,type Photo} from './DispatchDialogs';
 import type {PrintDoc,PrintLine} from './dispatchPrint';
+import {CallMap,PhoneFilter,phoneHit,phoneNo,usePhone,usePhoneQuery} from './phone';
 import {useBackLayer} from './backNav';
 import DispatchStats from './DispatchStats';
+import PhoneDept,{type SalesHome} from './PhoneDept';
+import {managerOf} from './ManagerPills';
+import {isShipCode} from './shipCode';
 import './purchase.css';
 import './stockBoard.css';
 import './dispatchMore.css';
 
 // 출고관리(2026-12-23 사용자 선택: 전부 A, docs/mockup/dispatch-more.html). 발주서 조회 틀 + [표]/[날짜 칸] 바꾸기, 하위 메뉴 출고관리(2026-12-27 출고요청에서 이름 바꿈)·출고 현황
 // 접수 확인·출고완료·반려·반려 취소·요청 취소·삭제는 예전 main.tsx에 있던 것을 그대로 옮김(같은 DB 함수)
-type Order={id:string;order_no:string;customer:string;project:string};
+type Order={id:string;order_no:string;customer:string;project:string;our_contact?:string|null;special_note?:string|null};
 type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;order_qty:number;order_unit:string;item_note?:string};
 type Change={id:number;kind:'edit'|'load'|'undo';changes:{label:string;before:string;after:string}[];reason:string;at:string;by:string};
 type Detail={changes:Change[];photos:Photo[];done_by?:string|null};
@@ -26,7 +30,7 @@ const when=(iso?:string|null)=>{if(!iso)return '';const t=new Date(iso);return N
 const dayName=(ymd:string)=>{const[y,m,d]=ymd.split('-').map(Number);return y?`${ymd.slice(5)} (${WD[new Date(y,m-1,d).getDay()]})`:'날짜 없음';};
 const VIEW_KEY='mes-dispatch-view';
 
-export default function DispatchBoard({db,view,start,dispatches,orders,lines,cancellations,role,canDelete,canInvoice,userId,canProcess,canRequest,refresh,onMessage}:{db:SupabaseClient;view:'list'|'stats';start?:string;dispatches:DispatchRequest[];orders:Order[];lines:Line[];cancellations:Record<string,unknown>;role:string;canDelete:boolean;canInvoice:boolean;userId:string;canProcess:boolean;canRequest:boolean;refresh:()=>Promise<unknown>|void;onMessage:(m:string)=>void}){
+export default function DispatchBoard({db,view,start,dispatches,orders,lines,cancellations,role,canDelete,canInvoice,userId,canProcess,canRequest,refresh,onMessage,home,sales}:{/** 폰 부서 첫 화면(PhoneDept.tsx): 목록 대신 카드. sales가 있으면 영업부 */home?:boolean;sales?:SalesHome;db:SupabaseClient;view:'list'|'stats';start?:string;dispatches:DispatchRequest[];orders:Order[];lines:Line[];cancellations:Record<string,unknown>;role:string;canDelete:boolean;canInvoice:boolean;userId:string;canProcess:boolean;canRequest:boolean;refresh:()=>Promise<unknown>|void;onMessage:(m:string)=>void}){
  const today=ymdOf(new Date()),tomorrow=addDays(today,1),weekEnd=addDays(today,(7-new Date().getDay())%7);
  const st0=start&&S[start]?start:'all',day0:Day=start==='today'||start==='tomorrow'||start==='late'?start:'all';
  const[mode,setMode]=useState<'table'|'days'>(()=>{try{return localStorage.getItem(VIEW_KEY)==='days'?'days':'table';}catch{return 'table';}});
@@ -56,7 +60,8 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
 
  const has=(v:unknown[],x:string)=>!x.trim()||v.filter(Boolean).join(' ').toLowerCase().includes(x.trim().toLowerCase());
  const inDay=(r:Row,k:Day)=>k==='all'||(!['rejected','cancelled'].includes(r.d.status)&&(k==='late'?r.late>0:!r.late&&(k==='today'?r.go===today:k==='tomorrow'?r.go===tomorrow:r.go>=today&&r.go<=weekEnd)));
- const searched=all.filter(r=>has([r.no],q.no)&&has([r.cust,r.proj],q.customer)&&has(r.ls.flatMap(l=>[l.item_name,l.spec]),q.item)&&has([r.d.car_no,r.d.driver_name,r.d.driver_phone,r.d.carrier,r.d.tracking_no],q.car)&&(!from||r.go>=from)&&(!to||r.go<=to)&&(method==='all'||(method==='check'?needsInfo(r.d)&&r.d.status==='dispatched':!needsInfo(r.d)&&r.d.method===method)));
+ const pq=usePhoneQuery(),phone=usePhone();
+ const searched=all.filter(r=>phoneHit(pq,[r.no,r.cust,r.proj,r.d.car_no,r.d.driver_name,r.d.carrier,r.d.tracking_no,...r.ls.flatMap(l=>[l.item_name,l.spec])])&&has([r.no],q.no)&&has([r.cust,r.proj],q.customer)&&has(r.ls.flatMap(l=>[l.item_name,l.spec]),q.item)&&has([r.d.car_no,r.d.driver_name,r.d.driver_phone,r.d.carrier,r.d.tracking_no],q.car)&&(!from||r.go>=from)&&(!to||r.go<=to)&&(method==='all'||(method==='check'?needsInfo(r.d)&&r.d.status==='dispatched':!needsInfo(r.d)&&r.d.method===method)));
  const base=searched.filter(r=>inDay(r,day));
  const rank=(r:Row)=>r.late?0:r.go>=today&&!['rejected','cancelled'].includes(r.d.status)?1:2;
  const list=base.filter(r=>status==='all'||r.d.status===status).sort((a,b)=>sort==='req'?b.d.created_at.localeCompare(a.d.created_at):rank(a)-rank(b)||(rank(a)===2?b.go.localeCompare(a.go):a.go.localeCompare(b.go))||String(a.d.unload_at||'').localeCompare(String(b.d.unload_at||''))||b.d.created_at.localeCompare(a.d.created_at));
@@ -139,6 +144,12 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
   return canNote&&!needsInfo(d)&&!['cancelled','rejected'].includes(d.status)?<button type="button" className="sk-btn sm" onClick={e=>{e.stopPropagation();setDlg({k:'info',id:d.id});}}>+ {car?'차량':'송장'} 넣기</button>:null;};
  const docsOf=(ids:string[]):PrintDoc[]=>ids.map(id=>byId(id)).filter((r):r is Row=>!!r).map(r=>({d:r.d,lines:r.ls}));
 
+ // 폰 부서 첫 화면에 넘길 줄: 담당자·특이사항·나눠 나간 것 표시
+ const deptRows=!home?[]:(()=>{const total=new Map<string,number>();for(const l of lines)if(!isShipCode(l.item_name))total.set(l.order_id,(total.get(l.order_id)||0)+1);
+  return all.filter(r=>!['rejected','cancelled'].includes(r.d.status)).map(r=>{const ids=uniq(r.ls.map(l=>lineById.get(l.line_id)?.order_id||'')),os=ids.map(i=>orderById.get(i)),real=r.ls.filter(l=>!isShipCode(l.item_name)),t=ids.reduce((n,i)=>n+(total.get(i)||0),0);
+   return {d:r.d,no:r.no,cust:r.cust,proj:r.proj,go:r.go,late:r.late,mgr:uniq(os.map(o=>managerOf(o?.our_contact))),note:uniq(os.map(o=>(o?.special_note||'').trim())).join(' / '),n:real.length,total:t,part:real.length<t||real.some(l=>l.qty<l.order_qty),orderIds:ids};});})();
+ const toPhotos=useRef(false);
+ useEffect(()=>{if(!detail||!toPhotos.current)return;toPhotos.current=false;document.querySelector('.dl-pop .dsp-photos')?.scrollIntoView({block:'center'});},[detail]);
  const DAYS:[Day,string][]=[['today','오늘'],['tomorrow','내일'],['week','이번 주'],['late','하차일 지남']];
  const reset=()=>{setStatus('all');setDay('all');setMethod('all');setQ({no:'',customer:'',item:'',car:''});setFrom('');setTo('');};
  const filtered=status!=='all'||day!=='all'||method!=='all'||!!from||!!to||Object.values(q).some(x=>x.trim());
@@ -149,8 +160,8 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
   <div className="row"><h2>{view==='stats'?'출고 현황':'출고관리'}</h2><span className="pr-title-acts"><button type="button" className="secondary" onClick={()=>{void refresh();loadPhotos();setDetailKey(k=>k+1);}}>새로고침</button></span></div>
   <p className="hint">{view==='stats'?'출고완료한 요청을 달마다 거래처별·차량별로 모아 봅니다. 운임은 [차량·송장]에 적은 금액입니다. 이카운트로는 보내지 않습니다.':'발주서 조회에서 올린 출고요청(배차·직납·분체사업부 입고·택배·화물)을 모아 봅니다. "처리" 칸에서 바로 상태를 바꾸고, 줄을 누르면 상세가 열립니다.'}</p>
   {msg&&<p className="sk-msg" role="status">{msg}</p>}
-  {view==='stats'?<DispatchStats rows={all}/>:<>
-  <div className="mes-lookup-tools mes-lookup-multifilter dsp-filters">
+  {home?<PhoneDept rows={deptRows} photoN={photoN} busy={!!busy} canProcess={canProcess} canNote={canNote} canInvoice={canInvoice} sales={sales} act={{open:d=>setOpenId(d.id),photos:d=>{toPhotos.current=true;setOpenId(d.id);},confirm:d=>void process(d,'confirm'),reject:d=>{rejectNext.current=true;setOpenId(d.id);},info:d=>setDlg({k:'info',id:d.id}),fill:d=>setDlg({k:'fill',id:d.id}),load:d=>setDlg({k:'load',id:d.id}),print:d=>setDlg({k:'print',ids:[d.id]})}}/>:view==='stats'?<DispatchStats rows={all}/>:<>
+  <PhoneFilter cls="order-lookup mes-lookup-section sk pr-lookup dl dsp" active={!!(from||to)} reset={reset}><div className="mes-lookup-tools mes-lookup-multifilter dsp-filters">
    <div className="mes-lookup-period-filter">
     <span className="mes-lookup-period-label">기간검색</span>
     <div className="mes-lookup-period-anchor">
@@ -166,16 +177,16 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
    </div>
    {([['no','발주번호 검색'],['customer','거래처·프로젝트 검색'],['item','품목 검색'],['car','차량·송장번호 검색']] as const).map(([k,ph])=><input key={k} value={q[k]} placeholder={ph} aria-label={ph} onChange={e=>{const v=e.target.value;setQ(p=>({...p,[k]:v}));}}/>)}
    <span>전체 {all.length.toLocaleString()}건</span>
-  </div>
+  </div></PhoneFilter>
   <div className="shipment-toolbar">
    <div className="shipment-subtabs" role="group" aria-label="상태">{([['all','전체'],...Object.entries(S).map(([k,v])=>[k,v[0]])] as [string,string][]).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(status===k?' active':'')} aria-pressed={status===k} onClick={()=>setStatus(k)}>{t} <span className="shipment-pill-count">{k==='all'?base.length:base.filter(r=>r.d.status===k).length}</span></button>)}</div>
-   <div className="mes-lookup-group-tools">
+   <PhoneFilter cls="order-lookup mes-lookup-section sk pr-lookup dl dsp"><div className="mes-lookup-group-tools">
     <div className="shipment-subtabs" role="group" aria-label="보기 바꾸기">{([['table','표'],['days','날짜 칸']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(mode===k?' active':'')} aria-pressed={mode===k} onClick={()=>{setMode(k);try{localStorage.setItem(VIEW_KEY,k);}catch{}}}>{t}</button>)}</div>
     {mode==='table'&&<div className="mes-lookup-sort" role="group" aria-label="정렬 방법"><span>정렬</span><div className="shipment-subtabs">{([['go','나가는 날순'],['req','요청일순']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(sort===k?' active':'')} aria-pressed={sort===k} onClick={()=>setSort(k)}>{t}</button>)}</div></div>}
-   </div>
-   <div className="dsp-days"><div className="shipment-subtabs" role="group" aria-label="나가는 날">{DAYS.map(([k,t])=>{const n=searched.filter(r=>inDay(r,k)).length;return <button key={k} type="button" className={'shipment-status-pill'+(day===k?' active':'')+(k==='late'?' pr-late-pill':'')} aria-pressed={day===k} title={k==='late'?'하차일이 지났는데 아직 출고완료가 안 된 요청':'당착은 하차하는 날, 야상은 하차 전날, 직납·분체사업부 입고는 그 날, 택배·화물은 요청한 날 기준'} onClick={()=>setDay(day===k?'all':k)}>{t} <span className="shipment-pill-count">{n}</span></button>;})}</div>
+   </div></PhoneFilter>
+   <PhoneFilter cls="order-lookup mes-lookup-section sk pr-lookup dl dsp" active={day!=='all'||method!=='all'}><div className="dsp-days"><div className="shipment-subtabs" role="group" aria-label="나가는 날">{DAYS.map(([k,t])=>{const n=searched.filter(r=>inDay(r,k)).length;return <button key={k} type="button" className={'shipment-status-pill'+(day===k?' active':'')+(k==='late'?' pr-late-pill':'')} aria-pressed={day===k} title={k==='late'?'하차일이 지났는데 아직 출고완료가 안 된 요청':'당착은 하차하는 날, 야상은 하차 전날, 직납·분체사업부 입고는 그 날, 택배·화물은 요청한 날 기준'} onClick={()=>setDay(day===k?'all':k)}>{t} <span className="shipment-pill-count">{n}</span></button>;})}</div>
     <div className="shipment-subtabs" role="group" aria-label="출고방식">{([['vehicle','배차'],['deliver','직납'],['powder','분체사업부 입고'],['parcel','택배·화물'],...(checkN||method==='check'?[['check','확인 필요']]:[])] as [DispatchMethod|'check',string][]).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(method===k?' active':'')} aria-pressed={method===k} onClick={()=>setMethod(method===k?'all':k)}>{t}{k==='check'&&<> <span className="shipment-pill-count">{checkN}</span></>}</button>)}</div>
-    {filtered&&<button type="button" className="shipment-status-pill dsp-reset" onClick={reset}>조건 지우기</button>}</div>
+    {filtered&&<button type="button" className="shipment-status-pill dsp-reset" onClick={reset}>조건 지우기</button>}</div></PhoneFilter>
    {mode==='table'&&<div className="shipment-bulk">
     <label><input type="checkbox" checked={list.length>0&&list.every(r=>sel.has(r.d.id))} disabled={!list.length} onChange={e=>setSel(e.target.checked?new Set(list.map(r=>r.d.id)):new Set())}/> 전체 선택 ({picked.length}/{list.length})</label>
     {canProcess&&<button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={!!busy||!pReq.length} title={pReq.length?undefined:'출고요청 상태인 줄을 고르세요'} onClick={()=>void bulk('confirm')}>선택 {pReq.length}건 출고팀 확인</button>}
@@ -201,7 +212,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
      <td title={r.ls.map(l=>[l.item_name,l.spec].filter(Boolean).join(' ')).join(' / ')}>{summary(r)}{!!photoN[d.id]&&<small className="dsp-cam-n" title="출고 사진"> 📷 {photoN[d.id]}</small>}</td>
      <td>{methodTag(d)}</td><td>{shipCell(r)}</td>
      <td className="mes-lookup-due">{isCarry(d.method)&&!needsInfo(d)?<>{utTag(d)}{unloadText(d)||'미정'}{lateTag(r)}</>:''}</td>
-     <td className="dsp-act-cell" title="" onClick={e=>e.stopPropagation()}>{actCell(d)}</td>
+     <td className="dsp-act-cell" title="" onClick={e=>e.stopPropagation()}>{phone&&!needsInfo(d)&&<span className="ph-acts"><CallMap tel={phoneNo(d.recipient_info,d.address,d.driver_phone)} address={d.address}/></span>}{actCell(d)}</td>
      <td className="dsp-act-cell" title="" onClick={e=>e.stopPropagation()}>{!['rejected','cancelled'].includes(d.status)&&r.ls.length>0&&<button type="button" className="sk-btn sm dsp-print" title={canInvoice?'거래명세서·상차표 인쇄':'상차표 인쇄'} onClick={()=>setDlg({k:'print',ids:[d.id]})}>🖨 {canInvoice?'명세서 인쇄':'상차표 인쇄'}</button>}</td>
     </tr></React.Fragment>;})}</tbody></table></div>
   <Pager total={list.length} page={pg} size={size} onPage={setPage} onSize={n=>{setSize(n);setPage(0);}}/>

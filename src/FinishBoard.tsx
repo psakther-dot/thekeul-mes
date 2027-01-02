@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {PhoneFilter,phoneHit,usePhone,usePhoneQuery} from './phone';
 import {useBackLayer} from './backNav';
 import {isShipCode} from './shipCode';
 import {finishDue,finishKindOf,finishName,finishVendors,type FinishData as Data,type FinishDue,type FinishKind,type FinishShipment as Shipment} from './finish';
@@ -43,7 +44,8 @@ export default function FinishBoard({db,orders,lines,cancelled,ready,isShipped,s
  const orderById=useMemo(()=>new Map(orders.map(o=>[o.id,o])),[orders]);
  const lineById=useMemo(()=>new Map(lines.map(l=>[l.id,l])),[lines]);
  const has=(v:string,q:string)=>!q.trim()||v.toLowerCase().includes(q.trim().toLowerCase());
- const match=(o:Order|undefined,l:Line|undefined,day?:string|null)=>has(o?.order_no||'',qNo)&&has(o?.customer||'',qCust)&&has(o?.project||'',qProj)&&has([l?.item_name,l?.spec].join(' '),qItem)&&(!from||(!!day&&day>=from))&&(!to||(!!day&&day<=to));
+ const pq=usePhoneQuery(),phone=usePhone();
+ const match=(o:Order|undefined,l:Line|undefined,day?:string|null)=>phoneHit(pq,[o?.order_no,o?.customer,o?.project,l?.item_name,l?.spec])&&has(o?.order_no||'',qNo)&&has(o?.customer||'',qCust)&&has(o?.project||'',qProj)&&has([l?.item_name,l?.spec].join(' '),qItem)&&(!from||(!!day&&day>=from))&&(!to||(!!day&&day<=to));
  const byDue=(a?:Order,b?:Order)=>(a?.due_date||'9999').localeCompare(b?.due_date||'9999')||(a?.order_no||'').localeCompare(b?.order_no||'');
 
  // 보낼 품목: 출고완료·취소·택배 코드는 빼고, 아직 보내야 할 수량이 있는 것. 완료 체크된 것도 안 보냈으면 표시를 달아 남긴다
@@ -165,7 +167,7 @@ export default function FinishBoard({db,orders,lines,cancelled,ready,isShipped,s
  return <section className="order-lookup mes-lookup-section pr-lookup fb">
   <div className="row"><h2>후처리 관리</h2><button type="button" className="secondary" onClick={()=>void load()}>새로고침</button></div>
   <p className="hint">도금·도장 보낼 품목을 고르고, 나가 있는 품목과 돌아온 품목을 봅니다. 품목명 표기(H.D.G, 색상)로 자동으로 나눕니다. 행을 누르면 품목별 상세와 일부 품목 선택, 구분 바꾸기가 열립니다.</p>
-  <div className="mes-lookup-tools mes-lookup-multifilter fb-filters">
+  <PhoneFilter cls="order-lookup mes-lookup-section pr-lookup fb" active={!!(from||to)} reset={()=>{setFrom('');setTo('');setVendor('');}}><div className="mes-lookup-tools mes-lookup-multifilter fb-filters">
    <div className="mes-lookup-period-filter"><span className="mes-lookup-period-label">기간검색</span><div className="mes-lookup-period-anchor">
     <button type="button" className={'mes-lookup-period-trigger'+(periodOpen?' is-open':'')} aria-label={dayName+' 기간검색 달력 열기'} aria-expanded={periodOpen} onClick={()=>setPeriodOpen(v=>!v)}><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg></button>
     {(from||to)&&<span className="mes-lookup-period-value">{from||'전체'} ~ {to||'전체'}</span>}
@@ -178,14 +180,14 @@ export default function FinishBoard({db,orders,lines,cancelled,ready,isShipped,s
    <input aria-label="프로젝트 검색" placeholder="프로젝트 검색" value={qProj} onChange={e=>setQProj(e.target.value)}/>
    <input aria-label="품목 검색" placeholder="품목 검색" value={qItem} onChange={e=>setQItem(e.target.value)}/>
    <span>전체 {total.toLocaleString()}건</span>
-  </div>
+  </div></PhoneFilter>
   <div className="shipment-toolbar">
    <div className="shipment-subtabs" role="group" aria-label="단계">{tabs.map(([t,n,c])=><button type="button" key={t} className={'shipment-status-pill'+(tab===t?' active':'')} aria-pressed={tab===t} onClick={()=>go(t)}>{n} <span className="shipment-pill-count">{c}</span></button>)}</div>
    <div className="mes-manager-row" role="group" aria-label="구분"><span className="mes-manager-label">구분</span><div className="shipment-subtabs">{pills.map(([p,n,c,red])=><button key={p} type="button" className={'shipment-status-pill'+(pill===p?' active':'')+(red&&c?' pr-late-pill':'')} aria-pressed={pill===p} onClick={()=>choose(p)}>{n} <span className="shipment-pill-count">{c}</span></button>)}</div></div>
-   <div className="mes-lookup-group-tools">
+   <PhoneFilter cls="order-lookup mes-lookup-section pr-lookup fb" active={!!vendor}><div className="mes-lookup-group-tools">
     {tab!=='back'&&<div className="mes-lookup-sort" role="group" aria-label="정렬 방법"><span>정렬</span><div className="shipment-subtabs">{([['due','납기 빠른순'],['late','납기 늦은순'],...(tab==='away'?[['move','보낸 날순']]:[])] as ['due'|'late'|'move',string][]).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(sort===k?' active':'')} aria-pressed={sort===k} onClick={()=>setSort(k)}>{t}</button>)}</div></div>}
     {tab!=='send'&&<label className="mes-lookup-customer-pick fb-vendor-pick"><span>업체</span><select className="fb-vendor" aria-label="업체" value={vendor} onChange={e=>{setVendor(e.target.value);setPicked({});}}><option value="">전체 업체</option>{vendors.map(v=><option key={v}>{v}</option>)}</select></label>}
-   </div>
+   </div></PhoneFilter>
    {can&&tab!=='back'&&!other&&<div className="shipment-bulk">
     <label><input type="checkbox" checked={all} disabled={!ids.length} onChange={()=>setPicked(all?{}:Object.fromEntries(ids.map(id=>[id,true])))}/> 전체 선택 ({pickedGroups.length}/{pickGroups.length})</label>
     {tab==='send'?<><button type="button" className="shipment-status-pill shipment-bulk-pill" disabled={!pickedSend.length||busy} onClick={()=>openForm('send')}>선택 {pickedSend.length}품목 후처리 보내기</button><button type="button" className="shipment-status-pill shipment-bulk-pill fb-sub-pill" disabled={!pickedSend.length||busy} title="이미 처리된 재고이거나 보낼 필요가 없는 품목을 뺍니다" onClick={()=>openForm('skip')}>안 보내도 됨</button></>
@@ -203,7 +205,7 @@ export default function FinishBoard({db,orders,lines,cancelled,ready,isShipped,s
     <td className="mes-lookup-progress-cell">{stateCell(g)}</td>
     <td className="mes-lookup-customer">{g.o?.customer||'거래처 미등록'}</td><td className="mes-lookup-project" title={g.o?.project||''}>{g.o?.project||''}</td>
     <td className="mes-lookup-summary" title={g.names.map(l=>l.item_name+' '+l.spec).join(' / ')}><div className="fb-sum">{names(g)}</div><span className="fb-gtags">{on>0&&!full&&<span className="fb-tag is-new">{on}/{g.ids.length} 선택</span>}{groupTags(g)}</span></td>
-    <td className="mes-lookup-nowrap mes-lookup-due">{tab==='back'?shortDate(g.move[0]?.s.last_on):<>{shortDate(g.o?.due_date)||'미정'}{dueTag(g.o?.due_date)}</>}</td></tr>;})}</tbody></table></div>
+    <td className="mes-lookup-nowrap mes-lookup-due">{tab==='back'?shortDate(g.move[0]?.s.last_on):<>{shortDate(g.o?.due_date)||'미정'}{dueTag(g.o?.due_date)}</>}</td>{phone&&can&&tab!=='back'&&!other&&g.ids.length>0&&<td className="ph-go"><button type="button" onClick={e=>{e.stopPropagation();setGroup(g,true);openDetail(g.key);}}>{tab==='send'?'후처리 보내기':'입고하기'} · {g.ids.length}품목</button></td>}</tr>;})}</tbody></table></div>
 
   {sel&&data&&<div className="sk sk-ov fb-pop-ov" role="presentation" onClick={()=>!busy&&setDetail(null)}><div className="sk-pop is-wide fb-pop" role="dialog" aria-modal="true" aria-label={(sel.o?.order_no||'')+' 후처리 품목'} onClick={e=>e.stopPropagation()}>
    <div className="sk-pop-h"><h3>{sel.o?.order_no||'삭제된 발주서'} · {sel.o?.customer||''}</h3><span className="sk-sub">{sel.o?.project}</span><span className="fb-pop-due">납기 {shortDate(sel.o?.due_date)||'미정'}{tab!=='back'&&dueTag(sel.o?.due_date)}</span><button type="button" className="sk-x" aria-label="닫기" onClick={()=>setDetail(null)}>✕</button></div>

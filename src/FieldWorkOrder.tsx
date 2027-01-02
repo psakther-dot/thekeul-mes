@@ -2,6 +2,8 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import './fieldWorkOrder.css';
 import './workOrderList.css';
 import {useBackLayer} from './backNav';
+import {PhoneFilter,phoneHit,usePhone,usePhoneQuery} from './phone';
+import PhoneWork from './PhoneWork';
 import {openTaskDialog} from './alarm';
 import ManagerPills,{managerLabel,managerMatch,type ManagerFilter} from './ManagerPills';
 import {isShipCode} from './shipCode';
@@ -147,6 +149,7 @@ export default function FieldWorkOrder(props:Props){
  const [qProject,setQProject]=useState('');
  const [qItem,setQItem]=useState('');
  const [periodOpen,setPeriodOpen]=useState(false);
+ const pq=usePhoneQuery(),phone=usePhone();
  const [sort,setSortState]=useState<Sort>(()=>{
   try{const saved=localStorage.getItem(sortKey);if(saved&&saved in sorts)return saved as Sort;}catch{/* Optional preference. */}
   return 'due';
@@ -223,6 +226,7 @@ export default function FieldWorkOrder(props:Props){
   if(!group?.some(line=>matchingIds.has(line.id)))return [];
   if((from&&(!item.due_date||item.due_date<from))||(to&&(!item.due_date||item.due_date>to)))return [];
   const has=(v:string|null|undefined,q:string)=>!q.trim()||String(v||'').toLowerCase().includes(q.trim().toLowerCase());
+  if(!phoneHit(pq,[item.order_no,item.customer,item.project,...group.map(line=>line.item_name+' '+(line.spec||''))]))return [];
   if(!has(item.order_no,qNo)||!has(item.customer,qCustomer)||!has(item.project,qProject))return [];
   if(qItem.trim()&&!group.some(line=>has(line.item_name+' '+(line.spec||''),qItem)))return [];
   return [{order:item,count:group.filter(line=>!isSkip(line)).length,...summarize(group)}];
@@ -465,7 +469,7 @@ export default function FieldWorkOrder(props:Props){
    </div>}
    <p className="fw-list-hint">작업지시서를 한눈에 볼 수 있습니다. 행을 누르면 품목별 상세와 완료 체크가 열립니다.</p>
    {/* 검색줄: 발주서 조회와 같은 모양(기간검색 달력 + 발주번호·거래처·프로젝트·품목 칸, 2026-12-15 사용자 요청) */}
-   <div className="mes-lookup-tools mes-lookup-multifilter fw-lookup-filters">
+   <PhoneFilter cls="field-work" active={!!(from||to)} reset={()=>{setFrom('');setTo('');setCustomer('');setListState('all');managers?.setPick('all');}}><div className="mes-lookup-tools mes-lookup-multifilter fw-lookup-filters">
     <div className="mes-lookup-period-filter">
      <span className="mes-lookup-period-label">기간검색</span>
      <div className="mes-lookup-period-anchor">
@@ -484,13 +488,13 @@ export default function FieldWorkOrder(props:Props){
     <input aria-label="프로젝트 검색" placeholder="프로젝트 검색" value={qProject} onChange={e=>setQProject(e.target.value)}/>
     <input aria-label="품목 검색" placeholder="품목 검색" value={qItem} onChange={e=>setQItem(e.target.value)}/>
     <span>전체 {counts.all.toLocaleString()}건</span>
-   </div>
+   </div></PhoneFilter>
    {/* 2026-12-22 사용자 요청: 도구줄도 발주서 조회와 같은 순서 — 1줄: 상태 탭 · 정렬 · 거래처별 · 거래처 / 2줄: 전체 선택·처리 버튼 / 3줄: 조회 결과 N건 */}
    <div className="fw-toolbar">
     <div className="fw-toolbar-main" role="group" aria-label="공정 상태">
     <span className="fw-state-tabs">{(Object.keys(states) as (keyof typeof states)[]).map(key=><button key={key} type="button" className={listState===key?'':'secondary'} aria-pressed={listState===key} onClick={()=>setListState(key)}>{stateLabel[key]} <span className="fw-filter-count">{counts[key]}</span></button>)}</span>
-    {managers&&<ManagerPills look="work" filter={managers} contacts={everyRows.filter(row=>listState==='all'||row.state===listState).map(row=>row.order.our_contact)}/>}
-    <div className="fw-sortbar">
+    {managers&&<PhoneFilter cls="field-work" active={managers.pick!=='all'}><ManagerPills look="work" filter={managers} contacts={everyRows.filter(row=>listState==='all'||row.state===listState).map(row=>row.order.our_contact)}/></PhoneFilter>}
+    <PhoneFilter cls="field-work" active={!!activeCustomer}><div className="fw-sortbar">
     <div className="fw-sort" role="group" aria-label="정렬 방법"><span className="fw-sort-label">정렬</span>
      <span className="fw-sort-tabs">{(Object.keys(sorts) as Sort[]).map(key=><button key={key} type="button" className={sort===key?'':'secondary'} aria-pressed={sort===key} onClick={()=>setSort(key)}>{sorts[key]}</button>)}</span><label className="fw-group-check" title="거래처별로 묶어서 보기(납기순과 함께 쓸 수 있음)"><input type="checkbox" checked={byCustomer} onChange={e=>setByCustomer(e.target.checked)}/> 거래처별</label>
     </div>
@@ -501,7 +505,7 @@ export default function FieldWorkOrder(props:Props){
      </select>
     </label>
     {activeCustomer&&<button type="button" className="secondary fw-customer-clear" onClick={()=>setCustomer('')}>✕ 거래처 해제</button>}
-    </div>
+    </div></PhoneFilter>
     </div>
     {(canDelete||((canWrite||(dm&&!!onReturn))&&!all))&&<div className="fw-filters fw-toolbar-bulk">
     {canDelete&&<div className="fw-pick-actions fw-list-actions">
@@ -526,7 +530,7 @@ export default function FieldWorkOrder(props:Props){
       <td className="fw-select-cell" onClick={e=>e.stopPropagation()}>{(()=>{const n0=listRows.indexOf(row)+1;if(canDelete){const on=delPicked.has(row.order.id);return <button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n0}번 ${row.order.order_no} 삭제 ${on?'선택 해제':'선택'}`} title={`${n0}번 작업지시서 선택(관리자 삭제)`} disabled={busy} onClick={()=>toggleDel(row.order.id)}>{n0}</button>;}const can=canPick(row.order.id);const on=can&&pickedOrders.has(orderKey(row.order.id));const n=listRows.indexOf(row)+1;return <button type="button" className={'mes-order-number-select'+(on?' is-selected':'')} aria-pressed={on} aria-label={`${n}번 ${row.order.order_no} ${on?'선택 해제':'선택'}`} title={can?`${n}번 발주서 선택`:row.state==='complete'?(dm?'이미 완료':'이미 공정 완료'):'선택할 수 없음'} disabled={busy||!can} onClick={()=>toggleOrder(row.order.id)}>{n}</button>;})()}</td>
       <td className="fw-order-id"><button type="button" ref={previousOrder.current===row.order.id?listButton:undefined} className="fw-order-link" onClick={e=>{e.stopPropagation();openOrder(row.order.id);}}>{row.order.order_no}</button>
       </td>
-      <td className="fw-progress" title={`완료 ${row.completed}/${row.count}품목 · 잔여 ${row.pending}`}><span className={'fw-state '+row.state}>{stateLabel[row.state]}</span><span className="fw-prog"><span className="fw-prog-track"><span className={row.state} style={{width:row.percent+'%'}}/></span><b>{row.percent}%</b></span>{all&&<span className="fw-stage-mini">{stageOrder.filter(code=>(groups.get(row.order.id)??[]).some(line=>stagesOf(line).includes(code))).map(code=>{const g=(groups.get(row.order.id)??[]).filter(line=>stagesOf(line).includes(code));const c=g.filter(line=>doneAt(line,code)).length;const st=c===g.length?'is-done':g.some(line=>done(line.id,code)>0)?'is-partial':'';return <em key={code} className={st}>{names[code]} {c}/{g.length}</em>;})}</span>}</td>
+      <td className="fw-progress" title={`완료 ${row.completed}/${row.count}품목 · 잔여 ${row.pending}`}><span className={'fw-state '+row.state}>{stateLabel[row.state]}</span><span className="fw-prog"><span className="fw-prog-track"><span className={row.state} style={{width:row.percent+'%'}}/></span><b>{row.percent}%</b><em className="ph-nm">{row.completed}/{row.count}</em></span>{all&&<span className="fw-stage-mini">{stageOrder.filter(code=>(groups.get(row.order.id)??[]).some(line=>stagesOf(line).includes(code))).map(code=>{const g=(groups.get(row.order.id)??[]).filter(line=>stagesOf(line).includes(code));const c=g.filter(line=>doneAt(line,code)).length;const st=c===g.length?'is-done':g.some(line=>done(line.id,code)>0)?'is-partial':'';return <em key={code} className={st}>{names[code]} {c}/{g.length}</em>;})}</span>}</td>
       <td className="fw-customer"><strong>{row.order.customer||'거래처 미등록'}</strong></td>
       <td className="fw-project" title={row.order.project||''}>{row.order.project||'—'}</td>
       {(()=>{const ls=lines.filter(l=>l.order_id===row.order.id&&!isShipCode(l.item_name)).sort((a,b)=>a.line_no-b.line_no);const t=ls.length?`${ls[0].item_name}${ls[0].spec?' ['+ls[0].spec+']':''}${ls.length>1?' 외 '+(ls.length-1)+'건':''}`:'등록 품목 없음';return <td className="fw-summary" title={ls.map(l=>l.item_name+' '+(l.spec||'')).join(' / ')}>{t}</td>;})()}
@@ -564,7 +568,11 @@ export default function FieldWorkOrder(props:Props){
   </dialog>
  </section>
   {/* 상세 팝업은 목록 section 밖에 둔다: 목록 전용 모양(:has(>.fw-list))이 팝업 버튼에 번지지 않게 */}
-  {order&&<div className="fw-modal" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setOrderId('');}}><section className="field-work fw-modal-box" role="dialog" aria-modal="true" aria-label={order.order_no+' 작업지시서 상세'}>
+  {order&&phone&&dm&&<PhoneWork key={order.id} order={order} items={[...items].sort((a,b)=>a.line_no-b.line_no)} isSkip={isSkip} isDone={isDone} byOf={line=>doneMode?.ready[line.id]} canWrite={canWrite} busy={busy} status={status}
+   extra={line=><>{noneReasons?.[line.id]&&<span className="fw-none-tag">{noneReasons[line.id]}</span>}<PurchaseTags list={linePurchases?.[line.id]}/>{stockRows[line.line_no]&&<StockCell row={stockRows[line.line_no]} qty={Number(line.order_qty)} share={stockShare[line.line_no]}/>}</>}
+   note={line=>[line.item_note,workNotes?.find(n=>n.line_id===line.id)?.note].filter(Boolean).join(' · ')}
+   mark={markReady} onClose={()=>setOrderId('')} onAsk={()=>openTaskDialog({id:order.id,order_no:order.order_no,customer:order.customer||''})} onPrint={canPrint?printOrder:undefined}/>}
+  {order&&!(phone&&dm)&&<div className="fw-modal" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setOrderId('');}}><section className="field-work fw-modal-box" role="dialog" aria-modal="true" aria-label={order.order_no+' 작업지시서 상세'}>
    <button type="button" className="fw-modal-close" aria-label="작업지시서 상세 닫기" title="닫기" disabled={busy} onClick={()=>setOrderId('')}>✕</button>
    {!dm&&workerBar}
   <div className="fw-paper">

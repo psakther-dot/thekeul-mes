@@ -1,3 +1,4 @@
+import {PhoneFilter,phoneHit,usePhoneQuery} from './phone';
 import React,{useEffect,useMemo,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {PurchaseRow} from './Purchase';
@@ -225,14 +226,15 @@ export function PurchaseOrderList({db,canManage,company,setCompany,refreshKey,on
  useEffect(()=>{void load();},[db,refreshKey]);// eslint-disable-line react-hooks/exhaustive-deps
  const has=(v:unknown[],q:string)=>!q.trim()||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
  const kind=(o:PurchaseOrder):Tab=>{const n=o.items.length,inn=o.items.filter(i=>i.status==='received').length;return !n?'none':inn===n?'done':inn||o.items.some(i=>i.received_qty>0)?'part':'wait';};
- const searched=list.filter(o=>has([o.po_no],qNo)&&has([o.vendor_name,o.vendor_contact],qVendor)&&has(o.items.map(i=>i.item_name+' '+i.spec+' '+i.order_no),qItem)&&(!from||String(o.sent_at).slice(0,10)>=from)&&(!to||String(o.sent_at).slice(0,10)<=to));
+ const pq=usePhoneQuery();
+ const searched=list.filter(o=>phoneHit(pq,[o.po_no,o.vendor_name,o.vendor_contact,...o.items.map(i=>i.item_name+' '+i.spec+' '+i.order_no)])&&has([o.po_no],qNo)&&has([o.vendor_name,o.vendor_contact],qVendor)&&has(o.items.map(i=>i.item_name+' '+i.spec+' '+i.order_no),qItem)&&(!from||String(o.sent_at).slice(0,10)>=from)&&(!to||String(o.sent_at).slice(0,10)<=to));
  const inTab=(o:PurchaseOrder,k:Tab)=>k==='all'||(k==='late'?poLateDays(o)>0:kind(o)===k);
  const rows=searched.filter(o=>inTab(o,tab));
  const TABS:[Tab,string][]=[['all','전체'],['wait','입고 기다림'],['late','납품 지연'],['part','일부 입고'],['done','입고 끝'],['none','요청 없음']];
  async function resend(o:PurchaseOrder,m:Method){setBusy(true);const msg=await resendPo(db,o,m,company,canManage);setBusy(false);if(msg)onMsg(msg);void load();}
  const state=poState;
  return <>
-  <div className="mes-lookup-tools mes-lookup-multifilter pr-po-filters">
+  <PhoneFilter cls="order-lookup mes-lookup-section sk pr pr-lookup" active={!!(from||to)} reset={()=>{setFrom('');setTo('');}}><div className="mes-lookup-tools mes-lookup-multifilter pr-po-filters">
    <div className="mes-lookup-period-filter">
     <span className="mes-lookup-period-label">기간검색</span>
     <div className="mes-lookup-period-anchor">
@@ -250,7 +252,7 @@ export function PurchaseOrderList({db,canManage,company,setCompany,refreshKey,on
    <input aria-label="구매처 검색" placeholder="구매처 검색" value={qVendor} onChange={e=>setQVendor(e.target.value)}/>
    <input aria-label="품목 검색" placeholder="품목·발주번호 검색" value={qItem} onChange={e=>setQItem(e.target.value)}/>
    <span>전체 {list.length.toLocaleString()}건</span>
-  </div>
+  </div></PhoneFilter>
   <div className="shipment-toolbar">
    <div className="shipment-subtabs" role="group" aria-label="입고 상태">{TABS.map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(tab===k?' active':'')+(k==='late'?' pr-late-pill':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{t} <span className="shipment-pill-count">{searched.filter(o=>inTab(o,k)).length}</span></button>)}</div>
    {canManage&&<div className="shipment-bulk"><button type="button" className="shipment-status-pill shipment-bulk-pill pr-co-pill" onClick={()=>setEditCo(true)}>회사 정보{company.name?'':' (비어 있음)'}</button></div>}
@@ -314,16 +316,17 @@ export function VendorBoard({db,canManage,onMsg}:{db:SupabaseClient;canManage:bo
  useEffect(()=>{void load();},[db]);// eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{if(!edit)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape')setEdit(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[edit]);
  const has=(v:unknown[])=>!q.trim()||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
- const searched=list.filter(v=>has([v.name,v.contact,v.phone,v.fax,v.email,v.memo,v.cust_cd]));
+ const pq=usePhoneQuery();
+ const searched=list.filter(v=>phoneHit(pq,[v.name,v.contact,v.phone,v.fax,v.email,v.memo])&&has([v.name,v.contact,v.phone,v.fax,v.email,v.memo,v.cust_cd]));
  const rows=searched.filter(v=>tab==='on'?v.active!==false:v.active===false);
  async function setActive(v:Vendor,on:boolean){setBusy(true);const {error}=await db.rpc('set_mes_purchase_vendor_active',{p_id:v.id,p_active:on});setBusy(false);
   onMsg(error?'처리 실패: '+error.message+(/function|does not exist/i.test(error.message)?' (구매 추가 기능 DB가 아직 적용되지 않았을 수 있습니다)':''):on?`${v.name}을(를) 다시 씁니다.`:`${v.name}을(를) 숨겼습니다. 구매발주서 작성 때 목록에 안 나옵니다(지난 발주서는 그대로).`);void load();}
  async function del(v:Vendor){if(!window.confirm(`${v.name} 구매처를 지울까요? 되돌릴 수 없습니다.`))return;setBusy(true);const {error}=await db.rpc('delete_mes_purchase_vendor',{p_id:v.id});setBusy(false);onMsg(error?'삭제 실패: '+error.message:`${v.name}을(를) 지웠습니다.`);void load();}
  return <>
-  <div className="mes-lookup-tools mes-lookup-multifilter pr-v-filters">
+  <PhoneFilter cls="order-lookup mes-lookup-section sk pr pr-lookup"><div className="mes-lookup-tools mes-lookup-multifilter pr-v-filters">
    <input aria-label="구매처 검색" placeholder="구매처·담당·팩스·이메일 검색" value={q} onChange={e=>setQ(e.target.value)}/>
    <span>전체 {list.length.toLocaleString()}곳</span>
-  </div>
+  </div></PhoneFilter>
   <div className="shipment-toolbar">
    <div className="shipment-subtabs" role="group" aria-label="사용 여부">{([['on','사용 중'],['off','숨김']] as const).map(([k,t])=><button key={k} type="button" className={'shipment-status-pill'+(tab===k?' active':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{t} <span className="shipment-pill-count">{searched.filter(v=>k==='on'?v.active!==false:v.active===false).length}</span></button>)}</div>
    {canManage&&<div className="shipment-bulk"><button type="button" className="shipment-status-pill shipment-bulk-pill pr-co-pill" onClick={()=>setEdit('new')}>+ 구매처 추가</button></div>}

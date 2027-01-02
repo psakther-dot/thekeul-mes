@@ -2,11 +2,12 @@ import React,{useEffect,useState} from 'react';
 import {createClient} from '@supabase/supabase-js';
 import {Paperclip,Eye,Download,Upload,History,Trash2} from 'lucide-react';
 import './attachments.css';
+import {netFetch} from './pwa';
 
 const url=import.meta.env.VITE_SUPABASE_URL||'';
 const key=import.meta.env.VITE_SUPABASE_ANON_KEY||'';
 // The same auth session is persisted by supabase-js across clients on the same origin.
-const client=url&&key?createClient(url,key):null;
+const client=url&&key?createClient(url,key,{global:{fetch:netFetch}}):null;
 const BUCKET='mes-attachments';
 function newId(){if(typeof crypto.randomUUID==='function')return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;return [...b].map((x,i)=>[4,6,8,10].includes(i)?'-'+x.toString(16).padStart(2,'0'):x.toString(16).padStart(2,'0')).join('')}
 const MAX_BYTES=20*1024*1024;

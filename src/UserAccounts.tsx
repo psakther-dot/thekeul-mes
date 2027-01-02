@@ -60,7 +60,7 @@ function EditDialog({db,a,onClose,onDone,onStop}:{db:SupabaseClient;a:Account;on
  </Pop>;
 }
 
-export default function UserAccounts({db}:{db:SupabaseClient}){
+export default function UserAccounts({db,onView}:{db:SupabaseClient;onView?:()=>void}){
  const[rows,setRows]=useState<Account[]>([]);const[loading,setLoading]=useState(true);const[msg,setMsg]=useState('');const[q,setQ]=useState({name:'',login:''});const[view,setView]=useState('all');const[sel,setSel]=useState<Set<string>>(new Set());const[open,setOpen]=useState<string|null>(null);const[adding,setAdding]=useState(false);const[busy,setBusy]=useState(false);
  async function load(){setLoading(true);const {data,error}=await db.rpc('list_mes_accounts');setLoading(false);if(error)setMsg('계정을 불러오지 못했습니다: '+dbErr(error.message));else setRows((data as Account[])||[]);}
  useEffect(()=>{void load();},[db]);// eslint-disable-line react-hooks/exhaustive-deps
@@ -77,7 +77,7 @@ export default function UserAccounts({db}:{db:SupabaseClient}){
  }
  const done=(m:string)=>{setOpen(null);setAdding(false);setMsg(m);void load();};const cur=rows.find(a=>a.user_id===open);
  return <section className="order-lookup mes-lookup-section sk pr-lookup ua">
-  <div className="row"><h2>사용자계정 관리</h2><span className="pr-title-acts"><button type="button" className="secondary" onClick={()=>setAdding(true)}>+ 새 계정</button><button type="button" className="secondary" onClick={()=>void load()}>새로고침</button></span></div>
+  <div className="row"><h2>사용자계정 관리</h2><span className="pr-title-acts">{onView&&<button type="button" className="secondary" onClick={onView}>계정별 화면 보기</button>}<button type="button" className="secondary" onClick={()=>setAdding(true)}>+ 새 계정</button><button type="button" className="secondary" onClick={()=>void load()}>새로고침</button></span></div>
   <p className="hint">직원 계정을 만들고 권한을 켜고 끕니다. 줄을 누르면 권한 창이 열리고, 번호 칸은 선택입니다. 관리자만 볼 수 있습니다.</p>
   {msg&&<p className="sk-msg" role="status">{msg}</p>}
   <div className="mes-lookup-tools mes-lookup-multifilter">{([['name','이름 검색'],['login','로그인 아이디 검색']] as const).map(([k,ph])=><input key={k} value={q[k]} placeholder={ph} aria-label={ph} onChange={e=>{const v=e.target.value;setQ(p=>({...p,[k]:v}));}}/>)}<span>전체 {rows.length}명</span></div>

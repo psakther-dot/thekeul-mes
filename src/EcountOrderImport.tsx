@@ -299,7 +299,7 @@ export default function EcountOrderImport({db,onDone}:{db:SupabaseClient|null;on
    <h3 className="oi-step oi-items-title">품목 {usedLines(o).length}개</h3>
    <div className="oi-legend"><span><i className="is-fixed"/>품목 목록과 맞춰 자동으로 고친 칸</span><span><i className="is-check"/>확인이 필요한 칸</span></div>
    <div className="oi-table-wrap"><table className="oi-table"><thead><tr><th>No.</th>{lineCols.map(([,l])=><th key={l}>{l}</th>)}<th/></tr></thead>
-    <tbody>{o.lines.map((l,i)=><tr key={i}><td className="oi-no">{i+1}</td>{lineCols.map(([k])=><td key={k} className={'oi-c-'+k+(o.checks[i]?.includes(k)?' oi-check':o.fixes[i]?.fixed.includes(k)?' oi-fixed':'')} title={o.checks[i]?.includes(k)?'확인이 필요합니다(품목코드는 칸을 눌러 후보 선택).':o.fixes[i]?.fixed.includes(k)?`이카운트 품목 목록과 맞춰 고친 값입니다. PDF에서 읽은 값: ${o.fixes[i].was[k]||'(빈칸)'}`:undefined}>
+    <tbody>{o.lines.map((l,i)=><tr key={i}><td className="oi-no">{i+1}</td>{lineCols.map(([k,lb])=><td key={k} data-l={lb} className={'oi-c-'+k+(o.checks[i]?.includes(k)?' oi-check':o.fixes[i]?.fixed.includes(k)?' oi-fixed':'')} title={o.checks[i]?.includes(k)?'확인이 필요합니다(품목코드는 칸을 눌러 후보 선택).':o.fixes[i]?.fixed.includes(k)?`이카운트 품목 목록과 맞춰 고친 값입니다. PDF에서 읽은 값: ${o.fixes[i].was[k]||'(빈칸)'}`:undefined}>
      {k==='unit'?<select value={units.includes(l.unit)?l.unit:''} onChange={e=>setL(i,k,e.target.value)}><option value="">선택</option>{units.map(u=><option key={u}>{u}</option>)}</select>:
       <input type={k==='due'?'date':'text'} inputMode={k==='qty'||k==='price'?'decimal':undefined} value={l[k]} onChange={e=>setL(i,k,e.target.value)}
        list={k==='code'&&o.cands[i]?.length?`oi-cands-${o.key}-${i}`:undefined}/>}

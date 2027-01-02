@@ -1,0 +1,98 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>폰 재고 넣기 시안</title><style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:#e9eef6;color:#14213a;font:15px/1.45 'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;word-break:keep-all}button{font:inherit;color:inherit;cursor:pointer}
+main{max-width:900px;margin:auto;padding:24px}h1{font-size:24px;margin:0 0 4px}main>p{margin:0 0 18px;color:#55627a}.row{display:flex;gap:40px;flex-wrap:wrap}.col{width:376px}.col>h2{font-size:18px;margin:0 0 8px}.col>p{margin:10px 2px 0;font-size:14.5px;color:#4b586f}#sw{display:none}
+.ph{height:770px;border:8px solid #111827;border-radius:36px;overflow:hidden}.s{height:100%;display:flex;flex-direction:column;background:#f3f6fb;position:relative}
+.hd{display:flex;align-items:center;gap:6px;height:56px;padding:0 14px 0 6px;background:#fff;border-bottom:1px solid #e3e9f2;flex:none}.hd b{font-size:19px;flex:1}.hd button{width:44px;height:44px;border:0;background:none;font-size:26px;line-height:1}.hd .x{width:auto;padding:0 8px;font-size:15px;font-weight:700;color:#5b677d}
+.bd{flex:1;overflow:auto;padding:12px 12px 20px;scrollbar-width:none}.g{color:#5b677d;font-size:14.5px}
+.ch{display:flex;gap:7px;overflow:auto;margin:0 -12px 10px;padding:0 12px;scrollbar-width:none}.ch button{flex:none;height:42px;padding:0 14px;border:1px solid #d3dbe8;border-radius:99px;background:#fff;font-weight:700;font-size:14.5px;color:#44516a}.ch .on{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.f{width:100%;height:48px;margin-bottom:12px;padding:0 14px;border:1px solid #cfd9e6;border-radius:13px;background:#fff;font:inherit;font-size:16px}
+.gr{margin:0 0 12px;border:1px solid #e0e7f1;border-radius:15px;background:#fff;overflow:hidden}.gr h3{display:flex;margin:0;padding:10px 13px;font-size:15.5px;background:#f8fafd;border-bottom:1px solid #e8edf5}.gr h3 span{margin-left:auto;font-weight:400;font-size:14px;color:#5b677d}
+.it{display:flex;align-items:center;gap:11px;width:100%;min-height:70px;padding:9px 12px;border:0;border-top:1px solid #edf1f7;background:none;text-align:left}.it:first-of-type{border-top:0}.it svg{width:54px;height:44px;flex:none}.it div{flex:1;min-width:0}.it b{display:block;font-size:16.5px}.it small{font-size:14px;color:#5b677d}.it i{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;background:#e4f6eb;color:#14703a;font:700 24px/1 sans-serif}
+svg.p{fill:none;stroke:#33517e;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}svg.p .r{stroke:#9db3d3;stroke-width:2}svg.p .k{fill:#dfe9f8}
+.no{width:100%;min-height:54px;border:1px dashed #a9b8cd;border-radius:14px;background:none;font-weight:700;font-size:15.5px;color:#334155}
+.pr{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px;background:#fff;border-bottom:1px solid #e3e9f2;flex:none;min-height:57px;align-items:center}.pr button{height:36px;padding:0 12px;border:1px solid #bcd0f5;border-radius:99px;background:#eef4ff;color:#1d4ed8;font-weight:700;font-size:14.5px}
+.q{margin:4px 2px 12px;font-size:21px;font-weight:700}.t{display:grid;grid-template-columns:1fr 1fr;gap:10px}.t.n3{grid-template-columns:repeat(3,1fr)}.t button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:112px;padding:8px 6px;border:1.5px solid #d6dfec;border-radius:16px;background:#fff;font-size:16.5px;font-weight:700}.t button:active{border-color:#2563eb;background:#eef4ff}.t svg{width:74px;height:58px}.t small{font-weight:400;font-size:13.5px;color:#5b677d}.t.n3 button{min-height:74px;font-size:22px}.t .sw{width:58px;height:40px;border-radius:10px;border:1px solid #0000002e}
+.ov{position:absolute;inset:0;background:#0f172a73;display:flex;align-items:flex-end;z-index:5}.sh{width:100%;max-height:96%;overflow:auto;padding:14px 16px 16px;border-radius:20px 20px 0 0;background:#fff}
+.hi{display:flex;align-items:center;gap:12px}.hi svg{width:68px;height:54px;flex:none}.hi b{font-size:18px;display:block;line-height:1.3}.cd{font-size:13px;color:#7a879b}
+.nw{display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 0;padding:9px;border-radius:14px;background:#f1f5fb;font-size:16px;color:#5b677d}.nw b{font-size:31px;line-height:1.1;color:#14703a}.nw strong{font-size:21px;color:#14213a}
+.ad{display:flex;gap:7px}.ad button{flex:1;height:46px;border:1px solid #b9dfc7;border-radius:12px;background:#effaf3;color:#14703a;font-size:17px;font-weight:700}
+.np{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:8px 0}.np button{height:50px;border:1px solid #d6dfec;border-radius:12px;background:#fff;font-size:22px;font-weight:700}
+.ws{display:flex;gap:6px;margin:10px 0}.ws button{flex:1;height:42px;padding:0;border:1px solid #d3dbe8;border-radius:11px;background:#fff;font-size:14.5px;font-weight:700;color:#44516a}.ws .on{border-color:#2563eb;background:#eef4ff;color:#1d4ed8}
+.go{width:100%;height:56px;border:0;border-radius:14px;background:#16a34a;color:#fff;font-size:18.5px;font-weight:700}.go:disabled{background:#a9b6c6}
+.ts{position:absolute;left:12px;right:12px;bottom:18px;z-index:6;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:13px;background:#14213a;color:#fff;font-weight:600}.ts span{flex:1}.ts button{height:40px;padding:0 14px;border:1px solid #7f93b5;border-radius:10px;background:none;color:#fff;font-weight:700}
+@media(max-width:650px){main{padding:0}h1,main>p,.col>h2,.col>p{display:none}#sw{display:flex;height:50px;background:#111827}#sw button{flex:1;border:0;background:none;color:#aab4c5;font-weight:700;font-size:15px}#sw .on{background:#fff;color:#14213a}.row,.col{display:block;width:100%}.col.off{display:none}.ph{height:calc(100dvh - 50px);border:0;border-radius:0}}
+</style></head><body><div id="sw"><button class="on" data-w="0">A 나간 것에서 고르기</button><button data-w="1">B 키오스크</button></div>
+<main><h1>폰 재고 넣기 시안</h1><p>출하 첫 화면의 [+ 재고 넣기]를 누르면 나옵니다. 둘 다 눌러 볼 수 있습니다. 거래처와 숫자는 지어낸 것입니다.</p><div class="row">
+<div class="col"><h2>A. 나간 것에서 고르기 (제 생각)</h2><div class="ph"></div><p>재고는 대부분 우리가 만들거나 실었던 품목에서 생깁니다. 그 품목을 그림과 한글 이름으로 보여 주고, 누른 뒤 수량만 넣습니다.</p></div>
+<div class="col off"><h2>B. 키오스크 (말씀하신 방식)</h2><div class="ph"></div><p>종류 → 모양 → 표면 → 폭 → 높이를 그림으로 누르면 품목 코드는 MES가 찾습니다. 위의 파란 글자를 누르면 그 단계로 돌아갑니다.</p></div></div></main><script>
+// 모양 그림
+const P={st:'<path d="M6 12h52M6 36h52"/><path class="r" d="M14 13v22M26 13v22M38 13v22M50 13v22"/>',
+he:'<path d="M6 8h14a26 26 0 0126 26v8M6 28h10a10 10 0 0110 10v4"/><path class="r" d="M14 9v18M33 12L24 28M44 26L27 34"/>',
+te:'<path d="M5 10h54M5 28h12a5 5 0 015 5v10M59 28H47a5 5 0 00-5 5v10"/><path class="r" d="M13 11v16M25 11v17M39 11v17M51 11v16M23 36h18"/>',
+cr:'<path d="M5 16h12a5 5 0 005-5V4M59 16H47a5 5 0 01-5-5V4M5 32h12a5 5 0 015 5v7M59 32H47a5 5 0 00-5 5v7"/><path class="r" d="M12 17v14M52 17v14M23 10h18M23 38h18"/>',
+vi:'<path class="k" d="M6 40h20a22 22 0 0022-22V5h10v13a32 32 0 01-32 27H6z"/><path d="M14 30V16m-5 5l5-6 5 6"/>',
+vo:'<path class="k" d="M6 6h20a32 32 0 0132 30v8H48v-8a22 22 0 00-22-20H6z"/><path d="M14 24v14m-5-5l5 6 5-6"/>',
+rd:'<path d="M5 6h18l18 9h18M5 42h18l18-9h18"/><path class="r" d="M13 7v34M26 9v30M38 15v18M51 16v16"/>',
+cv:'<path class="k" d="M12 12h46l-8 22H4z"/><path d="M4 34v6h46v-6M50 40l8-22v-6"/>',
+jt:'<path class="k" d="M6 15h52v18H6z"/><circle cx="16" cy="24" r="2.5"/><circle cx="26" cy="24" r="2.5"/><circle cx="38" cy="24" r="2.5"/><circle cx="48" cy="24" r="2.5"/>',
+bx:'<path class="k" d="M35 4h23v40H35z"/><path d="M5 15h30M5 33h30M35 10h-5v28h5"/><path class="r" d="M13 16v16M22 16v16"/><circle cx="46" cy="24" r="6"/>',
+ec:'<path class="k" d="M10 10h44v28H10z"/><path d="M10 10l-5-4M10 38l-5 4M54 10l5-4M54 38l5 4"/>',
+of:'<path d="M5 8h14l22 20h18M5 20h10l22 20h22"/><path class="r" d="M11 9v10M28 18l-7 7M39 28l-5 8M51 29v10"/>',
+tr:'<path d="M4 30L42 8M20 42L58 20M4 30v-7M20 42v-7M42 8V3M58 20v-6"/><path class="r" d="M11 27l15 11M21 21l15 11M31 15l15 11"/>',
+du:'<path class="k" d="M4 28L42 7l16 12-38 22z"/><path d="M4 28v-8M20 41v-9M42 7V2M58 19v-8"/>',
+mg:'<path class="k" d="M4 28L42 7l16 12-38 22z"/><path d="M4 28v-8M20 41v-9M42 7V2M58 19v-8"/><path class="r" d="M16 26l5 4M25 21l5 4M34 16l5 4M24 32l5-3M34 27l5-3M43 22l4-2"/>',
+ch:'<path d="M8 38V14h10v5M30 38V14H20M8 38h22"/><path d="M38 8v32h8V16h12V8z" class="k"/>',bd:'<path class="k" d="M8 15h10v18H8z"/><path d="M18 20h32v8H18M26 20v8M33 20v8M40 20v8M50 17h6v14h-6z"/>',pl:'<path class="k" d="M10 8h44v32H10z"/><circle cx="17" cy="15" r="2"/><circle cx="47" cy="15" r="2"/><circle cx="17" cy="33" r="2"/><circle cx="47" cy="33" r="2"/>'};
+const svg=k=>`<svg class="p" viewBox="0 0 64 48" aria-hidden="true">${P[k]}</svg>`;
+const KIND={t:['케이블트레이','C/T','CABLE TRAY','tr','사다리 모양'],d:['케이블덕트','C/D','CABLE DUCT','du','바닥이 막힘'],m:['메가텍 트레이','M/T','MEGA TEC TRAY','mg','바닥에 구멍'],e:['기타','','','ch','찬넬·브라켓·볼트']};
+const SH={st:['직선',''],he:['수평 엘보','HOR ELBOW'],te:['티 (T자)','HOR TEE'],cr:['크로스 (+자)','HOR CROSS'],vi:['버티컬 인','VER ELBOW(IN)'],vo:['버티컬 아웃','VER ELBOW(OUT)'],rd:['레듀샤','REDUCER'],of:['단차 (오프셋)','V/OFFSET'],cv:['커버','COVER'],jt:['조인트','JOINT CONN'],ec:['엔드캡','END CAP'],bx:['박스콘','BOX CONN']};
+const SF={h:['용융도금','거친 은색','H.D.G','linear-gradient(135deg,#a9b0b6,#d3d8dc 45%,#9aa2a9)'],g:['GI','매끈한 은색','GI','linear-gradient(135deg,#dfe6ec,#fff 50%,#cdd6de)'],c:['색칠(분체)','색이 있음','','linear-gradient(90deg,#8f979f 33%,#2c62ad 33% 66%,#efe6cf 66%)'],p:['생철','칠·도금 안 함','P/M','linear-gradient(135deg,#54504d,#827a74)']};
+const CO={'회색':'#8f979f','청색':'#2c62ad','5Y':'#ddd9c6','IV0374':'#efe6cf','N9.0':'#f0f1f0','RAL7035':'#cbd0cc'};
+const ETC=[['ch','찬넬','HANGER CHANNEL(H.D.G)',['40*40*L3000','40*40*L1000','40*40*L500']],['pl','브라켓','2HOLE SINGLE BRACKET(H.D.G)',['W300','W450','W600']],['pl','플레이트','PLATE(H.D.G)',['300*50','200*50','490*250']],['bd','점퍼·볼트','BONDING JUMPER',['기본']]];
+const WHY=['남게 만듦','반품','취소','찾음'];
+const have=n=>[...n].reduce((a,c)=>a*7+c.charCodeAt(0),3)%23;
+const mem={};const stock=n=>mem[n]??(mem[n]=have(n));
+const I=(p,k,s,c)=>({p,k:k+' '+SH[p][0],n:s,c});
+const SRC={a:['최근 나간 것',[['하늘전기','오늘 나감',[I('st','트레이','폭 300 · 높이 100 · 용융도금','CABLE TRAY(H.D.G) W300*H100'),I('he','트레이','폭 300 · 높이 100 · 용융도금','C/T HOR ELBOW(H.D.G) W300*H100'),I('cv','트레이','폭 300 · 길이 1500 · 용융도금','C/T COVER(H.D.G) W300F*L1500')]],['가나전기','어제 나감',[I('of','덕트','폭 100 · 높이 100 · 회색','C/D V/OFFSET(GI+회색) W100*H100'),I('te','덕트','폭 200 · 높이 100 · 회색','C/D HOR TEE(GI+회색) W200*H100')]]]],
+b:['만드는 중',[['다라산업','납기 1월 6일',[I('st','메가텍','폭 600 · 높이 100 · 5Y','MEGA TEC TRAY(GI+5Y) W600*H100'),I('te','메가텍','폭 600 · 높이 100 · 5Y','M/T HOR TEE(GI+5Y) W600*H100')]]]],
+c:['취소된 것',[['마바이엔지','1월 2일 취소',[I('rd','트레이','폭 600→300 · 높이 100 · 용융도금','C/T REDUCER(S)(H.D.G) W600-W300*H100')]]]],
+d:['있는 재고',[['지금 재고 있는 품목','',[I('jt','트레이','높이 100 · 용융도금','C/T JOINT CONN(H.D.G) H100'),I('ec','덕트','폭 300 · 높이 100 · 회색','C/D END CAP(GI+회색) W300*H100'),I('st','덕트','폭 400 · 높이 100 · 청색','CABLE DUCT(GI+청색) W400*H100')]]]]};
+function phone(el,B){const s={src:'a',q:'',a:[],it:null,n:0,why:0,msg:null},top=()=>{const b=el.querySelector('.bd');if(b)b.scrollTop=0};let tm;
+ // 키오스크 단계: 고른 것에 따라 다음 질문이 달라진다
+ function step(){const v=Object.fromEntries(s.a.map(x=>[x.s,x.v])),W=[100,150,200,300,400,450,500,600,700,800,900,1000];
+  if(!v.k)return{s:'k',q:'무엇인가요?',o:Object.entries(KIND).map(([v,x])=>({v,l:x[0],p:x[3],d:x[4]}))};
+  if(v.k==='e'){if(!v.e)return{s:'e',q:'어떤 것인가요?',o:ETC.map((x,i)=>({v:i+1,l:x[1],p:x[0]}))};if(!v.z)return{s:'z',q:'크기는요?',o:ETC[v.e-1][3].map(x=>({v:x,l:x}))};return null}
+  if(!v.h)return{s:'h',q:'어떤 모양인가요?',o:Object.entries(SH).filter(([x])=>x!=='of'||v.k==='d').map(([v,x])=>({v,l:x[0],p:v}))};
+  if(!v.f)return{s:'f',q:'겉은 어떤가요?',o:Object.entries(SF).map(([v,x])=>({v,l:x[0],d:x[1],c:x[3]}))};
+  if(v.f==='c'&&!v.c)return{s:'c',q:'무슨 색인가요?',o:Object.entries(CO).map(([v,c])=>({v,l:v,c}))};
+  if(v.h!=='jt'&&!v.w)return{s:'w',q:v.h==='rd'?'넓은 쪽 폭은요?':'폭은 몇인가요?',n:1,o:W.filter(w=>v.h!=='rd'||w>100).map(w=>({v:w,l:w,t:(v.h==='rd'?'넓은 쪽 ':'폭 ')+w}))};
+  if(v.h==='rd'&&!v.w2)return{s:'w2',q:'좁은 쪽 폭은요?',n:1,o:W.filter(w=>w<v.w).map(w=>({v:w,l:w,t:'좁은 쪽 '+w}))};
+  if(v.h==='rd'&&!v.r)return{s:'r',q:'어느 쪽이 줄었나요?',o:[['S','양쪽'],['L','왼쪽'],['R','오른쪽']].map(([v,l])=>({v,l:l+'이 줄었음',t:l}))};
+  if(v.h!=='cv'&&!v.t)return{s:'t',q:'높이는요?',n:1,o:[50,70,100,150,200].map(h=>({v:h,l:h,t:'높이 '+h}))};
+  if((v.h==='st'||v.h==='cv')&&!v.l)return{s:'l',q:'길이는요?',n:1,o:[3000,2500,2000,1500,1200,600].map(h=>({v:h,l:h,t:'길이 '+h}))};return null}
+ function made(){const v=Object.fromEntries(s.a.map(x=>[x.s,x.v]));if(v.k==='e'){const e=ETC[v.e-1];return{p:e[0],k:e[1],n:v.z,c:e[2]+' '+v.z}}
+  const K=KIND[v.k],sf=v.f==='c'?'GI+'+v.c:SF[v.f][2],nm=(v.h==='st'?K[2]:K[1]+' '+SH[v.h][1]+(v.h==='rd'?`(${v.r})`:''))+`(${sf})`;const z=[v.w&&'W'+v.w+(v.h==='cv'?'F':''),v.w2&&'W'+v.w2].filter(Boolean).join('-');
+  return{p:v.h,k:K[0]+' '+SH[v.h][0],n:[v.w2?`폭 ${v.w}→${v.w2}`:v.w&&'폭 '+v.w,v.t&&'높이 '+v.t,v.l&&'길이 '+v.l,v.f==='c'?v.c:SF[v.f][0]].filter(Boolean).join(' · '),c:nm+' '+[z,v.t&&'H'+v.t,v.l&&'L'+v.l].filter(Boolean).join('*')}}
+ const say=(t,u)=>{s.msg={t,u};clearTimeout(tm);tm=setTimeout(()=>{s.msg=null;draw()},5000)};
+ const sheet=()=>{const x=s.it,h=stock(x.c);return `<div class="ov"><div class="sh"><div class="hi">${svg(x.p)}<div><b>${x.k}</b><span class="g">${x.n}</span><div class="cd">${x.c}</div></div></div>
+  <div class="nw"><span>지금 <strong>${h}</strong></span>＋ <b>${s.n}</b> ＝ <span><strong>${h+s.n}</strong> EA</span></div>
+  <div class="ad">${[1,5,10,50].map(n=>`<button data-p="${n}">+${n}</button>`).join('')}</div><div class="np">${[1,2,3,4,5,6,7,8,9,'지움',0,'←'].map(n=>`<button data-n="${n}">${n}</button>`).join('')}</div>
+  <div class="ws">${WHY.map((w,i)=>`<button class="${s.why===i?'on':''}" data-y="${i}">${w}</button>`).join('')}</div><button class="go" data-go="1" ${s.n?'':'disabled'}>${s.n?s.n+'개 재고에 넣기':'수량을 누르세요'}</button></div></div>`};
+ function draw(){const b=el.querySelector('.bd'),y=b?b.scrollTop:0,c=el.querySelector('.ch'),cx=c?c.scrollLeft:0;let body,pr='';
+  if(!B){const words=s.q.trim().split(/\s+/).filter(Boolean),hit=i=>words.every(w=>(i.k+i.n+i.c).toLowerCase().includes(w.toLowerCase()));const gs=(words.length?Object.values(SRC).flatMap(x=>x[1]):SRC[s.src][1]).map(([n,d,l])=>[n,d,l.filter(hit)]).filter(x=>x[2].length);
+   body=`<div class="ch">${Object.entries(SRC).map(([k,x])=>`<button data-s="${k}" class="${!words.length&&s.src===k?'on':''}">${x[0]}</button>`).join('')}</div><input class="f" placeholder="아는 것만 적기 (예: 엘보 300)" aria-label="아는 것만 적기" value="${s.q.replace(/"/g,'')}"><div class="ls">${gs.map(([n,d,l])=>`<div class="gr"><h3>${n}<span>${d}</span></h3>${l.map(i=>`<button class="it" data-i="${i.c}">${svg(i.p)}<div><b>${i.k}</b><small>${i.n}</small></div><i>+</i></button>`).join('')}</div>`).join('')||'<p class="g" style="text-align:center;margin:30px 0">맞는 품목이 없습니다.</p>'}<button class="no" data-f="1">여기 없어요 · 사진 찍어 보내기</button></div>`}
+  else{const q=step()||{q:'',o:[]};pr=`<div class="pr">${s.a.length?s.a.map((x,i)=>`<button data-b="${i}">${x.t}</button>`).join(''):'<span class="g">그림을 차례로 누르세요</span>'}</div>`;
+   body=`<div class="q">${q.q}</div><div class="t ${q.n?'n3':''}">${q.o.map((o,i)=>`<button data-o="${i}">${o.p?svg(o.p):''}${o.c?`<span class="sw" style="background:${o.c}"></span>`:''}${o.l}${o.d?`<small>${o.d}</small>`:''}</button>`).join('')}</div>${q.n?'<button class="no" style="margin-top:12px" data-z="1">다른 크기 · 숫자로 넣기</button>':''}<button class="no" style="margin-top:12px" data-f="1">모르겠어요 · 사진 찍어 보내기</button>`}
+  el.innerHTML=`<div class="s"><div class="hd"><button data-k="1" aria-label="뒤로">‹</button><b>재고 넣기</b>${B&&s.a.length?'<button class="x" data-r="1">처음부터</button>':''}</div>${pr}<div class="bd">${body}</div>${s.it?sheet():''}${s.msg?`<div class="ts"><span>${s.msg.t}</span>${s.msg.u?'<button data-u="1">되돌리기</button>':''}</div>`:''}</div>`;
+  el.querySelector('.bd').scrollTop=y;const c2=el.querySelector('.ch');if(c2)c2.scrollLeft=cx;const f=el.querySelector('.f');if(f)f.oninput=e=>{s.q=e.target.value;if(e.isComposing)return;draw();const g=el.querySelector('.f');g.focus();g.setSelectionRange(s.q.length,s.q.length)},f.addEventListener('compositionend',e=>{s.q=e.target.value;setTimeout(()=>{draw();el.querySelector('.f').focus()},0)})}
+ const openIt=x=>{s.it=x;s.n=0;s.why=s.src==='c'&&!B?2:0;s.msg=null};
+ el.onclick=e=>{const b=e.target.closest('button,.ov');if(!b)return;if(b.className==='ov'){if(e.target!==b)return;s.it=null;if(B)s.a.pop();draw();return}const d=b.dataset;
+  if(d.s){s.src=d.s;s.q='';top()}else if(d.i)openIt(Object.values(SRC).flatMap(x=>x[1]).flatMap(x=>x[2]).find(x=>x.c===d.i));
+  else if(d.o){const q=step(),o=q.o[d.o];s.a.push({s:q.s,v:o.v,t:o.t||o.l});top();if(!step())openIt(made())}
+  else if(d.z){const q=step(),v=parseInt(prompt(q.q+' 숫자로 넣으세요 (mm)')||'');if(v>0){s.a.push({s:q.s,v,t:{w:'폭 ',w2:'좁은 쪽 ',t:'높이 ',l:'길이 '}[q.s]+v});if(!step())openIt(made())}}
+  else if(d.b){s.a=s.a.slice(0,+d.b);top()}else if(d.r){s.a=[];top()}else if(d.k){if(s.it){s.it=null;if(B)s.a.pop()}else if(B)s.a.pop()}
+  else if(d.p)s.n=Math.min(9999,s.n+ +d.p);else if(d.n)s.n=d.n==='지움'?0:d.n==='←'?Math.floor(s.n/10):Math.min(9999,s.n*10+ +d.n);else if(d.y)s.why=+d.y;
+  else if(d.go){const c=s.it.c,n=s.n;mem[c]=stock(c)+n;s.last=[c,n];say(`${s.it.k} ${n}개 넣음`,1);s.it=null;s.a=[];top()}else if(d.u){mem[s.last[0]]-=s.last[1];say('되돌렸습니다.')}else if(d.f)say('사진과 수량을 사무실에 보내면 사무실이 품목을 정해 줍니다.');else return;draw()};
+ draw()}
+const ps=[...document.querySelectorAll('.ph')];phone(ps[0],0);phone(ps[1],1);
+document.getElementById('sw').onclick=e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#sw button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.col').forEach((c,i)=>c.classList.toggle('off',i!=b.dataset.w))};
+</script></body></html>

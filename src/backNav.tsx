@@ -28,6 +28,11 @@ export function closeAllLayers(){
  for(const e of [...stack].reverse())e.close();
 }
 
+// 폰 제목줄의 ‹ 단추(phone.tsx)가 쓰는 것: 지금 뒤로 갈 곳이 있는지, 뒤로 가기
+let goBackNow:(()=>void)|null=null,hasFallback=false;
+export const useCanGoBack=(tabs=false)=>useSyncExternalStore(subscribe,()=>stack.length>0||(tabs&&hasFallback));
+export const goBack=()=>goBackNow?.();
+
 export function BackButton({fallback}:{fallback?:(()=>void)|null}){
  const depth=useSyncExternalStore(subscribe,size);
  const back=()=>{
@@ -37,6 +42,7 @@ export function BackButton({fallback}:{fallback?:(()=>void)|null}){
  // 브라우저/태블릿 뒤로가기(버튼·밀기)를 누르면 MES 밖으로 나가지 않고 화면 안의 뒤로가기로 처리
  const backRef=useRef(back);
  backRef.current=back;
+ useEffect(()=>{goBackNow=()=>backRef.current();return()=>{goBackNow=null;};},[]);useEffect(()=>{hasFallback=!!fallback;emit();},[!!fallback]);
  useEffect(()=>{
   history.pushState({mesBackGuard:true},'');
   const onPop=()=>{history.pushState({mesBackGuard:true},'');backRef.current();};

@@ -1,3 +1,4 @@
+import {phoneHit,usePhoneQuery} from './phone';
 import React,{useEffect,useMemo,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {useBackLayer} from './backNav';
@@ -113,11 +114,12 @@ export default function StockBoard({db,canEdit,orders,lines,cancelled,onChanged,
  const lineById=useMemo(()=>new Map(lines.map(l=>[l.id,l])),[lines]);
  const orderById=useMemo(()=>new Map(orders.map(o=>[o.id,o])),[orders]);
  const has=(v:string,q:string)=>!q.trim()||v.toLowerCase().includes(q.trim().toLowerCase());
- const rows=items.filter(x=>(kind==='all'||x.kind===kind)&&(lvl==='all'||(lvl==='low'?level(x)!=='ok':level(x)==='ok'))&&(has(x.item_name,qName)||has(x.item_code||'',qName))&&has(x.spec,qSpec));
+ const pq=usePhoneQuery(),hitQ=(x:{item_name:string;spec:string;item_code?:string|null})=>phoneHit(pq,[x.item_name,x.spec,x.item_code]);
+ const rows=items.filter(x=>hitQ(x)&&(kind==='all'||x.kind===kind)&&(lvl==='all'||(lvl==='low'?level(x)!=='ok':level(x)==='ok'))&&(has(x.item_name,qName)||has(x.item_code||'',qName))&&has(x.spec,qSpec));
  useEffect(()=>{setPage(0);},[kind,lvl,qName,qSpec,tab,size]);
  const pg=Math.min(page,Math.max(0,Math.ceil(rows.length/size)-1)); // 목록이 줄면 마지막 페이지로
  const pageRows=rows.slice(pg*size,(pg+1)*size);
- const moveRows=moves.filter(m=>{const x=itemById.get(m.item_id);return !!x&&(kind==='all'||x.kind===kind)&&(has(x.item_name,qName)||has(x.item_code||'',qName))&&has(x.spec,qSpec);});
+ const moveRows=moves.filter(m=>{const x=itemById.get(m.item_id);return !!x&&hitQ(x)&&(kind==='all'||x.kind===kind)&&(has(x.item_name,qName)||has(x.item_code||'',qName))&&has(x.spec,qSpec);});
  const weekAgo=Date.now()-7*86400000;
  const weekIn=moves.filter(m=>m.move_type==='in'&&new Date(m.created_at).getTime()>=weekAgo).length;
  const weekOut=moves.filter(m=>m.move_type==='out'&&new Date(m.created_at).getTime()>=weekAgo).length;
@@ -180,7 +182,7 @@ export default function StockBoard({db,canEdit,orders,lines,cancelled,onChanged,
    {tab==='moves'&&<span className="sk-total">{`조회 ${moveRows.length}건${moves.length>=500?' (최근 500건)':''}`}</span>}
   </div>
   {tab==='stock'&&!loading&&rows.length>0&&<Pager top total={rows.length} page={pg} size={size} onPage={setPage} onSize={setSize}/>}
-  <div className="sk-table">{tab==='stock'?<table><thead><tr><th>구분</th><th>품목명</th><th>규격</th><th className="num">현재고</th><th className="num">예약<br/><small>작업지시분</small></th><th className="num">가용</th><th className="num">입고 예정<br/><small>구매 주문함</small></th><th className="num">안전재고</th><th>상태</th><th>최근 움직임</th></tr></thead>
+  <div className={'sk-table '+(tab==='stock'?'is-stock':'is-moves')}>{tab==='stock'?<table><thead><tr><th>구분</th><th>품목명</th><th>규격</th><th className="num">현재고</th><th className="num">예약<br/><small>작업지시분</small></th><th className="num">가용</th><th className="num">입고 예정<br/><small>구매 주문함</small></th><th className="num">안전재고</th><th>상태</th><th>최근 움직임</th></tr></thead>
    <tbody>{loading?<tr><td colSpan={10} className="sk-empty">불러오는 중…</td></tr>:!rows.length?<tr><td colSpan={10} className="sk-empty">{items.length?'조건에 맞는 품목이 없습니다.':canEdit?'등록된 재고 품목이 없습니다. 왼쪽 메뉴 "품목관리"에서 이카운트 품목을 재고 품목으로 등록하세요.':'등록된 재고 품목이 없습니다.'}</td></tr>:pageRows.map(x=><tr key={x.id} className={'sk-row'+(x.active?'':' is-off')} onClick={()=>setOpenItem(x.id)} title="상세 보기">
     <td><span className={'sk-kd '+(x.kind==='구매품'?'buy':'fg')}>{x.kind}</span></td><td><b>{x.item_name}</b>{!x.active&&<small> (사용 안 함)</small>}{x.item_code&&<small className="sk-sub sk-item-code">{x.item_code}</small>}</td><td className="sk-sub">{x.spec}</td>
     <td className="num"><span className="sk-big">{fmt(x.on_hand)}</span> <small>{x.unit}</small>{gauge(x)}</td><td className="num">{x.reserved?fmt(x.reserved):<small>—</small>}</td><td className="num"><b className={avail(x)<0?'sk-red':''}>{fmt(avail(x))}</b></td><td className="num">{incoming[x.id]?<b className="pr-incoming" style={{color:'#6d28d9'}} title="구매 메뉴에서 주문함 상태인데 아직 안 들어온 양">+{fmt(incoming[x.id])}</b>:<small>—</small>}</td><td className="num sk-sub">{fmt(x.safety_qty)}</td><td>{lv(x)}</td>
