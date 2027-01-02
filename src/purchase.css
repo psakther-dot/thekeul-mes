@@ -276,3 +276,4 @@
 .sk:not(#_) .pr-mk-q{margin:10px 0 0;font-size:14px}
 .sk:not(#_) .pr-edit-t th{white-space:nowrap}
 .sk:not(#_) .pr-edit-t select.pr-in,.sk:not(#_) .pr-edit-t .pr-mk-in{text-align:left;width:100%;min-width:110px}
+.sk:not(#_) .po-seal{display:flex;align-items:center;gap:8px}.sk:not(#_) .po-seal img{width:56px;height:56px;object-fit:contain;border:1px solid var(--sk-line);border-radius:8px;background:#fff}.sk:not(#_) .po-seal label{cursor:pointer}

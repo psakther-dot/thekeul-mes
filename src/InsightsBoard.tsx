@@ -5,6 +5,7 @@ import {isShipCode} from './shipCode';
 import {finishDue,type FinishKind,type FinishSent} from './finish';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {CheckCircle2,ClipboardList,Clock,Factory,ListChecks,PackageCheck,PackageOpen,RefreshCw,Send,Truck} from 'lucide-react';
+import WeatherCard from './WeatherCard';
 import './insightsBoard.css';
 
 // 운영 대시보드(2026-12-15 디자인 시안 적용, 공정 등록 폐지 후 흐름 기준)
@@ -134,6 +135,7 @@ export default function InsightsBoard({db,orders,lines,dispatches,ready,isShippe
  return <div className="ib">
   <div className="ib-head"><span>{today.replace(/-/g,'.')} 기준 · 작업지시서 완료 체크를 바탕으로 계산한 참고 지표</span><button type="button" className="secondary" onClick={onRefresh}><RefreshCw size={14}/> 새로고침</button></div>
   {/* 위쪽 숫자 카드 6개는 업무 진행 흐름과 겹쳐 뺌(2026-12-17 사용자 요청). 진행 발주서 칸 아래 빨간 "납기임박·지연 N건"도 뺌(2026-12-23 사용자 요청). kpis 목록은 참고용으로 둠 */}
+  <WeatherCard db={db}/>
 
   <div className="ib-row r2">
    <div className="ib-card"><div className="ib-h"><h3>업무 진행 흐름</h3></div>

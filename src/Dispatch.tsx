@@ -13,7 +13,7 @@ import './dispatchMore.css';
 // 출고관리(2026-12-23 사용자 선택: 전부 A, docs/mockup/dispatch-more.html). 발주서 조회 틀 + [표]/[날짜 칸] 바꾸기, 하위 메뉴 출고관리(2026-12-27 출고요청에서 이름 바꿈)·출고 현황
 // 접수 확인·출고완료·반려·반려 취소·요청 취소·삭제는 예전 main.tsx에 있던 것을 그대로 옮김(같은 DB 함수)
 type Order={id:string;order_no:string;customer:string;project:string};
-type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;order_qty:number;order_unit:string};
+type Line={id:string;order_id:string;line_no:number;item_name:string;spec:string;order_qty:number;order_unit:string;item_note?:string};
 type Change={id:number;kind:'edit'|'load'|'undo';changes:{label:string;before:string;after:string}[];reason:string;at:string;by:string};
 type Detail={changes:Change[];photos:Photo[];done_by?:string|null};
 type Day='all'|'today'|'tomorrow'|'week'|'late';
@@ -40,7 +40,7 @@ export default function DispatchBoard({db,view,start,dispatches,orders,lines,can
  const setMsg=(m:string)=>{onMessage('');setMsgRaw(m);};
  const canNote=canProcess||canRequest,isAdmin=role==='admin';
  const lineById=useMemo(()=>new Map(lines.map(l=>[l.id,l])),[lines]),orderById=useMemo(()=>new Map(orders.map(o=>[o.id,o])),[orders]);
- const linesOf=(d:DispatchRequest):PrintLine[]=>(d.dispatch_request_items||[]).map(i=>{const l=lineById.get(i.line_id),o=l&&orderById.get(l.order_id);return {line_id:i.line_id,qty:Number(i.qty),order_no:o?.order_no||'',customer:o?.customer||'',project:o?.project||'',line_no:l?.line_no||0,item_name:l?.item_name||'품목 정보 없음',spec:l?.spec||'',unit:l?.order_unit||'',order_qty:Number(l?.order_qty||0)};}).sort((a,b)=>a.order_no.localeCompare(b.order_no)||a.line_no-b.line_no);
+ const linesOf=(d:DispatchRequest):PrintLine[]=>(d.dispatch_request_items||[]).map(i=>{const l=lineById.get(i.line_id),o=l&&orderById.get(l.order_id);return {line_id:i.line_id,qty:Number(i.qty),order_no:o?.order_no||'',customer:o?.customer||'',project:o?.project||'',line_no:l?.line_no||0,item_name:l?.item_name||'품목 정보 없음',spec:l?.spec||'',unit:l?.order_unit||'',order_qty:Number(l?.order_qty||0),note:l?.item_note||''};}).sort((a,b)=>a.order_no.localeCompare(b.order_no)||a.line_no-b.line_no);
  const all=useMemo(()=>dispatches.map(d=>{const ls=linesOf(d);return {d,ls,no:uniq(ls.map(l=>l.order_no)).join(', '),cust:uniq(ls.map(l=>l.customer)).join(' / '),proj:uniq(ls.map(l=>l.project)).join(' / '),go:goDay(d,today),late:lateDays(d,today)};}),[dispatches,lineById,orderById,today]);// eslint-disable-line react-hooks/exhaustive-deps
  type Row=(typeof all)[number];
  const checkN=all.filter(r=>needsInfo(r.d)&&r.d.status==='dispatched').length;

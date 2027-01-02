@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {loadCompany,openPrintWindow} from './PurchaseOrder';
-import {fetchPrices,invoiceHtml,loadSheetHtml,writeDispatchPrint,type PrintDoc,type PrintLine} from './dispatchPrint';
+import {loadCompany,loadSeal,openPrintWindow} from './PurchaseOrder';
+import {HALF_ROWS,byCustomer,drawDispatchPreview,fetchPrices,invoiceHtml,invoiceSize,loadSheetHtml,noteKey,writeDispatchPrint,type InvoiceSize,type PrintDoc,type PrintLine} from './dispatchPrint';
 import {CARRY_METHODS,PARCEL_TYPES,POWDER_PLACE,dayWord,hasTime,isCarry,methodName,needsInfo,ymdIso,type DispatchMethod,type DispatchRequest} from './dispatchTypes';
 
 // 출고관리 창 모음(2026-12-23 사용자 선택, docs/mockup/dispatch-more.html 1·2·3·5·6·7번). 창 모양은 재고·구매와 같은 sk-pop
@@ -228,16 +228,37 @@ export function PhotoPanel({db,id,photos,canAdd,isAdmin,onChanged}:{db:SupabaseC
 
 // 1. 인쇄
 export function PrintDialog({db,docs,canInvoice,onClose}:{db:SupabaseClient;canInvoice:boolean;docs:PrintDoc[];onClose:()=>void}){
- const[kind,setKind]=useState<'inv'|'load'>(canInvoice?'inv':'load');const[money,setMoney]=useState(true);const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
- const[data,setData]=useState<{company:Awaited<ReturnType<typeof loadCompany>>;prices:Awaited<ReturnType<typeof fetchPrices>>}|null>(null);
- useEffect(()=>{let live=true;void Promise.all([loadCompany(db),fetchPrices(db,[...new Set(docs.flatMap(x=>x.lines.map(l=>l.line_id)))])]).then(([company,prices])=>{if(live)setData({company,prices});});return()=>{live=false;};},[db]);// eslint-disable-line react-hooks/exhaustive-deps
+ const[kind,setKind]=useState<'inv'|'load'>(canInvoice?'inv':'load');const[money,setMoney]=useState(false);const[size,setSize]=useState<InvoiceSize>('auto');const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
+ // 적요는 사내 메모가 섞여 있어 처음에는 모두 빼 둠. 미리보기에는 줄을 그어 보이고, 눌러서 한 줄씩 넣음
+ const noteAll=useMemo(()=>docs.flatMap(x=>x.lines.filter(l=>l.note?.trim()).map(l=>noteKey(x,l))),[docs]);const[notes,setNotes]=useState<ReadonlySet<string>>(()=>new Set());
+ const[data,setData]=useState<{company:Awaited<ReturnType<typeof loadCompany>>;prices:Awaited<ReturnType<typeof fetchPrices>>;seal:string}|null>(null);
+ useEffect(()=>{let live=true;void Promise.all([loadCompany(db),fetchPrices(db,[...new Set(docs.flatMap(x=>x.lines.map(l=>l.line_id)))]),canInvoice?loadSeal(db):'']).then(([company,prices,seal])=>{if(live)setData({company,prices,seal});});return()=>{live=false;};},[db]);// eslint-disable-line react-hooks/exhaustive-deps
+ const kinds=docs.flatMap(x=>byCustomer(x.lines).map(g=>invoiceSize(g.ls.length,size))),nHalf=kinds.filter(k=>k==='half').length,nFull=kinds.length-nHalf,tooMany=size==='half'&&docs.some(x=>byCustomer(x.lines).some(g=>g.ls.length>HALF_ROWS));
  const has=!!data&&Object.values(data.prices).some(p=>p.unit_price||p.amount);
- function print(){if(!data)return;setBusy(true);const w=openPrintWindow();const body=docs.map(x=>kind==='inv'?invoiceHtml(x,data.company,money&&has?data.prices:null):loadSheetHtml(x)).join('');
-  if(!writeDispatchPrint(w,(kind==='inv'?'거래명세서 ':'상차표 ')+titleOf(docs[0].lines),body)){setErr('인쇄 창이 막혔습니다. 브라우저에서 팝업을 허용해 주세요.');setBusy(false);return;}onClose();}
- return <Pop title="🖨 인쇄" sub={docs.length>1?`출고요청 ${docs.length}건`:titleOf(docs[0].lines)} onClose={onClose} busy={busy} foot={<><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onClose}>취소</button><button type="button" className="sk-btn pri" disabled={!data||busy} onClick={print}>{data?'인쇄':'불러오는 중…'}</button></>}>
-  <div className="dsp-pick" role="group" aria-label="무엇을 인쇄할까요">{([['inv','거래명세서','거래처에 주는 종이 · 서명 칸'],['load','상차표','실을 때 보는 종이 · 큰 글씨']] as const).filter(x=>canInvoice||x[0]!=='inv').map(([k,t,s])=><button key={k} type="button" className={kind===k?'on':''} aria-pressed={kind===k} onClick={()=>setKind(k)}><b>{t}</b><small>{s}</small></button>)}</div>
-  {kind==='inv'&&<div className="dsp-chips" role="group" aria-label="금액"><button type="button" className={'shipment-status-pill'+(money&&has?' active':'')} aria-pressed={money&&has} disabled={!has} onClick={()=>setMoney(true)}>금액 넣기</button><button type="button" className={'shipment-status-pill'+(!money||!has?' active':'')} aria-pressed={!money||!has} onClick={()=>setMoney(false)}>금액 빼기</button>{data&&!has&&<small className="sk-sub">등록된 단가가 없거나 단가를 볼 권한이 없습니다.</small>}</div>}
-  {kind==='inv'&&data&&!data.company.name&&<p className="sk-warn">우리 회사 정보가 비어 있습니다. 구매 → 구매발주서의 [회사 정보]에서 한 번 넣으세요.</p>}
-  {err&&<p className="sk-warn" role="alert">{err}</p>}
+ const html=(preview:boolean)=>!data?'':docs.map(x=>kind==='inv'?invoiceHtml(x,data.company,money&&has?data.prices:null,size,data.seal,notes,preview):loadSheetHtml(x)).join('');
+ const frame=useRef<HTMLIFrameElement>(null);const[ready,setReady]=useState(false);const close=useRef(onClose);close.current=onClose;
+ const body=html(true);
+ useEffect(()=>{const f=frame.current;if(!f||!body||!ready)return;const draw=()=>{if(f.contentDocument)drawDispatchPreview(f.contentDocument,body,kind,f.clientWidth-16);};draw();const o=new ResizeObserver(draw);o.observe(f);return()=>o.disconnect();},[body,kind,ready]);
+ useEffect(()=>{const d=frame.current?.contentDocument;if(!d)return;
+  const click=(e:MouseEvent)=>{const t=e.target as Element|null,one=t?.closest?.('[data-note]')?.getAttribute('data-note');
+   if(one)setNotes(p=>{const n=new Set(p);if(!n.delete(one))n.add(one);return n;});else if(t?.closest?.('[data-note-all]'))setNotes(p=>new Set(p.size?[]:noteAll));};
+  const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close.current();};
+  d.addEventListener('click',click);d.addEventListener('keydown',key);return()=>{d.removeEventListener('click',click);d.removeEventListener('keydown',key);};},[noteAll,ready]);
+ function print(){if(!data)return;setBusy(true);const w=openPrintWindow();
+  if(!writeDispatchPrint(w,(kind==='inv'?'거래명세서 ':'상차표 ')+titleOf(docs[0].lines),html(false),kind)){setErr('인쇄 창이 막혔습니다. 브라우저에서 팝업을 허용해 주세요.');setBusy(false);return;}onClose();}
+ const pill=(t:string,on:boolean,go:()=>void,off=false)=><button key={t} type="button" className={'shipment-status-pill'+(on?' active':'')} aria-pressed={on} disabled={off} onClick={go}>{t}</button>;
+ return <Pop className="dsp-prt" title="🖨 인쇄" sub={docs.length>1?`출고요청 ${docs.length}건`:titleOf(docs[0].lines)} onClose={onClose} busy={busy} foot={<><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onClose}>취소</button><button type="button" className="sk-btn pri" disabled={!data||busy} onClick={print}>{data?'인쇄':'불러오는 중…'}</button></>}>
+  <div className="dsp-prt-opt">
+   <div className="dsp-pick" role="group" aria-label="무엇을 인쇄할까요">{([['inv','거래명세서','거래처용'],['load','상차표','싣는 사람용']] as const).filter(x=>canInvoice||x[0]!=='inv').map(([k,t,s])=><button key={k} type="button" className={kind===k?'on':''} aria-pressed={kind===k} onClick={()=>setKind(k)}><b>{t}</b><small>{s}</small></button>)}</div>
+   {kind==='inv'&&<>
+    <div className="dsp-prt-g" role="group" aria-label="양식"><h4>양식</h4><div className="dsp-chips">{([['auto','자동'],['half','두 장짜리'],['full','한 장짜리']] as const).map(([k,t])=>pill(t,size===k,()=>setSize(k)))}</div>
+     <small className="sk-sub">{size==='auto'?`${HALF_ROWS}품목까지 두 장짜리, 넘으면 한 장짜리 → ${kinds.length===1?(nHalf?'두 장짜리로 인쇄':'한 장짜리로 인쇄'):[nHalf&&`두 장짜리 ${nHalf}건`,nFull&&`한 장짜리 ${nFull}건`].filter(Boolean).join(', ')}`:size==='half'?'A4 한 장에 똑같은 것 2개, 가운데를 잘라서 씀'+(tooMany?` · ${HALF_ROWS}품목이 넘으면 다음 종이로 이어짐`:''):'A4 한 장에 1개'}</small></div>
+    <div className="dsp-prt-g" role="group" aria-label="금액"><h4>금액</h4><div className="dsp-chips">{pill('금액 넣기',money&&has,()=>setMoney(true),!has)}{pill('금액 빼기',!money||!has,()=>setMoney(false))}</div>{data&&!has&&<small className="sk-sub">등록된 단가가 없거나 단가를 볼 권한이 없습니다.</small>}</div>
+    <div className="dsp-prt-g" role="group" aria-label="적요"><h4>적요</h4>{noteAll.length?<><div className="dsp-chips">{pill('모두 넣기',notes.size===noteAll.length,()=>setNotes(new Set(noteAll)))}{pill('모두 빼기',!notes.size,()=>setNotes(new Set()))}</div>
+     <small className="sk-sub">적요 {noteAll.length}개 중 <b>{notes.size}개 인쇄</b>. 종이의 적요 칸을 누르면 그 줄만 넣거나 뺍니다. 줄 그은 적요는 인쇄되지 않습니다.</small></>:<small className="sk-sub">이 건에는 적요가 없습니다.</small>}</div></>}
+   {kind==='inv'&&data&&!data.company.name&&<p className="sk-warn">우리 회사 정보가 비어 있습니다. 구매 → 구매발주서의 [회사 정보]에서 한 번 넣으세요.</p>}
+   {err&&<p className="sk-warn" role="alert">{err}</p>}
+  </div>
+  <div className="dsp-prt-view">{!data&&<p className="sk-sub">미리보기를 불러오는 중…</p>}{/* srcDoc에 doctype이 있어야 인쇄 창과 글자 크기가 같음 */}<iframe ref={frame} title="인쇄 미리보기" srcDoc="<!DOCTYPE html><html lang='ko'><head></head><body></body></html>" onLoad={()=>setReady(true)}/></div>
  </Pop>;
 }

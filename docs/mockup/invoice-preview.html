@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>거래명세서 미리보기 시안</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef1f6;font-family:"Malgun Gothic","Noto Sans KR",sans-serif;color:#1e293b;font-size:14px}
+.top{max-width:1180px;margin:0 auto;padding:26px 20px 0}.top h1{font-size:22px;margin:0 0 6px}.top p{margin:0;color:#64748b}
+section{max-width:1180px;margin:0 auto;padding:30px 20px}section>h2{font-size:18px;margin:0 0 4px}section>h2 em{font-style:normal;font-size:12px;background:#2f6bff;color:#fff;border-radius:999px;padding:3px 9px;margin-left:8px;vertical-align:2px}section>p{margin:0 0 14px;color:#64748b}
+.bg{background:#8d95a5;border-radius:14px;padding:26px;display:flex;justify-content:center}
+.pop{background:#fff;border-radius:14px;box-shadow:0 20px 50px #0005;width:100%;display:flex;flex-direction:column;overflow:hidden}
+.ph{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #e8ecf2}.ph b{font-size:17px}.ph small{color:#64748b}.ph span{margin-left:auto;border:1px solid #e2e8f0;border-radius:8px;padding:4px 9px}
+.pf{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid #e8ecf2;background:#fafbfd}
+button{font:inherit;cursor:pointer}.btn{border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:8px 16px;font-weight:700}.btn.pri{background:#2f6bff;border-color:#2f6bff;color:#fff}
+.g{margin-bottom:16px}.g>label{display:block;font-weight:700;font-size:12.5px;color:#475569;margin-bottom:6px}.g small{display:block;color:#64748b;margin-top:6px;line-height:1.5}
+.pill{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:999px;padding:7px 14px;font-weight:700;font-size:13px;margin:0 4px 4px 0}.pill.on{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.view{background:#dfe4ec;overflow:auto;padding:16px}.a .pb{display:grid;grid-template-columns:270px 1fr}.a .opt{padding:18px;border-right:1px solid #e8ecf2}.a .view,.c .view{height:640px}
+.b .pop{max-width:800px}.b .opt{display:flex;flex-wrap:wrap;gap:4px 22px;padding:12px 18px;border-bottom:1px solid #e8ecf2}.b .g{margin:0;display:flex;align-items:center;gap:8px}.b .g>label{margin:0}.b .g small{display:none}.b .view{height:600px}
+.c .pop{max-width:940px}.c .opt{display:flex;flex-wrap:wrap;gap:4px 22px;padding:12px 18px}.c .g{margin:0;display:flex;align-items:center;gap:8px}.c .g>label{margin:0}.c .g small{display:none}.c .tip{background:#eef4ff;color:#1d4ed8;padding:9px 18px;font-weight:700;font-size:13px}
+.zoom{zoom:.86}.b .zoom{zoom:.92}.c .zoom{zoom:1}
+.sheet{background:#fff;width:794px;margin:0 auto 14px;padding:0 34px;box-shadow:0 2px 10px #0003;font-size:12px;color:#111}
+.iv{padding:34px 0 30px}.half .iv:first-child{border-bottom:1px dashed #999}
+.iv table{border-collapse:collapse;width:100%;table-layout:fixed}.iv th,.iv td{border:1px solid #888;height:19px;padding:0 4px;text-align:left;white-space:nowrap;overflow:hidden}.iv th{text-align:center}.iv .bk th,.iv .bk td{border:1.3px solid #111;height:23px}.iv .r{text-align:right}
+.hd{display:grid;grid-template-columns:330px 1fr;gap:12px;margin-bottom:11px}.hd h3{text-align:center;font-size:27px;text-decoration:underline;text-underline-offset:4px;margin:14px 0 17px}.cu{border:1.3px solid #111;height:38px;display:grid;place-items:center;font-size:14px}.gap{margin-bottom:11px}.sum{margin-top:6px}
+.c .nt{cursor:pointer;background:#f4f8ff;outline:1px dashed #93b4ff;outline-offset:-2px}.c .nt:hover{background:#dbe7ff}.c .nt.off{color:#b6bfcc;text-decoration:line-through;background:#fff}.c th.nh{cursor:pointer;background:#dbe7ff;color:#1d4ed8}
+@media(max-width:820px){.a .pb{grid-template-columns:1fr}.a .opt{border-right:0;border-bottom:1px solid #e8ecf2}.bg{padding:10px}}
+</style></head><body>
+<div class="top"><h1>거래명세서 미리보기 시안 3개</h1><p>버튼을 직접 눌러 보세요. 종이가 바로 바뀝니다. 회사·품목은 모두 가짜입니다.</p></div>
+<section class="a"><h2>A. 왼쪽에서 고르고, 오른쪽에서 보기 <em>추천</em></h2><p>고르는 칸과 종이가 나란히 있어, 누르면서 바로 비교됩니다.</p><div class="bg"><div class="pop" id="A"></div></div></section>
+<section class="b"><h2>B. 위에서 고르고, 아래에서 보기</h2><p>팝업이 덜 넓습니다. 버튼은 위에 한 줄, 종이는 아래에 나옵니다.</p><div class="bg"><div class="pop" id="B"></div></div></section>
+<section class="c"><h2>C. 종이에서 적요를 한 줄씩 골라 빼기</h2><p>종이의 적요 칸을 누르면 그 줄만 빠집니다. 다시 누르면 들어갑니다. 거래처에 보여도 되는 적요만 남길 수 있습니다.</p><div class="bg"><div class="pop" id="C"></div></div></section>
+<script>
+const L=[['CABLE TRAY(H.D.G)','W500*H100',150,'M',12500,'W139.6 코일 1EA'],['C/T JOINT CONN(H.D.G)','H100',100,'EA',900,''],['SHANK BOLT/NUT','3/8"',1000,'SET',120,'현장 1층에 하차'],['BONDING JUMPER(AL)','14SQ*250L',50,'EA',1500,'재고에서 사용']];
+const n=x=>x.toLocaleString('ko-KR');
+function init(id){
+ const s={size:'auto',money:false,note:id==='C',off:{}},el=document.getElementById(id);
+ const paper=()=>{const half=s.size!=='full',rows=half?12:34,m=s.money,sup=L.reduce((t,l)=>t+l[2]*l[4],0);
+  const body=Array.from({length:rows},(_,i)=>{const l=L[i];if(!l)return `<tr>${'<td></td>'.repeat(m?7:5)}</tr>`;const off=s.off[i];
+   const note=id==='C'?(l[5]?`<td class="nt${off||!s.note?' off':''}" data-n="${i}" title="눌러서 넣기/빼기">${l[5]}</td>`:'<td></td>'):`<td>${s.note?l[5]:''}</td>`;
+   return `<tr><td>${i+1}</td><td>${l[0]}</td><td>${l[1]}</td><td class="r">${n(l[2])}${l[3]}</td>${m?`<td class="r">${n(l[4])}</td><td class="r">${n(l[2]*l[4])}</td>`:''}${note}</tr>`;}).join('');
+  const one=`<div class="iv"><div class="hd"><div><h3>거래명세서</h3><div class="cu">가나전기</div></div><table class="bk"><colgroup><col style="width:22px"><col style="width:96px"><col><col style="width:50px"><col style="width:100px"></colgroup><tr><th rowspan="4">공<br>급<br>자</th><th>발주번호</th><td>270102-1</td><th>TEL</th><td>031-000-0000</td></tr><tr><th>사업자등록번호</th><td>000-00-00000</td><th>성명</th><td>홍길동</td></tr><tr><th>상호</th><td colspan="3">주식회사 가나이엔지</td></tr><tr><th style="height:38px">주소</th><td colspan="3">경기도 가나시 다라면 마바산단1길 1</td></tr></table></div>
+<table class="bk gap"><colgroup><col style="width:84px"><col><col style="width:76px"><col style="width:220px"></colgroup><tr><th>프로젝트명</th><td>가나 물류센터 신축공사</td><th>출하일</th><td>2027/01/02</td></tr><tr><th>납품지주소</th><td colspan="3"><b>경기도 가나시 다라동 20-25 현장 1번 게이트</b></td></tr></table>
+<table><colgroup><col style="width:34px"><col><col style="width:${m?130:200}px"><col style="width:${m?70:92}px">${m?'<col style="width:60px"><col style="width:80px">':''}<col style="width:${m?100:120}px"></colgroup><tr><th>순번</th><th>품목명</th><th>규격</th><th>${m?'수량':'수량(단위포함)'}</th>${m?'<th>단가</th><th>금액</th>':''}<th ${id==='C'?'class="nh" data-all="1" title="모두 넣기/빼기"':''}>적요${id==='C'?' ⇅':''}</th></tr>${body}</table>
+<table class="bk sum"><tr><th>수량</th><td class="r">1,300</td>${m?`<th>공급가</th><td class="r">${n(sup)}</td><th>부가세</th><td class="r">${n(sup/10)}</td><th>합계</th><td class="r"><b>${n(sup*1.1)}</b></td>`:''}<th>인수</th><td class="r">인</td></tr></table></div>`;
+  return `<div class="zoom"><div class="sheet ${half?'half':''}">${half?one+one:one}</div></div>`;};
+ const P=(k,v,t)=>`<button class="pill${s[k]===v?' on':''}" data-k="${k}" data-v='${JSON.stringify(v)}'>${t}</button>`;
+ const draw=()=>{const old=el.querySelector('.view'),top=old?old.scrollTop:0;
+  const opt=`<div class="opt"><div class="g"><label>양식</label><div>${P('size','auto','자동')}${P('size','half','두 장짜리')}${P('size','full','한 장짜리')}</div><small>12품목까지 두 장짜리, 넘으면 한 장짜리</small></div><div class="g"><label>금액</label><div>${P('money',true,'넣기')}${P('money',false,'빼기')}</div></div>${id==='C'?'':`<div class="g"><label>적요</label><div>${P('note',true,'넣기')}${P('note',false,'빼기')}</div><small>적요가 있는 품목 3개</small></div>`}</div>`;
+  el.innerHTML=`<div class="ph"><b>🖨 거래명세서 인쇄</b><small>270102-1 가나전기</small><span>✕</span></div>${id==='A'?`<div class="pb">${opt}<div class="view">${paper()}</div></div>`:opt+(id==='C'?'<div class="tip">파란 적요 칸을 누르면 그 줄만 빠집니다. "적요 ⇅"를 누르면 모두 바뀝니다.</div>':'')+`<div class="view">${paper()}</div>`}<div class="pf"><button class="btn">취소</button><button class="btn pri">인쇄</button></div>`;
+  el.querySelector('.view').scrollTop=top;};
+ el.addEventListener('click',e=>{const p=e.target.closest('[data-k]'),nt=e.target.closest('[data-n]'),all=e.target.closest('[data-all]');if(p)s[p.dataset.k]=JSON.parse(p.dataset.v);else if(nt){if(!s.note){s.note=true;L.forEach((_,i)=>s.off[i]=true);}s.off[nt.dataset.n]=!s.off[nt.dataset.n];}else if(all){const any=s.note&&L.some((l,i)=>l[5]&&!s.off[i]);s.off={};s.note=!any;}else return;draw();});
+ draw();
+}
+['A','B','C'].forEach(init);
+</script></body></html>

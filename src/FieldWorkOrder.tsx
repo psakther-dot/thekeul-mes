@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import './fieldWorkOrder.css';
 import './workOrderList.css';
 import {useBackLayer} from './backNav';
+import {openTaskDialog} from './alarm';
 import ManagerPills,{managerLabel,managerMatch,type ManagerFilter} from './ManagerPills';
 import {isShipCode} from './shipCode';
 import type {SupabaseClient} from '@supabase/supabase-js';
@@ -567,7 +568,7 @@ export default function FieldWorkOrder(props:Props){
    <button type="button" className="fw-modal-close" aria-label="작업지시서 상세 닫기" title="닫기" disabled={busy} onClick={()=>setOrderId('')}>✕</button>
    {!dm&&workerBar}
   <div className="fw-paper">
-   <div className="fw-paper-nav"><button type="button" className={'secondary fw-full-toggle'+(full?' is-on':'')} aria-pressed={full} onClick={()=>setFullMode(!full)}>{full?'전체화면 끄기':'⛶ 전체화면'}</button>{canPrint&&<button type="button" className="secondary fw-print" onClick={printOrder} title={dm?'작업지시서를 인쇄합니다':'지금 보고 있는 공정 기준으로 작업지시서를 인쇄합니다'}>🖨 인쇄</button>}</div>
+   <div className="fw-paper-nav"><button type="button" className={'secondary fw-full-toggle'+(full?' is-on':'')} aria-pressed={full} onClick={()=>setFullMode(!full)}>{full?'전체화면 끄기':'⛶ 전체화면'}</button><button type="button" className="secondary" title="이 작업지시서에 대해 직원에게 업무요청 보내기" onClick={()=>openTaskDialog({id:order.id,order_no:order.order_no,customer:order.customer||''})}>🙋 업무요청</button>{canPrint&&<button type="button" className="secondary fw-print" onClick={printOrder} title={dm?'작업지시서를 인쇄합니다':'지금 보고 있는 공정 기준으로 작업지시서를 인쇄합니다'}>🖨 인쇄</button>}</div>
    <div className="fw-title"><span><b>TK</b> 더클이엔지</span><strong>작업지시서</strong><span>{order.order_no}</span></div>
    {/* 위쪽 표(2026-12-21 사용자 선택 시안 1, docs/mockup/workorder-detail.html): 펼치기 없이 담당자·현장주소·운임을 바로, 납기는 늦으면 빨강+N일 지남, 특이사항 줄은 노랗게 */}
    {(()=>{const dd=order.due_date?Math.round((new Date(order.due_date+'T00:00:00').getTime()-new Date(new Date().toDateString()).getTime())/86400000):null;return <table className="fw-paper-meta"><colgroup><col style={{width:'12%'}}/><col style={{width:'38%'}}/><col style={{width:'12%'}}/><col/></colgroup><tbody>

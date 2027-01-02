@@ -8,7 +8,7 @@ import type {PurchaseRow} from './Purchase';
 // 이메일은 PC 메일 프로그램을 받는 사람·제목·내용이 채워진 채로 연다(PDF는 직접 붙임). MES는 보낸 방법·시각만 기록.
 // DB: supabase/migrations/20261222120000_purchase_order.sql
 export type Vendor={id:string;cust_cd:string|null;name:string;contact:string;phone:string;fax:string;email:string;memo:string;last_at:string|null;active?:boolean;po_count?:number};
-export type Company={name?:string;biz_no?:string;address?:string;phone?:string;fax?:string;email?:string;person?:string};
+export type Company={ceo?:string;name?:string;biz_no?:string;address?:string;phone?:string;fax?:string;email?:string;person?:string};
 export type PoItem={id:string;order_no:string;item_name:string;spec:string;unit:string;qty:number;unit_price:number|null;received_qty:number;status:string};
 export type PurchaseOrder={id:string;po_no:string;vendor_id:string|null;vendor_name:string;vendor_contact:string;vendor_fax:string;vendor_email:string;deliver_date:string|null;deliver_place:string;note:string;send_method:'fax'|'email'|'print';send_count:number;sent_at:string;sender:string;created_at:string;items:PoItem[]};
 type Method='fax'|'email'|'print';
@@ -178,15 +178,25 @@ export function PurchaseOrderDialog({db,picked,vendors,company,onVendorsChanged,
 // 회사 정보(문서 아래)
 function CompanyForm({db,initial,onSaved,onCancel}:{db:SupabaseClient;initial:Company;onSaved:(c:Company)=>void;onCancel:()=>void}){
  const[c,setC]=useState<Company>(initial);const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
+ const[seal,setSeal]=useState<string|null>(null);const[sealNew,setSealNew]=useState(false);/* null = 아직 불러오는 중 */
+ useEffect(()=>{let live=true;void loadSeal(db).then(s=>{if(live)setSeal(p=>p??s);});return()=>{live=false;};},[db]);
  const f=(k:keyof Company,label:string,ph?:string)=><div className="po-f"><label>{label}</label><input value={c[k]||''} placeholder={ph} onChange={e=>setC(p=>({...p,[k]:e.target.value}))}/></div>;
- async function save(){setBusy(true);setErr('');const {error}=await db.rpc('save_mes_purchase_company',{p:c});setBusy(false);if(error){setErr(error.message);return;}onSaved(c);}
+ async function save(){setBusy(true);setErr('');const {error}=await db.rpc('save_mes_purchase_company',{p:c});let bad=error?.message||'';if(!bad&&sealNew){const r=await db.rpc('save_mes_company_seal',{p_image:seal||null});if(r.error)bad='도장 저장 실패: '+r.error.message;}setBusy(false);if(bad){setErr(bad);return;}onSaved(c);}
  return <div className="sk-ov" role="presentation" onClick={()=>!busy&&onCancel()}><div className="sk-pop is-form" role="dialog" aria-modal="true" aria-label="회사 정보" onClick={e=>e.stopPropagation()}>
   <div className="sk-pop-h"><h3>회사 정보</h3><span className="sk-sub">구매발주서·거래명세서에 찍히는 우리 회사 정보</span><button type="button" className="sk-x" onClick={onCancel} aria-label="닫기">✕</button></div>
-  <div className="sk-pop-b"><div className="po-row">{f('name','상호')}{f('biz_no','사업자번호')}</div>{f('address','주소')}<div className="po-row">{f('phone','전화')}{f('fax','팩스')}</div><div className="po-row">{f('person','구매 담당')}{f('email','이메일')}</div>{err&&<p className="sk-warn">{err}</p>}</div>
+  <div className="sk-pop-b"><div className="po-row">{f('name','상호')}{f('biz_no','사업자번호')}</div>{f('ceo','대표자 성명')}{f('address','주소')}<div className="po-row">{f('phone','전화')}{f('fax','팩스')}</div><div className="po-row">{f('person','구매 담당')}{f('email','이메일')}</div><div className="po-f"><label>도장 (거래명세서에 찍힘)</label><div className="po-seal">{seal?<img src={seal} alt="도장"/>:<small className="sk-sub">{seal==null?'불러오는 중…':'없음'}</small>}<label className="sk-btn sm">그림 고르기<input type="file" accept="image/*" hidden disabled={busy} onChange={e=>{const x=e.target.files?.[0];e.target.value='';if(x)void shrinkImage(x).then(s=>{setSeal(s);setSealNew(true);setErr('');},er=>setErr((er as Error).message));}}/></label>{seal&&<button type="button" className="sk-btn sm" disabled={busy} onClick={()=>{setSeal('');setSealNew(true);}}>지우기</button>}</div></div>{err&&<p className="sk-warn">{err}</p>}</div>
   <div className="sk-pop-f"><span className="sk-fill"/><button type="button" className="sk-btn" onClick={onCancel} disabled={busy}>취소</button><button type="button" className="sk-btn pri" onClick={()=>void save()} disabled={busy}>{busy?'저장 중…':'저장'}</button></div>
  </div></div>;
 }
 
+// 도장 그림(2027-01-02 사용자 요청, 20270102090000_company_seal): 거래명세서 공급자 칸에 찍힘. 작은 PNG로 줄여 저장
+export async function loadSeal(db:SupabaseClient):Promise<string>{const {data}=await db.rpc('get_mes_company_seal');return typeof data==='string'?data:'';}
+async function shrinkImage(f:File){
+ const url=URL.createObjectURL(f);
+ try{const im=new Image();await new Promise<void>((ok,no)=>{im.onload=()=>ok();im.onerror=()=>no(new Error('그림 파일을 열 수 없습니다.'));im.src=url;});
+  const r=Math.min(1,320/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*r));c.height=Math.max(1,Math.round(im.height*r));c.getContext('2d')!.drawImage(im,0,0,c.width,c.height);return c.toDataURL('image/png');
+ }finally{URL.revokeObjectURL(url);}
+}
 // 발주서 탭: 보낸 구매발주서 기록, 다시 보내기, 회사 정보
 // 구매발주서 목록 불러오기(목록 탭·상세 팝업 같이 씀)
 export async function fetchPurchaseOrders(db:SupabaseClient):Promise<{list:PurchaseOrder[];error?:string}>{

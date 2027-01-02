@@ -1,6 +1,6 @@
 import './navMenu.css';
 // 왼쪽 메뉴 묶음(2026-12-27 사용자 선택 시안 A+B 2번, docs/mockup/side-menu.html): 제목(발주서·생산·출하·판매·구매·재고)을 누르면 접힌다.
-// 운영 대시보드는 맨 위에 따로, 어느 묶음에도 없는 메뉴는 "더보기"로 간다.
+// 운영 대시보드·업무요청은 맨 위에 따로, 어느 묶음에도 없는 메뉴는 "더보기"로 간다.
 export type NavGroup={id:string;name:string;tabs:string[]};
 const GROUPS:NavGroup[]=[
  {id:'order',name:'발주서',tabs:['order_import','lookup']},
@@ -16,7 +16,7 @@ export function navLayout(tabs:string[],order:string[]|null):{top:string[];group
  const sort=(l:string[])=>[...l].sort((a,b)=>rank(a)-rank(b));
  const groups=GROUPS.map(g=>({...g,tabs:sort(g.tabs.filter(t=>tabs.includes(t)))})).filter(g=>g.tabs.length);
  groups.sort((a,b)=>rank(a.tabs[0])-rank(b.tabs[0]));
- return {top:tabs.filter(t=>t==='insights'),groups,more:sort(tabs.filter(t=>t!=='insights'&&!groupOf(t)))};
+ return {top:['insights','tasks'].filter(t=>tabs.includes(t)),groups,more:sort(tabs.filter(t=>t!=='insights'&&t!=='tasks'&&!groupOf(t)))};
 }
 export const navFlat=(n:{top:string[];groups:NavGroup[];more:string[]})=>[...n.top,...n.groups.flatMap(g=>g.tabs),...n.more];
 // 접어 둔 묶음(이 브라우저에 기억). 처음에는 구매·재고만 접혀 있다.
