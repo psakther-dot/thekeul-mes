@@ -1,4 +1,4 @@
--- 운영 DB 반영 묶음 (2026-12-13). supabase/migrations 의 아래 53개 파일을 순서대로 이어 붙인 것(내용 수정 없음).
+-- 운영 DB 반영 묶음 (2026-12-13). supabase/migrations 의 아래 53개 파일을 순서대로 이어 붙인 것(내용 수정 없음. 단 save_once 안의 begin/commit 두 줄은 한 묶음이 중간에 확정되지 않게 뺌).
 -- 실행은 apply-prod.ps1 로 한다: psql --single-transaction 으로 전부 성공하거나 전부 취소된다.
 -- 전제: 2026-12-06 묶음(작업대기·생산일보 등)이 이미 반영된 운영 DB.
 -- 대상: 운영 Supabase. 테스트 DB 또는 이미 반영된 DB에서는 아래 안전장치가 멈춘다.
@@ -6599,7 +6599,7 @@ notify pgrst, 'reload schema';
 -- 이때 번호도 같으므로 두 번째를 막는다. 첫 저장이 실패(되돌림)했으면 번호도 같이 사라져 다시 보낸 것이 정상 처리된다.
 -- 번호가 없는 요청(서버 프로그램, 예전 화면)과 읽기는 그대로 통과한다.
 -- 되돌리기: alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';
-begin;
+-- (묶음에서는 뺌) begin
 
 create table if not exists public.mes_request_keys(
   key uuid primary key,
@@ -6647,7 +6647,7 @@ alter role authenticator set pgrst.db_pre_request = 'public.mes_pre_request';
 notify pgrst, 'reload config';
 notify pgrst, 'reload schema';
 
-commit;
+-- (묶음에서는 뺌) commit
 
 -- ===================== 20270103090000_stock_kiosk.sql =====================
 -- 폰 재고 넣기(키오스크, 2027-01-03 사용자 선택 시안 docs/mockup/stock-phone.html B)
