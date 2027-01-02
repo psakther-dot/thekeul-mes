@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {useBackLayer} from './backNav';
 import {loadCompany,loadSeal,openPrintWindow} from './PurchaseOrder';
 import {HALF_ROWS,byCustomer,drawDispatchPreview,fetchPrices,invoiceHtml,invoiceSize,loadSheetHtml,noteKey,writeDispatchPrint,type InvoiceSize,type PrintDoc,type PrintLine} from './dispatchPrint';
 import {CARRY_METHODS,PARCEL_TYPES,POWDER_PLACE,dayWord,hasTime,isCarry,methodName,needsInfo,ymdIso,type DispatchMethod,type DispatchRequest} from './dispatchTypes';
@@ -12,7 +13,7 @@ type Base={db:SupabaseClient;d:DispatchRequest;lines:PrintLine[];onClose:()=>voi
 const titleOf=(lines:PrintLine[])=>[[...new Set(lines.map(l=>l.order_no))].filter(Boolean).join(', '),[...new Set(lines.map(l=>l.customer))].filter(Boolean).join(' / ')].filter(Boolean).join(' ');
 
 export function Pop({title,sub,onClose,busy,wide,foot,children,className}:{title:React.ReactNode;sub?:React.ReactNode;onClose:()=>void;busy?:boolean;wide?:boolean;foot:React.ReactNode;children:React.ReactNode;className?:string}){
- const f=useRef(onClose);f.current=onClose;
+ const f=useRef(onClose);f.current=onClose;useBackLayer(true,()=>{if(!busy)onClose();});
  useEffect(()=>{if(busy)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopImmediatePropagation();f.current();}};window.addEventListener('keydown',k,true);return()=>window.removeEventListener('keydown',k,true);},[busy]);
  return <div className="sk-ov" role="presentation" onClick={()=>!busy&&onClose()}><div className={'sk-pop is-form dsp-pop'+(wide?' is-wide':'')+(className?' '+className:'')} role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
   <div className="sk-pop-h"><h3>{title}</h3>{sub&&<span className="sk-sub">{sub}</span>}<button type="button" className="sk-x" onClick={onClose} disabled={busy} aria-label="닫기">✕</button></div>
@@ -212,6 +213,7 @@ export function PhotoPanel({db,id,photos,canAdd,isAdmin,onChanged}:{db:SupabaseC
  const[urls,setUrls]=useState<Record<string,string>>({});const[tab,setTab]=useState<'all'|'상차'|'인수증'>('all');const[busy,setBusy]=useState(false);const[msg,setMsg]=useState('');const[big,setBig]=useState<Photo|null>(null);
  const key=photos.map(p=>p.path).join('|');
  useEffect(()=>{if(!photos.length){setUrls({});return;}let live=true;void db.storage.from(BUCKET).createSignedUrls(photos.map(p=>p.path),3600).then(({data,error})=>{if(!live)return;if(error){setMsg('사진 불러오기 실패: '+error.message);return;}setUrls(Object.fromEntries((data||[]).filter(x=>x.signedUrl&&x.path).map(x=>[x.path!,x.signedUrl||''])));});return()=>{live=false;};},[db,key]);// eslint-disable-line react-hooks/exhaustive-deps
+ useBackLayer(!!big,()=>setBig(null));
  useEffect(()=>{if(!big)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopImmediatePropagation();setBig(null);}};window.addEventListener('keydown',k,true);return()=>window.removeEventListener('keydown',k,true);},[big]);
  async function add(kind:'상차'|'인수증',files:FileList|null){if(!files?.length)return;const list=Array.from(files);setBusy(true);setMsg('');const r=await uploadPhotos(db,id,kind,list);setBusy(false);setMsg(r.err||`${kind} 사진 ${r.ok}장을 올렸습니다.`);if(r.ok)onChanged();}
  async function del(p:Photo){if(!window.confirm(`이 ${p.kind} 사진을 지울까요? 되돌릴 수 없습니다.`))return;setBusy(true);const {data,error}=await db.rpc('delete_mes_dispatch_photo',{p_id:p.id});if(!error&&data)await db.storage.from(BUCKET).remove([String(data)]);setBusy(false);setMsg(error?'지우기 실패: '+dbErr(error.message):'사진을 지웠습니다.');setBig(null);onChanged();}

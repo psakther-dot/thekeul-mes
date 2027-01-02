@@ -1,4 +1,5 @@
 import React,{useState,useEffect,useRef} from 'react';
+import {useBackLayer} from './backNav';
 import './salesOrder.css';
 import OrderDeletionPanel, {type Deletion} from './OrderDeletionPanel';
 import OrderMasterPanel from './OrderMasterPanel';
@@ -73,7 +74,7 @@ export default function SalesOrderPage({db,role,onPrepareWork}:{db:SupabaseClien
  }
 
  const [h,H]=useState<Record<string,string>>(initial),[rows,R]=useState(()=>Array.from({length:5},blank)),[preview,P]=useState('');
- const [masterKind,MK]=useState<'project'|'employee'|null>(null),[masterQuery,MQ]=useState(''),[masterRows,MR]=useState<{code:string;name:string}[]>([]),[masterNotice,MN]=useState('');
+ const [masterKind,MK]=useState<'project'|'employee'|null>(null),[masterQuery,MQ]=useState(''),[masterRows,MR]=useState<{code:string;name:string}[]>([]),[masterNotice,MN]=useState('');useBackLayer(!!masterKind,()=>MK(null));
  useEffect(()=>{
   if(!masterKind||!db)return;
   let active=true; const controller=new AbortController();

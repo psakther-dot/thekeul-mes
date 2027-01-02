@@ -1,5 +1,6 @@
 import {PhoneFilter,phoneHit,usePhoneQuery} from './phone';
 import React,{useEffect,useMemo,useState} from 'react';
+import {useBackLayer} from './backNav';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {PurchaseRow} from './Purchase';
 
@@ -124,6 +125,7 @@ export function PurchaseOrderDialog({db,picked,vendors,company,onVendorsChanged,
  const[method,setMethod]=useState<Method>('fax');
  useEffect(()=>{if(!v)return;setMethod(m=>m==='fax'&&!v.fax&&v.email?'email':m==='email'&&!v.email&&v.fax?'fax':m);},[vendorId]);// eslint-disable-line react-hooks/exhaustive-deps
  const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
+ useBackLayer(true,()=>{if(busy)return;if(edit&&vlist.length)setEdit(null);else onClose();});
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy&&!edit)onClose();};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[busy,edit,onClose]);
  const doc=(po_no:string):DocData=>({po_no,date:ymd(new Date()),vendor_name:v?.name||'(구매처를 고르세요)',vendor_contact:v?.contact||'',vendor_fax:v?.fax||'',vendor_email:v?.email||'',deliver_date:deliver,deliver_place:place,note:note.trim(),
   lines:picked.map(r=>({item_name:r.item_name,spec:r.spec,unit:r.unit,qty:Number(lines[r.id].qty)||0,unit_price:lines[r.id].price.trim()===''?null:Number(lines[r.id].price)}))});
@@ -179,6 +181,7 @@ export function PurchaseOrderDialog({db,picked,vendors,company,onVendorsChanged,
 // 회사 정보(문서 아래)
 function CompanyForm({db,initial,onSaved,onCancel}:{db:SupabaseClient;initial:Company;onSaved:(c:Company)=>void;onCancel:()=>void}){
  const[c,setC]=useState<Company>(initial);const[busy,setBusy]=useState(false);const[err,setErr]=useState('');
+ useBackLayer(true,()=>{if(!busy)onCancel();});
  const[seal,setSeal]=useState<string|null>(null);const[sealNew,setSealNew]=useState(false);/* null = 아직 불러오는 중 */
  useEffect(()=>{let live=true;void loadSeal(db).then(s=>{if(live)setSeal(p=>p??s);});return()=>{live=false;};},[db]);
  const f=(k:keyof Company,label:string,ph?:string)=><div className="po-f"><label>{label}</label><input value={c[k]||''} placeholder={ph} onChange={e=>setC(p=>({...p,[k]:e.target.value}))}/></div>;
@@ -277,6 +280,7 @@ export function PurchaseOrderList({db,canManage,company,setCompany,refreshKey,on
 export function PurchaseOrderDetail({db,poId,company,canManage,reqs,onClose,onOpenOrder,onMsg,onChanged}:{db:SupabaseClient;poId:string;company:Company;canManage:boolean;reqs:PurchaseRow[];onClose:()=>void;onOpenOrder?:(orderId:string)=>void;onMsg:(m:string)=>void;onChanged?:()=>void}){
  const[o,setO]=useState<PurchaseOrder|null>(null);const[err,setErr]=useState('');const[busy,setBusy]=useState(false);const[k,setK]=useState(0);
  useEffect(()=>{let live=true;void fetchPurchaseOrders(db).then(r=>{if(!live)return;const x=r.list.find(p=>p.id===poId)||null;setO(x);setErr(r.error||(x?'':'구매발주서를 찾지 못했습니다.'));});return()=>{live=false;};},[db,poId,k]);
+ useBackLayer(true,onClose);
  useEffect(()=>{const h=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);},[onClose]);
  async function resend(m:Method){if(!o)return;setBusy(true);const msg=await resendPo(db,o,m,company,canManage);setBusy(false);if(msg)onMsg(msg);setK(n=>n+1);onChanged?.();}
  const req=(id:string)=>reqs.find(r=>r.id===id);
@@ -314,6 +318,7 @@ export function VendorBoard({db,canManage,onMsg}:{db:SupabaseClient;canManage:bo
  const[q,setQ]=useState('');const[tab,setTab]=useState<'on'|'off'>('on');const[edit,setEdit]=useState<Vendor|'new'|null>(null);
  async function load(){setLoading(true);const {data,error}=await db.rpc('list_mes_purchase_vendors');if(error)onMsg('구매처를 불러오지 못했습니다: '+error.message);setList(((data as Vendor[])||[]).map(v=>({...v,po_count:Number(v.po_count||0)})));setLoading(false);}
  useEffect(()=>{void load();},[db]);// eslint-disable-line react-hooks/exhaustive-deps
+ useBackLayer(!!edit,()=>setEdit(null));
  useEffect(()=>{if(!edit)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape')setEdit(null);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[edit]);
  const has=(v:unknown[])=>!q.trim()||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
  const pq=usePhoneQuery();

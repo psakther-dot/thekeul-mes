@@ -1,5 +1,6 @@
 import {PhoneFilter,phoneHit,usePhone,usePhoneQuery} from './phone';
 import React,{useEffect,useMemo,useState} from 'react';
+import {useBackLayer} from './backNav';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {Pager,savedPageSize,matchStock,type StockItem} from './StockBoard';
 import type {OrderStockRow} from './orderStock';
@@ -33,6 +34,7 @@ const stLabel=(r:PurchaseRow)=>isMake(r)&&r.status==='ordered'?'제작중':PR_ST
 export const makeNotIn=(list?:PurchaseRow[])=>(list||[]).filter(r=>isMake(r)&&isOpen(r));
 export type MakeWarn={line_no:number;item_name:string;list:PurchaseRow[]};
 export function MakeNotInDialog({rows,onAnswer}:{rows:MakeWarn[];onAnswer:(ok:boolean)=>void}){
+ useBackLayer(true,()=>onAnswer(false));
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();onAnswer(false);}};window.addEventListener('keydown',k,true);return()=>window.removeEventListener('keydown',k,true);},[onAnswer]);
  return <div className="sk sk-ov" role="presentation" onClick={e=>{e.stopPropagation();onAnswer(false);}}><div className="sk-pop is-form pr-mk-ask" role="alertdialog" aria-modal="true" aria-label="외주품 미입고 확인" onClick={e=>e.stopPropagation()}>
   <div className="sk-pop-h"><h3>외주품이 아직 다 안 들어왔습니다</h3></div>
@@ -119,6 +121,7 @@ export function StockPurchaseDialog({db,onClose,onDone}:{db:SupabaseClient;onClo
   const l=((a.data as StockRow[])||[]).filter(x=>x.active).map(x=>({...x,safety_qty:Number(x.safety_qty),on_hand:Number(x.on_hand),reserved:Number(x.reserved)}));
   setInc(m);setItems(l);const p:Record<string,string>={};for(const x of l){const s=x.safety_qty-(x.on_hand-x.reserved)-(m[x.id]||0);if(x.safety_qty>0&&s>0)p[x.id]=String(Math.ceil(s));}setPick(p);});
   return()=>{live=false;};},[db]);
+ useBackLayer(true,()=>{if(!busy)onClose();});
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)onClose();};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[busy,onClose]);
  const short=(x:StockRow)=>x.safety_qty-(x.on_hand-x.reserved)-(inc[x.id]||0);
  const low=(x:StockRow)=>x.safety_qty>0&&(x.on_hand-x.reserved)<x.safety_qty;
@@ -158,6 +161,7 @@ export function PurchaseRequestDialog({db,order,lines,stock,existing,userName,on
  // [구매 / 제작외주](2026-12-27 시안 outsource ①): 제작외주면 맡길 업체를 적고 재고로 잡지 않음
  const[kind,setKind]=useState<'buy'|'make'>('buy');const[maker,setMaker]=useState('');const[vnames,setVnames]=useState<string[]>([]);const make=kind==='make';const word=make?'제작외주 요청':'구매요청';
  useEffect(()=>{if(!make)return;let live=true;void db.rpc('list_mes_purchase_vendors').then(({data})=>{if(live)setVnames(((data as Vendor[])||[]).filter(v=>v.active!==false).map(v=>v.name));});return()=>{live=false;};},[db,make]);
+ useBackLayer(true,()=>{if(!busy)onClose();});
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)onClose();};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[busy,onClose]);
  const bad=lines.filter(l=>!(Number(rows[l.id]?.qty)>0));
  async function submit(){
@@ -218,6 +222,7 @@ export default function PurchaseBoard({db,canManage,canVendor=canManage,canAsk=t
  //  요청됨: 다 고침·삭제(관리자·생산관리·요청한 사람) / 주문함: 필요일·메모, 입고 전이면 삭제(관리자·생산관리) / 입고됨: 메모만, 삭제는 입고 되돌리기 먼저 / 취소: 삭제
  type EditVal={item_name:string;spec:string;unit:string;qty:string;need_date:string;memo:string;kind:'buy'|'make';make_vendor:string};
  const[edit,setEdit]=useState<Record<string,EditVal>|null>(null);const[delOpen,setDelOpen]=useState(false);
+ useBackLayer(!!rcOpen,()=>{if(!busy)setRcOpen(null);});useBackLayer(!!recv,()=>{if(!busy)setRecv(null);});useBackLayer(!!edit,()=>{if(!busy)setEdit(null);});useBackLayer(delOpen,()=>{if(!busy)setDelOpen(false);});
  const mine_=(r:PurchaseRow)=>r.requested_by===userId;
  const canEditRow=(r:PurchaseRow)=>r.status==='requested'?(canManage||mine_(r)):(r.status==='ordered'||r.status==='received')&&canManage;
  const canDelRow=(r:PurchaseRow)=>r.received_qty>0?false:r.status==='requested'||r.status==='cancelled'?(canManage||mine_(r)):r.status==='ordered'&&canManage;

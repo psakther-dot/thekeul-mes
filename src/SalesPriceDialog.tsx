@@ -1,5 +1,6 @@
 import React,{useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {useBackLayer} from './backNav';
 import {isShipCode} from './shipCode';
 import {vatOf,won} from './orderPrices';
 import {supplyOf,type Sale} from './salesSheet';
@@ -18,7 +19,7 @@ export default function SalesPriceDialog({db,sale,onClose,onSaved}:{db:SupabaseC
  const changed=sale.lines.map((l,i)=>Number(val[i]||0)!==Number(l.unit_price||0));const n=changed.filter(Boolean).length;
  const left=sale.lines.filter((l,i)=>sup[i]==null&&!isShipCode(l.item_name)).length;
  const sum=sup.reduce<number>((t,a)=>t+(a||0),0),vat=sup.reduce<number>((t,a)=>t+(a?vatOf(a):0),0);
- const close=()=>{if(busy||(n&&!window.confirm('넣은 단가를 저장하지 않고 닫을까요?')))return;onClose();};
+ const close=()=>{if(busy||(n&&!window.confirm('넣은 단가를 저장하지 않고 닫을까요?')))return;onClose();};useBackLayer(true,close);
  const go=(i:number)=>{const e=box.current?.querySelectorAll('input')[i];e?.focus();e?.select();};
  async function save(){
   const bad=val.findIndex(x=>!good(x));if(bad>=0){setErr(`${sale.lines[bad].item_name}: 단가는 숫자로 넣으세요.`);go(bad);return;}

@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {applyUpdate,isBusyWriting,isInApp,isIos,isTouch,promptInstall,setPwa,usePwa,wasInstalled} from './pwa';
+import {useBackLayer} from './backNav';
 import './pwa.css';
 
 // 설치 안내(위 한 줄)·새 버전(아래 알림)·인터넷 끊김 띠(2027-01-02 시안 pwa-app.html 2A·3A·4)
@@ -10,6 +11,7 @@ export default function PwaShell(){
  const p=usePwa();const[later,setLater]=useState(()=>{try{return Date.now()-Number(localStorage.getItem(LATER)||0)<WEEK;}catch{return false;}});
  const[help,setHelp]=useState(false);const[skip,setSkip]=useState(false);const[busy,setBusy]=useState(false);const[fail,setFail]=useState(false);
  const install=async()=>{if(p.canPrompt){await promptInstall();return;}setHelp(true);};
+ useBackLayer(help,()=>setHelp(false));
  const fn=React.useRef(install);fn.current=install;
  useEffect(()=>{const f=()=>void fn.current();window.addEventListener(OPEN,f);return()=>window.removeEventListener(OPEN,f);},[]);
  useEffect(()=>{if(!help)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();setHelp(false);}};window.addEventListener('keydown',k,true);return()=>window.removeEventListener('keydown',k,true);},[help]);

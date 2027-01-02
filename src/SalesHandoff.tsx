@@ -1,5 +1,6 @@
 import {PhoneFilter,phoneHit,usePhoneQuery} from './phone';
 import React,{useEffect,useMemo,useState} from 'react';
+import {useBackLayer} from './backNav';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {Pager,savedPageSize} from './StockBoard';
 import {isShipCode} from './shipCode';
@@ -44,6 +45,7 @@ export default function SalesHandoff({db,onOpenOrder,onPrice,priceSaved=0,onChan
  const[qNo,setQNo]=useState('');const[qCust,setQCust]=useState('');const[qItem,setQItem]=useState('');const[from,setFrom]=useState('');const[to,setTo]=useState('');const[periodOpen,setPeriodOpen]=useState(false);
  const[page,setPage]=useState(0);const[size,setSize]=useState(savedPageSize);const[sel,setSel]=useState<Set<string>>(new Set());
  const[detail,setDetail]=useState<string|null>(null);const[price,setPrice]=useState<string|null>(null);const[ask,setAsk]=useState<Ask|null>(null);const[after,setAfter]=useState<{how:'copy'|'xlsx';list:Sale[]}|null>(null);
+ useBackLayer(!!detail,()=>{if(!busy)setDetail(null);});useBackLayer(!!cfgOpen,()=>{if(!busy)setCfgOpen(null);});useBackLayer(!!ask,()=>setAsk(null));useBackLayer(!!after,()=>{/* 넣었는지 답해야 닫힌다 */});
  const[emps,setEmps]=useState<Record<string,string>>({});
  useEffect(()=>{void db.from('ecount_order_master').select('code,name').eq('kind','employee').then(({data})=>setEmps(Object.fromEntries(((data as {code:string;name:string}[])||[]).map(e=>[e.name.trim(),e.code]))));},[db]);
  async function load():Promise<Sale[]|null>{

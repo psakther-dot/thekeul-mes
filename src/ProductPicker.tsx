@@ -2,6 +2,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {useBackLayer} from './backNav';
 import './stockBoard.css';
 
 export type PickedProduct={prod_cd:string;prod_des:string;size_des:string|null;unit:string|null};
@@ -11,7 +12,7 @@ export const codeThickness=(code:string)=>{const m=[...code.matchAll(/[A-Za-z](\
 
 export default function ProductPicker({db,title,initial,onPick,onClose}:{db:SupabaseClient;title:string;initial:string;onPick:(p:PickedProduct)=>void;onClose:()=>void}){
  const [term,setTerm]=useState(initial),[found,setFound]=useState<PickedProduct[]|null>(null),[doneFor,setDoneFor]=useState(''),[error,setError]=useState(''),[at,setAt]=useState(0);
- const list=useRef<HTMLDivElement>(null),close=useRef(onClose);close.current=onClose;
+ const list=useRef<HTMLDivElement>(null),close=useRef(onClose);close.current=onClose;useBackLayer(true,onClose);
  const q=term.trim(),loading=!!q&&doneFor!==q;
  useEffect(()=>{
   setError('');if(!q){setFound(null);setDoneFor('');return;}

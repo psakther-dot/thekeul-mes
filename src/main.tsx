@@ -579,6 +579,7 @@ ${[...sales.map(r=>'- '+r.order_no+' '+(r.customer||'')+' ('+lookupStateName[uni
   void db.rpc('list_mes_line_ready').then(({data,error})=>{if(requestId===refreshRequestId.current)setLineReadyMap(error?{}:Object.fromEntries(((data as {line_id:string;ready_at:string;ready_by_name:string}[])||[]).map(r=>[r.line_id,{at:r.ready_at,name:r.ready_by_name}])));});
  const[a,b,c,d,e,f,x]=await Promise.all([db.from('orders').select('*').order('created_at',{ascending:false}),db.from('order_lines').select('*'),db.from('line_stages').select('*'),db.from('production_entries').select('line_id,stage,qty'),db.from('production_corrections').select('id,line_id,stage,qty,reason,created_at,created_by').order('created_at',{ascending:false}),db.from('dispatch_requests').select('*,dispatch_request_items(line_id,qty)').order('created_at',{ascending:false}),db.from('mes_order_cancellations').select('order_id,cancelled_at')]);if(requestId!==refreshRequestId.current)return;if([a,b,c,d,e,f].some(r=>r.error)){setMessage(LOAD_FAIL+[a,b,c,d,e,f].filter(r=>r.error).map(r=>r.error!.message).join('; '));return;}setMessage(m=>m===LOGIN_LOST||m.startsWith(LOAD_FAIL)?'':m);/* 취소 표(20261216090000)가 없는 DB에서는 조용히 건너뜀 */setCancellations(x.error?{}:Object.fromEntries((x.data||[]).map((v:any)=>[v.order_id,v.cancelled_at])));setOrders(a.data||[]);setLines(b.data||[]);setStages(c.data||[]);setEntries(d.data||[]);setCorrections(e.data||[]);setDispatches((f.data||[]) as DispatchRequest[])}
  // 통합 뒤로가기: 열린 상세/창을 먼저 닫고, 없으면 직전 메뉴로 이동
+ useBackLayer(navOrderOpen,()=>{if(!navOrderBusy)setNavOrderOpen(false);});
  const[tabHistory,setTabHistory]=useState<string[]>([]);const prevTab=useRef(tab);const tabBacking=useRef(false);
  useEffect(()=>{if(prevTab.current===tab)return;if(!tabBacking.current){const from=prevTab.current;setTabHistory(h=>[...h,from].slice(-20))}tabBacking.current=false;prevTab.current=tab},[tab]);
  // 폰에서 로그인하면 부서 첫 화면부터(영업부 내 발주, 출하 출하)
@@ -823,7 +824,8 @@ main.mes-app-root{max-width:none!important;width:100%!important;margin:0!importa
 .mes-back-bar{position:sticky;bottom:0;z-index:1001;display:flex;align-items:center;padding:10px 20px;background:#ffffffee;border-top:1px solid #dce4ee;box-shadow:0 -4px 14px #0f172a14}
 .mes-back-btn{display:inline-flex;align-items:center;justify-content:center;min-width:120px;min-height:50px;padding:0 22px!important;border:0!important;border-radius:12px!important;background:#193e93!important;color:#fff!important;font-size:16px!important;font-weight:700;cursor:pointer}
 .mes-back-btn:active{transform:scale(.97)}
-@media print{.mes-back-bar{display:none}}
+.mes-back-bye{font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:5000;padding:12px 20px;border-radius:999px;background:#0f172a;color:#fff;font-size:15px;font-weight:600;white-space:nowrap;pointer-events:none}
+@media print{.mes-back-bar,.mes-back-bye{display:none}}
 /* 좁은 화면(850px 이하): 메뉴 펼치기 시 화면 위에 덮어 표시. 본문 폭은 그대로 유지 */
 @media(max-width:850px){
 .mes-shell.mes-sidebar-overlay{padding-left:70px}
